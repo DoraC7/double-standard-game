@@ -728,3 +728,7 @@ Linux 明確區分 GNOME／Files 與 KDE Plasma／Dolphin 預設；macOS 的 Ret
 參考 Fisher、Ury、Patton《Getting to Yes》及 [Harvard PON公開教學](https://www.pon.harvard.edu/daily/negotiation-skills-daily/six-guidelines-for-getting-to-yes/)（2026-11-19查閱）。所有台詞、價格與工量為自製情境，不是真人引言、真實行情、官方課程或能力測驗。GitHub公開搜尋 `negotiation game education` 未找到可直接沿用的專案，沿用現有原生HTML遊戲間，不增加框架、後端或付費AI。
 
 不限時，支援鍵盤、觸控、失焦暫停；無帳號、網路執行依賴、永久儲存或上傳。部署 `negotiation-room.html/css/js/svg`、`negotiation-data.js`、`negotiation-engine.js`。測試與操作驗證見 `tests/negotiation-room.test.cjs`、`tests/negotiation-room-qa.md`。
+
+## VS Code 新手導航室
+
+入口：<https://dorac7.github.io/double-standard-game/editor-orientation.html>。三章、18 個情境，練習找介面、設定與 AI 工作方式。無倒數、可重試；瀏覽器不連 AI 或執行命令。

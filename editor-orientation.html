@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VS Code 新手導航室｜Dora playground</title>
+<link rel="stylesheet" href="editor-orientation.css">
+<link rel="stylesheet" href="arcade-fx.css?v=1">
+<script src="arcade-fx.js?v=1" defer></script>
+<script src="editor-orientation.js" defer></script>
+</head>
+<body>
+<header><a href="index.html">← 回遊戲間</a><p>編輯器練習場</p><h1>VS Code 新手導航室</h1><p>找得到工具、改得對設定，也知道什麼時候該讓 AI 接手。</p></header>
+<main>
+  <nav id="chapters" aria-label="選擇章節"></nav>
+  <section data-fx="reveal" id="mission" aria-labelledby="question">
+    <p id="progress"></p><progress id="meter" aria-label="本章已完成題數"></progress>
+    <h2 id="question" tabindex="-1"></h2><p id="story"></p>
+    <div id="map" aria-label="VS Code 位置示意圖">
+      <span>頂部 · 選單／快速開啟</span><span>側邊 · 活動列／側欄</span><span>中央 · 編輯區</span><span>側邊 · 聊天</span><span>底部面板 · 終端機／問題</span><span>視窗底端 · 狀態列</span>
+    </div>
+    <div id="choices" role="group" aria-label="你要去哪裡？"></div>
+    <div id="feedback" role="status" aria-live="polite"></div>
+    <button id="next" class="primary" type="button" hidden>下一關</button>
+  </section>
+  <details><summary>工具速查與官方文件</summary><div id="reference"></div>
+    <p>AI 選單依 VS Code 版本、擴充功能、所選代理及管理政策而異。先看自己用的是 Copilot、Codex 或其他擴充功能，再對照名稱。</p>
+    <ul>
+      <li><a href="https://code.visualstudio.com/docs/getstarted/userinterface">VS Code 介面</a>、<a href="https://code.visualstudio.com/docs/configure/settings">設定</a>、<a href="https://code.visualstudio.com/docs/configure/keybindings">快速鍵</a></li>
+      <li><a href="https://code.visualstudio.com/docs/agents/run/approvals">核准與 Autopilot</a>、<a href="https://code.visualstudio.com/docs/agents/run/agent-harnesses">代理環境與模式</a>、<a href="https://code.visualstudio.com/docs/copilot/chat/chat-sessions">聊天工作階段</a></li>
+    </ul>
+  </details>
+</main>
+<footer>這是模擬練習，不會連線到 AI、執行指令或變更真實設定。</footer>
+</body></html>
