@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="多拉的預售屋解約談判模擬遊戲">
+<title>預售屋解約大挑戰</title>
+<link rel="stylesheet" href="arcade-fx.css?v=20261028a">
+<script defer src="arcade-fx.js?v=20261028a"></script>
+<style>
+:root{color-scheme:light;--navy:#102e36;--ink:#17363b;--teal:#116452;--cream:#f7f4ea;--paper:#fffdf6;--orange:#ffbd55;--muted:#496264;--line:#c7d4cb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.65 system-ui,"PingFang TC","Noto Sans TC",sans-serif}
+header{background:var(--navy);color:white;border-bottom:5px solid var(--orange)}
+.wrap{width:min(1020px,calc(100% - 36px));margin:auto}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0}
+header a{color:white;font-size:.9rem;white-space:nowrap}
+header strong{font-weight:900;letter-spacing:.08em}
+header button{color:white;background:transparent;border-color:#92b6ad;font-size:.9rem}
+main{padding:25px 0 32px}
+footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:.88rem;color:var(--muted)}
+footer a{display:inline-block;margin:0 15px 4px 0}
+a{color:#07594b;text-underline-offset:3px}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.12;letter-spacing:-.045em}
+h2{font-size:clamp(1.45rem,4vw,2.25rem);line-height:1.22}
+h3{font-size:1.12rem}
+small,.muted{color:var(--muted)}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;background:var(--navy);color:white;border-radius:18px;overflow:hidden;margin-bottom:22px}
+.hero-copy{padding:clamp(22px,5vw,46px);position:relative;z-index:1}
+.hero-copy p{color:#d3e6dc;margin-top:18px}
+.plan{position:relative;min-height:255px;overflow:hidden;background-color:#18434a;background-image:linear-gradient(#82cbb335 1px,transparent 1px),linear-gradient(90deg,#82cbb335 1px,transparent 1px);background-size:24px 24px}
+.blueprint{position:absolute;inset:17% 12%;border:2px solid #a0d4bf;display:grid;grid-template-columns:1.15fr .85fr;transform:rotate(-8deg);background:#10343c66}
+.blueprint i{min-width:0;border:1px solid #a0d4bf;position:relative}
+.blueprint i::after{content:"";position:absolute;width:29%;aspect-ratio:1;bottom:0;left:0;border:1px solid #a0d4bf;border-radius:0 100% 0 0}
+.blueprint i:nth-child(3){grid-row:span 2}
+.stamp{position:absolute;right:8%;bottom:16%;padding:5px 12px;border:3px double var(--orange);color:var(--orange);background:#102e36;font-size:clamp(1.2rem,3vw,2rem);font-weight:900;transform:rotate(9deg)}
+.cases,.stats,.choices{display:grid;gap:12px}
+.cases,.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.stats{margin:12px 0}
+.stat{padding:9px 12px;background:#e3ece3;border-radius:8px;font-size:.88rem}
+.stat strong{display:block;font-size:1.15rem;color:var(--ink)}
+.panel,.case{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:clamp(15px,3vw,24px);min-width:0}
+.case{display:flex;flex-direction:column;align-items:flex-start}
+.case p{flex:1}
+.eyebrow{font-size:.83rem;color:var(--teal);font-weight:800;margin-bottom:7px}
+.hero .eyebrow{color:var(--orange)}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,.43fr);gap:14px;align-items:start}
+aside details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:750}
+aside details p{font-size:.92rem;margin:8px 0 0}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:9px 13px;color:var(--ink);background:var(--paper);font-weight:700;min-height:44px;text-align:left}
+button:hover:not(:disabled){border-color:var(--teal);box-shadow:0 2px 0 #112e3520}
+button:disabled{opacity:.6;cursor:default}
+button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+.hero button.primary{background:var(--orange);border-color:var(--orange);color:var(--navy)}
+button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #a75216;outline-offset:3px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.choices button{display:block;width:100%}
+.note,.quote{padding:12px 14px;background:#e7efe6;border-left:4px solid var(--teal);border-radius:0 8px 8px 0;margin:12px 0}
+.quote{background:#faefd7;border-color:#b96822}
+.note p:last-child,.quote p:last-child{margin-bottom:0}
+.terms{display:grid;gap:10px;margin-top:13px}
+label{font-weight:700;display:block}
+select,textarea{width:100%;border:1px solid #819b91;border-radius:7px;padding:10px;background:var(--paper);color:var(--ink);font:inherit;min-height:44px}
+textarea{resize:vertical;margin:5px 0 12px}
+ul{padding-left:22px;margin:8px 0 14px}
+li{margin-bottom:5px}
+.badges{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 13px}
+.badges span{border-radius:6px;background:#fae6ba;padding:3px 9px;font-weight:750}
+[hidden]{display:none!important}
+@media(max-width:720px){.board,.hero,.cases{grid-template-columns:1fr}.plan{min-height:140px}.blueprint{inset:10% 22%}.wrap{width:calc(100% - 24px)}main{padding-top:14px}}
+@media print{header,footer,.actions,aside,button{display:none!important}.board{display:block}.panel{border:0;padding:0}body{background:white}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="index.html">← 回遊戲間</a><button id="home" type="button" hidden>關卡地圖</button></div></header>
+<main class="wrap" id="app" data-fx="hero"></main>
+<footer class="wrap">
+<p>本遊戲的建案、金額、期限和談判結果都是虛構的。真實案件要核對契約、適用規範及通知期限；不因遊戲結果直接解約、停繳或簽署。</p>
+<a href="https://pip.moi.gov.tw/Publicize/Info/G1020" target="_blank" rel="noopener">內政部｜契約範本與應記載事項 ↗</a>
+<a href="https://appeal.cpc.ey.gov.tw/www/" target="_blank" rel="noopener">行政院消保會｜線上申訴 ↗</a>
+</footer>
+<script>
+"use strict";
+
+const cases = [
+  {
+    title:"今天簽，真的比較快？", level:"入門｜協議解約", paid:80, target:68, floor:60, deadline:30, offer:50, fee:2,
+    brief:"你想保留現金，不再繼續這筆購屋計畫。建商不認有違約，但願意談合意解約。代銷提議退 50 萬，說「今天簽最省事」。",
+    interest:"30 天內至少有 60 萬實際入帳，而且不再負擔這筆買賣的後續款項。68 萬是目標，不是底線。",
+    position:"「我一定要退 68 萬」是立場；「30 天內手上要有 60 萬，而且沒有後續付款義務」才是你要保護的利益。",
+    files:[
+      ["付款收據","匯款＋收據合計 80 萬；把已付金額和擬扣款分開算。",1],
+      ["問建商最在意什麼","主管月底要結案。書面與公司覆核可談；如果給 30 天走完核款，金額有空間。",2],
+      ["核對專案群組傳言","有人說別戶退九成，但沒有條款或匯款證明，不能拿來當可比案例。",0],
+      ["確認談不成的備案","先要扣款明細與協議草案，檢查下一筆款的期限；帶合約、匯款紀錄諮詢後再決定。",1]
+    ],
+    fallback:"先向建商索取書面扣款明細及協議草案；核對下一筆款的期限，再帶契約與收據諮詢。現在停簽不等於原約消滅。",
+    event:["代銷催促","「我再幫你保留一次。我們主管下班前要知道你要不要談。」",
+           "「今天簽」是對方的要求，不等於契約期限。區分這兩種期限，才知道哪些事真的不能等。"],
+    ceiling:68, strong:1
+  },
+  {
+    title:"工地停了，時鐘沒停", level:"進階｜進度與證據", paid:120, target:110, floor:100, deadline:30, offer:82, fee:3,
+    brief:"社區群組說工地停了兩個月。買方端還有一筆款項快到期；建商說進度仍符合約定，提出退 82 萬。先別把工地照片當成已違約的結論。",
+    interest:"30 天內至少實收 100 萬，並處理尚未繳付的款項。若對方不願書面確認，不把希望押在口頭承諾。",
+    position:"「建商一定違約」是還沒證實的判斷。你要的是可驗證的進度、較高的淨退款，以及不因錯過付款或通知期限失去選項。",
+    files:[
+      ["原契約＋工程通知","契約列的是特定工程節點，不是群組傳的交屋日。建商通知沒有附可供核對的日期依據。",2],
+      ["保存照片與往來紀錄","整理拍攝日期、施工告示和建商書面回覆。照片可佐證某日現況，單靠照片不能證明契約違約。",1],
+      ["用鄰居的說法判斷勝算","鄰居提供了線索，但他的契約版本與付款情形不一定和你相同。",0],
+      ["查核下一筆款與諮詢管道","把付款、通知期限列入時間線，準備原約及證據諮詢；申訴不等於原期限自動停止。",2]
+    ],
+    fallback:"保存施工及往來紀錄，書面要求說明工程節點與延期依據；先查下一筆付款與通知期限，再帶資料向消保或法律專業諮詢。",
+    event:["工程部補來短訊","「工期會調整，現在無法給你竣工日。退款和進度問題要分開談。」",
+           "可以分開討論，但要把進度說明留痕。沒資料前，不把可能的違約當成可直接兌現的籌碼。"],
+    ceiling:112, strong:0
+  },
+  {
+    title:"九十萬的空頭支票", level:"高手｜看穿高額方案", paid:100, target:92, floor:84, deadline:14, offer:90, fee:7,
+    brief:"建商說可退 90 萬，但草案只寫「資金到位後付款」，另扣 7 萬，並要求簽字就全面放棄其餘請求。你 14 天內要準備一筆必要支出。",
+    interest:"14 天內至少實收 84 萬，金額要扣完費用才算。後續義務與權利處理必須清楚，不能在拿到錢前先全面放棄主張。",
+    position:"追求最高名目金額可能反而讓你更晚、拿得更少。比較的是 14 天內的淨到帳，以及今天簽下去會失去什麼。",
+    files:[
+      ["逐句檢查解約草案","「資金到位後」沒有確定日期；7 萬費用也沒有附明細。90 萬扣 7 萬，最多只寫出淨額 83 萬。",2],
+      ["確認財務部能簽的條件","本案公司目前只肯確認 30 天或更晚，14 天無法承諾；以後能不能改善未知。",2],
+      ["查看業務出示的付款截圖","截圖是其他案件，沒有辦法證明你的款項有保障，也沒有改變你的草案。",0],
+      ["安排不簽的替代路線","跟進有權核定者是否能改善條件；另外安排自己的短期支出，保留條款、扣費及期限的諮詢選項。",1]
+    ],
+    fallback:"不把這筆尚未承諾的退款算進 14 天預算；書面要求期限、扣費及條款明細，帶資料諮詢並核對原契約期限。",
+    event:["倒數優惠","「90 萬今天才有，但格式是公版，不改放棄條款。」",
+           "比較淨額、入帳時間與權利代價；優惠金額不會讓不明的付款日變成確定。"],
+    ceiling:95, strong:1
+  }
+];
+
+const endings = {
+  clear:["妥善達成協議","把金額、期限、責任和逾期安排都講明白了。遊戲記錄的是書面承諾，不是已經收到錢。"],
+  goal:["漂亮收尾：目標達陣","淨退款達到目標，也符合時間與權利條件。下一步仍是依約追蹤實際入帳。"],
+  protected:["漂亮收尾：守住底線","沒有為了趕快解約而吞下不利條款。你留下可執行的備案；本局沒有解約，也沒有收到退款。"],
+  stalled:["暫停，但下一步還不明確","先不簽有價值，但按兵不動可能錯過期限。補一個具體、有對象的查證或諮詢行動。"],
+  risky:["簽下高風險協議","這次接受的條件沒有保護好你的利益。看下方哪些款項、期限或條款還沒談妥，再試一次。"]
+};
+
+const app = document.querySelector("#app");
+const home = document.querySelector("#home");
+const records = {};
+let state;
+
+function node(tag, text, cls, parent = app) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  parent.append(n);
+  return n;
+}
+
+function button(label, action, parent, primary = false) {
+  const b = node("button", label, primary ? "primary" : "", parent);
+  b.type = "button";
+  b.addEventListener("click", action);
+  return b;
+}
+
+function focusHeading() {
+  const h = app.querySelector("h1,h2");
+  h.tabIndex = -1;
+  h.focus({preventScroll:true});
+  window.scrollTo(0, 0);
+}
+
+function progress(label, parent) {
+  const title = node("h2", label, "", parent);
+  title.tabIndex = -1;
+  return title;
+}
+
+function showMap(focus = true) {
+  state = null;
+  app.replaceChildren();
+  home.hidden = true;
+  const hero = node("section", "", "hero");
+  const copy = node("div", "", "hero-copy", hero);
+  node("p", "單人談判模擬", "eyebrow", copy);
+  node("h1", "預售屋解約大挑戰", "", copy);
+  node("p", "房子還沒蓋好，錢已經付了。多拉，你有三次查證、兩輪提案，要把錢、時間和權利一起談回來。", "", copy);
+  button("從第一案開始", () => start(0), copy, true);
+  const plan = node("div", "", "plan", hero);
+  plan.setAttribute("aria-hidden", "true");
+  const drawing = node("div", "", "blueprint", plan);
+  for (let i = 0; i < 5; i++) node("i", "", "", drawing);
+  node("span", "待審核", "stamp", plan);
+  const done = cases.filter((_,i) => records[i]).length;
+  node("h2", "選擇案件");
+  const won = cases.filter((_,i) => records[i]?.best >= 3).length;
+  node("p", "完成 " + done + "／3 案 · 有利收尾 " + won + "／3 案。每案約 5–8 分鐘，可重玩；重新整理會清空進度。", "muted");
+  const deck = node("div", "", "cases");
+  cases.forEach((c, i) => {
+    const card = node("article", "", "case", deck);
+    node("div", c.level, "eyebrow", card);
+    node("h3", c.title, "", card);
+    const summary = records[i]?.ending;
+    node("p", summary && endings[summary] ? "最近結局：" + endings[summary][0] : "已付 " + c.paid + " 萬元", "muted", card);
+    button(summary ? "重練此案" : "進入此案", () => start(i), card);
+  });
+  if (focus) focusHeading();
+}
+
+function start(id) {
+  state = {id, phase:"investigate", seen:[], feedback:"", prep:null, cash:null, offers:[], response:null, result:null, note:""};
+  render();
+}
+
+function dossier(c, parent) {
+  const side = node("aside", "", "panel", parent);
+  node("h3", "談判手帳", "", side);
+  const diary = [
+    ["本局的目標與底線", c.interest],
+    ["已取得的線索", state.seen.length ? state.seen.map(i => c.files[i][0] + "：" + c.files[i][1]).join("　") : "尚未查證。"],
+    ["BATNA 是什麼？", "談不成時可以自己採取、而且真的做得到的行動。不是用來威嚇，也不是一定拿得到的賠償。"],
+    ["怎麼比較退款？", "先扣掉費用；再看哪天能入帳、誰承諾、原約還有什麼義務、付款前是否放棄權利。"]
+  ];
+  for (const [label, value] of diary) {
+    const details = node("details", "", "", side);
+    node("summary", label, "", details);
+    node("p", value, "", details);
+  }
+}
+
+function render(focus = true) {
+  const c = cases[state.id];
+  app.replaceChildren();
+  home.hidden = false;
+  node("p", c.level, "eyebrow");
+  node("h1", c.title);
+  const stats = node("div", "", "stats");
+  for (const [label, value] of [["已付價款",c.paid+" 萬"],["查證名額",3-state.seen.length+"／3"],["剩餘提案",2-state.offers.length+"／2"]]) {
+    node("strong", value, "", node("div", label, "stat", stats));
+  }
+  const board = node("div", "", "board");
+  const panel = node("section", "", "panel", board);
+  dossier(c, board);
+  const stages = {investigate,prepare,offer,respond,review,finish};
+  stages[state.phase](c,panel);
+  if (focus) {
+    const heading = panel.querySelector("h2");
+    heading.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }
+}
+
+function go(phase) {
+  state.phase = phase;
+  state.feedback = "";
+  render();
+}
+
+function investigate(c,p) {
+  progress("先翻資料，還是直接談？", p);
+  node("p", c.brief, "", p);
+  const choices = node("div", "", "choices", p);
+  c.files.forEach(([label, answer], i) => {
+    const read = state.seen.includes(i);
+    const b = button((read ? "已查｜" : "查｜") + label, () => {
+      state.seen.push(i);
+      state.feedback = answer;
+      render(false);
+      app.querySelector("#evidence").focus();
+    }, choices);
+    b.disabled = read || state.seen.length === 3;
+  });
+  if (state.feedback) {
+    const box = node("p", state.feedback, "note", p);
+    box.id = "evidence";
+    box.tabIndex = -1;
+  }
+  button("設定底線 →", () => go("prepare"), node("div","","actions",p), true);
+}
+
+function prepare(c,p) {
+  progress("你要守住的，到底是什麼？",p);
+  node("p", c.interest, "", p);
+  if (state.prep === null) {
+    const choices = node("div","","choices",p);
+    [
+      "把「已付多少就要退多少」當成唯一成功標準。",
+      "訂出可接受的淨退款、最晚入帳日；若談不成，先查期限、留證據與找諮詢。",
+      "把建商第一口價當底線，先簽才能知道會不會拿到。"
+    ].forEach((label,i)=>button(label,()=>{
+      state.prep=i;
+      render();
+    },choices));
+    return;
+  }
+  node("p", (state.prep === 1 ? "你有可以拿來比較的底線，也有自己能採取的備案。 " : "全退可以是起點，第一口價也可以當參考，但都不是你的接受標準。 ") + c.position, "note", p);
+  if (state.cash === null) {
+    const extraDays = c.deadline + 30;
+    node("h3","現金流快問快答", "", p);
+    node("p", "A：退 " + (c.floor + 3) + " 萬、扣 5 萬，" + c.deadline + " 天內付。B：退 " + (c.floor + 8) + " 萬、不扣費，但第 " + extraDays + " 天才付。其他條款都一樣。哪份符合你的底線？", "", p);
+    const choices = node("div","","choices",p);
+    ["只有 A", "只有 B", "兩份都不符合"].forEach((label,i)=>button(label,()=>{
+      state.cash=i;
+      render();
+    },choices));
+    return;
+  }
+  node("p", (state.cash === 2 ? "答對了！" : "兩份其實都不符合。") + " A 淨額少 2 萬；B 金額夠，但晚了 30 天。", "note", p);
+  button("上談判桌 →",()=>go("offer"),node("div","","actions",p),true);
+}
+
+function selectField(parent, label, options, selected) {
+  const row = node("label",label,"",parent);
+  const select = node("select","","",row);
+  for (const [value,name] of options) {
+    const option = node("option",name,"",select);
+    option.value = value;
+  }
+  select.value = selected;
+  return select;
+}
+
+function getOffer(gross,days) {
+  return {gross, days, fee:0, written:true, release:true, future:true};
+}
+
+function opening(c) {
+  if (state.id === 2) return {gross:c.offer,days:0,fee:c.fee,written:true,release:false,future:false};
+  return {gross:c.offer,days:14,fee:c.fee,written:false,release:false,future:false};
+}
+
+function offer(c,p) {
+  progress(state.offers.length ? "第二輪：拿什麼換條件？" : "第一輪：提出條件",p);
+  const line = state.offers.length ? ["建商上輪回覆",state.response] : [c.event[0],c.event[1]];
+  const quote = node("blockquote","","quote",p);
+  node("strong",line[0],"",quote);
+  node("p",line[1],"",quote);
+  const first = opening(c);
+  node("p","建商原案：" + describe(first) + "。", "muted",p);
+  const form = node("form","","",p);
+  const fields = node("div","","terms",form);
+  const amounts = [...new Set([c.paid,c.target,c.floor,c.floor-8])];
+  const prior = state.offers.at(-1);
+  const gross = selectField(fields,"要求退還（萬元，要求不另扣費）",amounts.map(n=>[String(n),n+" 萬"]),String(prior?.gross ?? c.target));
+  const days = selectField(fields,"要求最晚全額入帳", [["14","14 天"],["30","30 天"],["60","60 天"]],String(prior?.days ?? c.deadline));
+  const approach = selectField(fields,"怎麼開口？",[
+    ["ask","確認對方卡在金額還是付款流程，再說明我的要求"],
+    ["evidence","指出一項已核對的文件，請有權窗口書面回覆"],
+    ["pressure","宣稱對方必敗，要求立刻給答案"]
+  ],"ask");
+  node("p","你的提案會要求把期限、後續義務與權利處理寫入草案；建商不一定接受。","muted",fields);
+  if (prior) node("p","送出新提案後，對方會重新報價；上一輪不保留。","muted",fields);
+  const acts = node("div","","actions",form);
+  const submit = node("button","送出提案","primary",acts);
+  submit.type = "submit";
+  button("先看建商原案",()=>{state.candidate=first;go("review");},acts);
+  button("先停談，啟動備案",walk,acts);
+  form.addEventListener("submit",e=>{
+    e.preventDefault();
+    const proposal = getOffer(Number(gross.value),Number(days.value));
+    state.offers.push({...proposal,approach:approach.value});
+    negotiate(c,proposal,approach.value);
+    go("respond");
+  });
+}
+
+function negotiate(c,o,strategy) {
+  const strong = state.seen.includes(c.strong);
+  const evidence = state.seen.some(i=>c.files[i][2]>0);
+  const credible = strategy === "ask" || (strategy === "evidence" && evidence);
+  const speedCost = o.days === 14 ? 6 : 0;
+  const base = c.ceiling - (strong ? 0 : 7) - (credible ? 0 : 7);
+  const cap = base + (o.days === 60 ? 4 : 0) - speedCost;
+  const canMeetDate = state.id !== 2 || o.days >= 30;
+  const accept = canMeetDate && o.gross <= cap;
+  if (accept) {
+    state.candidate = o;
+    state.response = "「這個金額及期限能送核。我們可以按你提的條件出草案。」" +
+      (o.gross < cap ? " 對方接得很快，你可以先審方案，也可以拿剩餘機會測試加價。" : "");
+    return;
+  }
+  const counterDays = canMeetDate ? o.days : 30;
+  const counterAmount = Math.min(o.gross,canMeetDate ? cap : base);
+  state.candidate = getOffer(counterAmount,counterDays);
+  const reason = !canMeetDate ? "14 天公司簽不出來，最早只能寫 30 天。" : "這個金額搭配這個日期，公司不核。";
+  state.response = "「" + reason + " 我可以改提 " + counterAmount + " 萬、" + counterDays + " 天入帳。」" +
+    (!credible ? " 這次沒有建立可供對方核對的理由，談判空間縮小。" : "");
+}
+
+function describe(o) {
+  return "名目 " + o.gross + " 萬，扣 " + o.fee + " 萬，淨額 " + (o.gross-o.fee) + " 萬；" + (o.days ? o.days+" 天內付款" : "付款日未定");
+}
+
+function respond(c,p) {
+  progress("建商回球了",p);
+  node("p",state.response,"quote",p);
+  node("p",describe(state.candidate),"note",p);
+  node("p",c.event[2],"muted",p);
+  const acts = node("div","","actions",p);
+  button("審查這份草案",()=>go("review"),acts,true);
+  if (state.offers.length < 2) button("花最後一輪再談",()=>go("offer"),acts);
+  button("不接受，啟動備案",walk,acts);
+}
+
+function risks(c,o) {
+  const items = [];
+  if (o.gross-o.fee < c.floor) items.push("淨退款低於你的 " + c.floor + " 萬底線。");
+  if (!o.days || o.days > c.deadline) items.push("不能保證你的 " + c.deadline + " 天現金需求。");
+  if (!o.written) items.push("對方只有口頭說法，未提供有權代表可簽的書面條款。");
+  if (!o.future) items.push("未確認解約何時生效、原約後續款項怎麼處理。");
+  if (!o.release) items.push("未妥善處理付款前的權利保留或逾期未付的處理。");
+  return items;
+}
+
+function review(c,p) {
+  progress("簽字前的最後一關",p);
+  const o = state.candidate;
+  node("p",describe(o),"note",p);
+  node("p",o.written ? "有權代表可確認書面草案。" : "目前只有代銷口頭說法。","",p);
+  node("p",o.future ? "草案寫明解除生效日、雙方收尾事項及原約後續款項處理。" : "草案沒有講清楚原約後續款項是否仍須負擔。","",p);
+  node("p",o.release ? "保留未入帳前的主張，寫明逾期處理與爭議範圍。" :
+    (state.id===2 ? "要求一簽就全面放棄其他請求，沒有逾期安排。" : "沒有明訂逾期未付怎麼處理或哪些請求被放棄。"),"",p);
+  const acts = node("div","","actions",p);
+  button("在遊戲中接受",()=>{
+    const issues = risks(c,o);
+    complete(issues.length ? "risky" : (o.gross-o.fee >= c.target ? "goal" : "clear"), issues);
+  },acts,true);
+  if (state.offers.length < 2) button("回桌上改條件",()=>go("offer"),acts);
+  button("先不簽，啟動備案",walk,acts);
+}
+
+function walk() {
+  go("finish");
+}
+
+function finish(c,p) {
+  if (state.result) {
+    result(c,p);
+    return;
+  }
+  progress("談不成，你明天做什麼？",p);
+  node("p","選出一個能保留選項的行動。現階段沒有簽署新協議。","",p);
+  const choices = node("div","","choices",p);
+  const options = [
+    ["暫時不看訊息，等對方自己加價。","stalled",["等對方回覆不是你能控制的備案；原契約期限仍須查核。"]],
+    [c.fallback,"protected",[]],
+    ["直接停止依原約付款，把這筆退款當成一定會入帳。","stalled",["停簽不等於原約停止；在未確認權利和期限前，不預設停繳無風險或退款會入帳。"]]
+  ];
+  options.forEach(([label,outcome,issues])=>button(label,()=>complete(outcome,issues),choices));
+}
+
+function complete(outcome,issues) {
+  const score = {goal:4,protected:3,clear:3,stalled:1,risky:1}[outcome];
+  const badges = [];
+  if (state.seen.filter(i=>cases[state.id].files[i][2]>0).length === 3) badges.push("查證高手");
+  if (state.prep === 1) badges.push("底線守門員");
+  if (state.cash === 2) badges.push("現金流偵探");
+  if (state.offers.length === 2 && state.offers[0].days !== state.offers[1].days) badges.push("換條件，不只砍價");
+  if (score >= 3) badges.push(outcome==="protected" ? "拒簽也是勝利" : "白紙黑字");
+  state.result = {outcome,issues,badges};
+  records[state.id] = {ending:outcome,best:Math.max(records[state.id]?.best || 0,score)};
+  go("finish");
+}
+
+function result(c,p) {
+  const {outcome,issues,badges} = state.result;
+  const [title,explanation] = endings[outcome];
+  progress(title,p);
+  node("p",explanation,"note",p);
+  if (badges.length) {
+    const row = node("div","","badges",p);
+    badges.forEach(b=>node("span",b,"",row));
+  }
+  if (issues.length) {
+    const list = node("ul","","",p);
+    issues.forEach(issue=>node("li",issue,"",list));
+  }
+  if (["goal","clear","risky"].includes(outcome)) {
+    node("p","遊戲中的協議｜"+describe(state.candidate)+"。實際入帳：未發生。","",p);
+  }
+  node("h3","這局哪裡能改？","",p);
+  const log = node("ul","","",p);
+  state.offers.forEach((o,i)=>node("li","第 "+(i+1)+" 輪：要求 "+o.gross+" 萬、"+o.days+" 天全額入帳。","",log));
+  node("li",c.event[2],"",log);
+  if (state.id !== 2) node("li", "練習說法：「我可以配合你們的核款流程。如果能在 " + c.deadline + " 天內淨退 " + c.target + " 萬，請給我有權代表確認的草案，寫清楚剩餘款項、逾期處理和雙方權利。」", "", log);
+  node("li","談不成的下一步："+c.fallback,"",log);
+  const field = node("label","用自己的話寫一句：我守住了什麼？現實中哪一件事還要查？","",p);
+  const note = node("textarea","","",field);
+  note.rows = 3;
+  note.placeholder = "只寫練習筆記，不要輸入案名、地址或個資";
+  note.value = state.note;
+  note.addEventListener("input",()=>state.note=note.value);
+  const acts = node("div","","actions",p);
+  if (state.id + 1 < cases.length) button("下一案 →",()=>start(state.id+1),acts,true);
+  else button("回地圖看成果",()=>showMap(),acts,true);
+  button("重練本案",()=>start(state.id),acts);
+  button("下載本局筆記",()=>download(c),acts);
+}
+
+function download(c) {
+  const r = state.result;
+  const text = [
+    "預售屋解約大挑戰｜"+c.title, "虛構練習，非個案法律判斷。",
+    "目標與底線："+c.interest,
+    "查過："+(state.seen.map(i=>c.files[i][0]).join("、") || "未查"),
+    ...state.offers.map((o,i)=>"第 "+(i+1)+" 輪："+o.gross+" 萬、"+o.days+" 天"),
+    "結果："+endings[r.outcome][0]+"。"+endings[r.outcome][1],
+    ...r.issues,"可行備案："+c.fallback,"我的筆記："+state.note
+  ].join("\n");
+  const url = URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
+  const a = document.createElement("a");
+  a.href=url;
+  a.download="presale-practice-"+(state.id+1)+".txt";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+home.addEventListener("click",()=>{
+  if (state.result || window.confirm("要回地圖嗎？這局尚未完成的進度不會保留。")) showMap();
+});
+showMap(false);
+</script>
+</body>
+</html>

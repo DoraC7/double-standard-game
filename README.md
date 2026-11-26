@@ -1,6 +1,6 @@
 # Dora playground
 
-六十八款免費、純前端小遊戲，從 `index.html` 入口進入。
+七十款免費、純前端小遊戲，從 `index.html` 入口進入。
 
 ## 找事大挑戰・你的市長多拉洋
 
@@ -11,6 +11,12 @@
 ## 試玩
 
 GitHub Pages：<https://dorac7.github.io/double-standard-game/>。同一份遊戲也由現有伺服器提供：<http://bigmac.dorac7.com:5487/>。
+
+## 預售屋解約大挑戰
+
+三案談判模擬：查證線索、設定底線、比較淨退款與期限、提出條件、審查草案或啟動備案。案例與金額均為虛構；進度不跨頁保存，筆記只在玩家選擇時下載。
+
+入口：<https://dorac7.github.io/double-standard-game/presale-exit.html>，現有伺服器：<http://bigmac.dorac7.com:5487/presale-exit.html>。
 
 ## 基隆探險
 
