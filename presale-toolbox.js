@@ -65,7 +65,7 @@ function renderMission() {
 
 const worksheetChecklist = [
   "舊案：契約與附件、已繳收據、下一期款日、違約與通知條款。",
-  "新案：含／不含車位的報價、主建物面積、付款表、融資條件、訂購單的退訂與退費約定。",
+  "若另有付款期限，記下最晚需要退款入帳的日期；不必重新比較兩間房。",
   "談判：確認有權窗口；準備一份較高淨退方案、一份較快到帳方案。只提自己都能接受的條件。",
   "簽前：確認簽約方、擬扣項目、淨額、分期各筆日期、解約生效、剩餘款項、逾期安排、放棄權利的範圍及時點。",
   "談不成：先核對原約期限；保留舊案、延後新案，或帶資料找消保／法律專業。不要把尚未核准的讓與或未入帳款項算成已取得。"
@@ -77,8 +77,8 @@ function showToolbox() {
   state = {toolbox:true};
   home.hidden=false;
   app.replaceChildren();
-  node("h1","換屋實戰工作台");
-  node("p","先確認新房是不是真的更適合，再算舊案還沒退出時，最缺錢的那一天。輸入只留在此頁，不上傳、不保存；離開即清空。", "muted");
+  node("h1","解約實戰工作台");
+  node("p","用下方清單準備舊案解約談判；若付款時點會影響底線，再用現金流試算。輸入只留在此頁，不上傳、不保存；離開即清空。", "muted");
   const p=node("section","","panel");
   node("h2","雙案現金流壓力測試","",p);
   node("p","請用萬元填寫，以今天為第 0 天。只填每案最近一筆必付款；這是短期試算，不是完整預算。不知道的金額先查，不要拿 0 當成沒有義務。","",p);
@@ -147,12 +147,12 @@ function showToolbox() {
     node("p","同日先扣款再計退款；若退款已確實入帳，應更新手上現金，避免重複計入。","muted",output);
   });
   const checklist=node("section","","panel");
-  node("h2","談判前、簽字前：兩張合約一起查","",checklist);
+  node("h2","舊約解約：談判與簽字檢核","",checklist);
   const items=node("ul","","",checklist);
   worksheetChecklist.forEach(item=>node("li",item,"",items));
   const script=node("details","","",checklist);
   node("summary","可修改的詢問開場（不會自動傳送）","",script);
   node("p",openingScript,"quote",script);
-  button("下載談判清單與開場",()=>downloadText("presale-negotiation-checklist.txt",["換屋談判工作單","保留舊案／談舊案退出／延後或放棄新案：各寫下成本、最早付款日、不確定事項。",...worksheetChecklist,"","詢問範例",openingScript].join("\n")),node("div","","actions",checklist),true);
+  button("下載談判清單與開場",()=>downloadText("presale-negotiation-checklist.txt",["換屋談判工作單","寫下舊案已付多少、最多能接受扣多少、最晚要何時入帳，以及談不成時要跟誰聯絡。",...worksheetChecklist,"","詢問範例",openingScript].join("\n")),node("div","","actions",checklist),true);
   focusHeading();
 }

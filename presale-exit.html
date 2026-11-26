@@ -87,8 +87,8 @@ li{margin-bottom:5px}
 <a href="https://cpc.ey.gov.tw/Page/71E988F034956960" target="_blank" rel="noopener">行政院消保會｜1950 諮詢 ↗</a>
 <a href="https://appeal.cpc.ey.gov.tw/www/" target="_blank" rel="noopener">行政院消保會｜線上申訴 ↗</a>
 </footer>
-<script src="presale-missions.js?v=20261126b"></script>
-<script src="presale-toolbox.js?v=20261126b"></script>
+<script src="presale-missions.js?v=20261126c"></script>
+<script src="presale-toolbox.js?v=20261126c"></script>
 <script>
 "use strict";
 
@@ -191,11 +191,11 @@ function showMap(focus = true) {
   home.hidden = true;
   const hero = node("section", "", "hero");
   const copy = node("div", "", "hero-copy", hero);
-  node("p", "換屋決策與談判模擬", "eyebrow", copy);
+  node("p", "舊約退出與退款談判", "eyebrow", copy);
   node("h1", "預售屋解約大挑戰", "", copy);
-  node("p", "看到一間更喜歡的房子，但舊約還在。你能確認新案真的更好、守住手上現金，並談到值得接受的退出條件嗎？", "", copy);
+  node("p", "新屋確定更適合你。現在的任務是和舊案建商談解約：找到有權窗口、談清楚扣款與淨退款、確認何時入帳。", "", copy);
   const actions = node("div", "", "actions", copy);
-  button("開始換屋主線", () => startMission(0), actions, true);
+  button("開始解約主線", () => startMission(0), actions, true);
   button("開啟實戰工作台", showToolbox, actions);
   const plan = node("div", "", "plan", hero);
   plan.setAttribute("aria-hidden", "true");
@@ -204,7 +204,7 @@ function showMap(focus = true) {
   node("span", "待審核", "stamp", plan);
   const completed = Object.keys(missionRecords).length;
   const medals = Object.values(missionRecords).filter(entry=>entry.won).length;
-  node("h2", "七案換屋挑戰");
+  node("h2", "七案解約實務挑戰");
   node("p", "已完成 "+completed+"／"+swapMissions.length+" · 徽章 "+medals+"／"+swapMissions.length+"。每案可重玩；重新整理會清空進度。", "muted");
   const missionDeck = node("div", "", "cases");
   swapMissions.forEach((m,i)=>{

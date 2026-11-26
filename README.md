@@ -14,7 +14,7 @@ GitHub Pages：<https://dorac7.github.io/double-standard-game/>。同一份遊�
 
 ## 預售屋解約大挑戰
 
-十案：七案換屋決策挑戰與三案談判演練。比較兩案、辨識訂金與解約風險、設定底線、提出條件、審查草案並追蹤入帳。附實戰工作台（雙案現金流壓力測試、談判開場與可下載檢核清單）。案例與金額均為虛構；輸入及進度不保存、不上傳。部署 `presale-exit.html`、`presale-missions.js`、`presale-toolbox.js`。
+十案：七案解約實務挑戰與三案談判演練。從確認建商有權窗口、提出合意解約，到核對扣款、設定底線、提出條件、審查草案並追蹤入帳。附實戰工作台（雙案現金流壓力測試、談判開場與可下載檢核清單）。案例與金額均為虛構；輸入及進度不保存、不上傳。部署 `presale-exit.html`、`presale-missions.js`、`presale-toolbox.js`。
 
 入口：<https://dorac7.github.io/double-standard-game/presale-exit.html>，現有伺服器：<http://bigmac.dorac7.com:5487/presale-exit.html>。
 
