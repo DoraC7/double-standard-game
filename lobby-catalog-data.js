@@ -42,7 +42,7 @@ window.lobbyCatalog = {
   "math-school.html": ["study", "2026-11-07"],
   "mini-kart.html": ["play", "2026-10-11"],
   "mischief-school.html": ["play", "2026-11-07", "2026-11-14"],
-  "presale-exit.html": ["skills", "2026-11-26"],
+  "presale-exit.html": ["skills", "2026-11-26", "2026-11-26"],
   "negotiation-room.html": ["skills", "2026-11-20"],
   "note-workshop.html": ["skills", "2026-11-13"],
   "office-goose.html": ["play", "2026-11-14"],

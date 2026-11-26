@@ -35,6 +35,10 @@ small,.muted{color:var(--muted)}
 .blueprint i::after{content:"";position:absolute;width:29%;aspect-ratio:1;bottom:0;left:0;border:1px solid #a0d4bf;border-radius:0 100% 0 0}
 .blueprint i:nth-child(3){grid-row:span 2}
 .stamp{position:absolute;right:8%;bottom:16%;padding:5px 12px;border:3px double var(--orange);color:var(--orange);background:#102e36;font-size:clamp(1.2rem,3vw,2rem);font-weight:900;transform:rotate(9deg)}
+.section-space{margin-top:22px}
+.cash-inputs{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.cash-inputs input{display:block;width:100%;border:1px solid #819b91;border-radius:7px;padding:10px;background:var(--paper);color:var(--ink);font:inherit;min-height:44px}
+.cash-inputs input:focus-visible{outline:3px solid #a75216;outline-offset:3px}
 .cases,.stats,.choices{display:grid;gap:12px}
 .cases,.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .stats{margin:12px 0}
@@ -79,15 +83,19 @@ li{margin-bottom:5px}
 <footer class="wrap">
 <p>本遊戲的建案、金額、期限和談判結果都是虛構的。真實案件要核對契約、適用規範及通知期限；不因遊戲結果直接解約、停繳或簽署。</p>
 <a href="https://pip.moi.gov.tw/Publicize/Info/G1020" target="_blank" rel="noopener">內政部｜契約範本與應記載事項 ↗</a>
+<a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060141" target="_blank" rel="noopener">全國法規資料庫｜讓與或轉售審核 ↗</a>
+<a href="https://cpc.ey.gov.tw/Page/71E988F034956960" target="_blank" rel="noopener">行政院消保會｜1950 諮詢 ↗</a>
 <a href="https://appeal.cpc.ey.gov.tw/www/" target="_blank" rel="noopener">行政院消保會｜線上申訴 ↗</a>
 </footer>
+<script src="presale-missions.js?v=20261126b"></script>
+<script src="presale-toolbox.js?v=20261126b"></script>
 <script>
 "use strict";
 
 const cases = [
   {
     title:"今天簽，真的比較快？", level:"入門｜協議解約", paid:80, target:68, floor:60, deadline:30, offer:50, fee:2,
-    brief:"你想保留現金，不再繼續這筆購屋計畫。建商不認有違約，但願意談合意解約。代銷提議退 50 萬，說「今天簽最省事」。",
+    brief:"你看上另一間更符合需求的房子，想先把舊案談清楚。手上沒有建商違約的證據，對方願意談合意解約。代銷提議退 50 萬，說「今天簽最省事」。",
     interest:"30 天內至少有 60 萬實際入帳，而且不再負擔這筆買賣的後續款項。68 萬是目標，不是底線。",
     position:"「我一定要退 68 萬」是立場；「30 天內手上要有 60 萬，而且沒有後續付款義務」才是你要保護的利益。",
     files:[
@@ -146,6 +154,7 @@ const endings = {
 const app = document.querySelector("#app");
 const home = document.querySelector("#home");
 const records = {};
+const missionRecords = {};
 let state;
 
 function node(tag, text, cls, parent = app) {
@@ -182,19 +191,33 @@ function showMap(focus = true) {
   home.hidden = true;
   const hero = node("section", "", "hero");
   const copy = node("div", "", "hero-copy", hero);
-  node("p", "單人談判模擬", "eyebrow", copy);
+  node("p", "換屋決策與談判模擬", "eyebrow", copy);
   node("h1", "預售屋解約大挑戰", "", copy);
-  node("p", "房子還沒蓋好，錢已經付了。多拉，你有三次查證、兩輪提案，要把錢、時間和權利一起談回來。", "", copy);
-  button("從第一案開始", () => start(0), copy, true);
+  node("p", "看到一間更喜歡的房子，但舊約還在。你能確認新案真的更好、守住手上現金，並談到值得接受的退出條件嗎？", "", copy);
+  const actions = node("div", "", "actions", copy);
+  button("開始換屋主線", () => startMission(0), actions, true);
+  button("開啟實戰工作台", showToolbox, actions);
   const plan = node("div", "", "plan", hero);
   plan.setAttribute("aria-hidden", "true");
   const drawing = node("div", "", "blueprint", plan);
   for (let i = 0; i < 5; i++) node("i", "", "", drawing);
   node("span", "待審核", "stamp", plan);
-  const done = cases.filter((_,i) => records[i]).length;
-  node("h2", "選擇案件");
-  const won = cases.filter((_,i) => records[i]?.best >= 3).length;
-  node("p", "完成 " + done + "／3 案 · 有利收尾 " + won + "／3 案。每案約 5–8 分鐘，可重玩；重新整理會清空進度。", "muted");
+  const completed = Object.keys(missionRecords).length;
+  const medals = Object.values(missionRecords).filter(entry=>entry.won).length;
+  node("h2", "七案換屋挑戰");
+  node("p", "已完成 "+completed+"／"+swapMissions.length+" · 徽章 "+medals+"／"+swapMissions.length+"。每案可重玩；重新整理會清空進度。", "muted");
+  const missionDeck = node("div", "", "cases");
+  swapMissions.forEach((m,i)=>{
+    const card=node("article","","case",missionDeck);
+    node("div", m.level,"eyebrow",card);
+    node("h3",m.title,"",card);
+    node("p",missionRecords[i]?.won ? "已獲得｜"+m.badge : missionRecords[i] ? "已完成，可重練拿徽章" : "2 次查證 · 選擇行動","muted",card);
+    button("進入此案",()=>startMission(i),card);
+  });
+  const done = Object.keys(records).length;
+  const won = Object.values(records).filter(entry=>entry.best>=3).length;
+  node("h2", "三案談判演練", "section-space");
+  node("p", "完成 " + done + "／3 案 · 有利收尾 " + won + "／3 案。每案 3 次查證、2 輪提案。", "muted");
   const deck = node("div", "", "cases");
   cases.forEach((c, i) => {
     const card = node("article", "", "case", deck);
@@ -507,16 +530,20 @@ function download(c) {
     "結果："+endings[r.outcome][0]+"。"+endings[r.outcome][1],
     ...r.issues,"可行備案："+c.fallback,"我的筆記："+state.note
   ].join("\n");
+  downloadText("presale-practice-"+(state.id+1)+".txt",text);
+}
+
+function downloadText(filename,text) {
   const url = URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
   const a = document.createElement("a");
   a.href=url;
-  a.download="presale-practice-"+(state.id+1)+".txt";
+  a.download=filename;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 home.addEventListener("click",()=>{
-  if (state.result || window.confirm("要回地圖嗎？這局尚未完成的進度不會保留。")) showMap();
+  if (state.result || state.toolbox || window.confirm("要回地圖嗎？這局尚未完成的進度不會保留。")) showMap();
 });
 showMap(false);
 </script>
