@@ -36,6 +36,9 @@
 <script src="arcade-fx.js?v=20261028-1" defer></script>
 <link rel="stylesheet" href="lobby-play.css?v=20261120-1">
 <script src="lobby-play.js?v=20261120-1" defer></script>
+<link rel="stylesheet" href="lobby-catalog.css?v=1">
+<script src="lobby-catalog-data.js?v=1" defer></script>
+<script src="lobby-catalog.js?v=1" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <main>
@@ -44,18 +47,19 @@
 <div class="feature-copy"><h1 id="feature-heading">龍蝦<br>遊戲間</h1><p class="feature-lead">想跑一圈、解一道題，還是看多拉鬧場？不用登入，挑一款就能玩。</p><div class="feature-actions"><a class="feature-primary" href="watermelon-mayor.html">玩西瓜選市長 <span aria-hidden="true">↗</span></a><a class="feature-browse" href="#cards">看全部遊戲 ↓</a></div><div class="feature-bottom"><button id="opening-replay" type="button">重播開場</button><span id="opening-status" class="sr-only" role="status"></span></div></div>
 <a class="feature-poster" href="watermelon-mayor.html" aria-label="進入西瓜選市長即時動作挑戰"><div class="poster-label"><span>即時動作挑戰</span><span>60 秒決勝負 ↗</span></div><svg preserveAspectRatio="xMidYMid slice" role="img" aria-label="西瓜衝過噴泉，追逐選票，冬瓜在另一邊搶票" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500"><defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#477365" stroke-width="1"/></pattern></defs><rect width="600" height="500" fill="#173f36"/><rect width="600" height="500" fill="url(#grid)"/><path d="m-40 440 680-370M-30 80l650 380" stroke="#edb963" stroke-width="2" stroke-dasharray="10 12" opacity=".6"/><path class="poster-jet" d="m110 410 380-250M116 100l396 245" stroke="#429dba" stroke-width="37"/><path class="poster-jet" d="m110 410 380-250M116 100l396 245" stroke="#9fdee4" stroke-width="14"/><ellipse cx="305" cy="270" rx="93" ry="76" fill="#17372e"/><ellipse cx="300" cy="250" rx="87" ry="72" fill="#afd0a9"/><ellipse cx="300" cy="245" rx="72" ry="55" fill="#65b9cb"/><ellipse cx="300" cy="238" rx="49" ry="33" fill="#a0dcd7"/><path d="M284 238v-35h32v35" fill="#faf1cd"/><g class="poster-ballots" fill="#ffe0a2" stroke="#b27a30" stroke-width="2"><path d="m81 72 37-8 11 48-37 8Z"/><path d="m464 387 36-8 11 48-36 8Z"/><path d="m415 85 34 9-12 46-34-9Z"/></g><g fill="none" stroke="#3b6043" stroke-width="5"><path d="m92 91 9 7 13-21m361 324 9 6 12-21m-72-290 6 10 18-13"/></g><g class="poster-melon" transform="translate(165 325) rotate(-15)"><ellipse cy="14" rx="58" ry="47" fill="#10332888"/><circle r="53" fill="#74a44f" stroke="#153e2c" stroke-width="5"/><path d="M-29-40q-19 40 0 80M0-51q-16 50 0 100M29-40q-8 42 0 80" stroke="#376d36" stroke-width="12" fill="none"/><path d="M-54-9H54v20H-54" fill="#ffe3b0"/><circle cx="-16" cy="0" r="5" fill="#173a2d"/><circle cx="16" cy="0" r="5" fill="#173a2d"/><path d="M-10 21q10 14 21 0" fill="none" stroke="#173a2d" stroke-width="4"/><path d="m-4-54 6-19 16 3" fill="none" stroke="#3d7037" stroke-width="8"/><path d="M-50 30 31 52" stroke="#e65c55" stroke-width="15"/><path d="m-61 44-34 11m28-29-42 5" stroke="#ffe1a0" stroke-width="5" stroke-linecap="round"/></g><g class="poster-rival" transform="translate(457 191) rotate(12)"><ellipse cy="15" rx="42" ry="32" fill="#10332888"/><ellipse rx="39" ry="46" fill="#b9cdb3" stroke="#254d38" stroke-width="4"/><path d="M-13-40v80M13-40v80" stroke="#82a47c" stroke-width="6"/><path d="M-36-6H36" stroke="#16382e" stroke-width="10"/><path d="M-8 18h17" stroke="#16382e" stroke-width="4"/></g><g font-family="system-ui,sans-serif" font-weight="900"><rect x="28" y="24" width="110" height="32" rx="3" fill="#f2c967"/><text x="83" y="46" text-anchor="middle" font-size="16" fill="#173a2e">60 秒</text><text x="570" y="48" text-anchor="end" font-size="14" fill="#bed1ae"></text><rect x="30" y="433" width="125" height="38" rx="3" fill="#eae8cf"/><text x="92" y="458" text-anchor="middle" fill="#204737" font-size="18">連擊 × 6</text><text x="566" y="463" text-anchor="end" fill="#eed28a" font-size="16">閃水柱・搶選票</text></g></svg><div class="poster-caption"><div><p>民主聖地噴泉</p><h2>西瓜選市長</h2></div><span class="poster-arrow" aria-hidden="true">↗</span></div></a>
 </section>
+<section class="catalog-recent" id="catalog-recent" aria-labelledby="recent-title" hidden>
+<h2 id="recent-title">最近上架</h2><ul id="recent-games"></ul>
+</section>
 <section class="chooser" aria-labelledby="chooser-title">
-<div class="chooser-head"><div><h2 id="chooser-title">選一款遊戲</h2><p id="arcade-host-speech">可用分類縮小範圍，也能隨機挑一款。</p></div><button class="surprise" id="surprise" type="button">隨機挑一款</button></div>
-<div class="filters" role="group" aria-label="依類型篩選遊戲">
-<button class="filter" type="button" data-filter="all" aria-pressed="true">全部</button>
-<button class="filter" type="button" data-filter="think" aria-pressed="false">動腦</button>
-<button class="filter" type="button" data-filter="chill" aria-pressed="false">輕鬆玩</button>
-<button class="filter" type="button" data-filter="energy" aria-pressed="false">反應</button>
-<button class="filter" type="button" data-filter="move" aria-pressed="false">動作</button>
-<button class="filter" type="button" data-filter="learn" aria-pressed="false">學習</button>
+<div class="chooser-head"><div><h2 id="chooser-title">找遊戲</h2><p id="arcade-host-speech">用主題和關鍵字找遊戲，也能從結果中隨機挑一款。</p></div><button class="surprise" id="surprise" type="button" disabled>隨機挑一款</button></div>
+<div class="catalog-controls" id="catalog-controls" hidden>
+<label>搜尋遊戲 <input id="catalog-search" type="search" placeholder="例如：VS Code、注音、談判"></label>
+<label>主題 <select id="catalog-topic"><option value="">全部主題</option></select></label>
+<label>排序 <select id="catalog-sort"><option value="new">最新上架</option><option value="updated">最近更新</option><option value="old">最早上架</option></select></label>
+<label>玩法 <select id="catalog-play"><option value="">不限玩法</option><option value="think">動腦</option><option value="chill">輕鬆玩</option><option value="energy">反應</option><option value="move">動作</option><option value="learn">學習</option></select></label>
 </div>
 </section>
-<div class="section-head"><h2>遊戲櫃 </h2><span class="result-count" id="result-count" aria-live="polite">69 款遊戲</span></div>
+<div class="section-head"><h2>全部遊戲</h2><span class="result-count" id="result-count" aria-live="polite">69 款遊戲</span></div>
 <section class="cards" id="cards" aria-label="遊戲清單">
 <a class="card" href="negotiation-room.html" data-tags="learn think chill"><div class="art green"><img src="negotiation-room.svg" alt="" width="320" height="230"></div><div class="info"><div class="title-row"><h3>多拉談判練習室</h3></div><p class="description">從分蛋糕談到專案追加：先問清楚對方要什麼，再比方案、談交換。條件談不攏，也能好好收場。</p><div class="meta"><span>8案・入門到進階</span><span>分支對話・方案實作</span><span>BATNA・MESO・驗收</span></div><span class="go">開始遊戲 <b aria-hidden="true">→</b></span></div></a>
 
@@ -134,7 +138,7 @@
 <a class="card" href="frogger.html" data-tags="move energy"><div class="art green"><img src="frogger.svg" alt="" width="145" height="130"></div><div class="info"><div class="title-row"><h3>青蛙過街</h3></div><p class="description">躲車、踩浮木和烏龜，把五隻青蛙送到對岸。支援方向鍵、WASD 和觸控。</p><div class="meta"><span>5 個回家位置</span><span>鍵盤・觸控</span><span>避車・渡河</span></div><span class="go">開始遊戲 <b aria-hidden="true">→</b></span></div></a>
 <a class="card" href="hyper-challenge.html" data-tags="energy move"><div class="art electric"><img src="bolt.svg" alt="" width="130" height="130"></div><div class="info"><div class="title-row"><h3>過動大挑戰</h3></div><p class="description">跟拍、蓄力、看到紅燈就停手。也能玩正常／反向切換，或不限時練通知分流和工作交接。</p><div class="meta"><span>1–4 分鐘</span><span>鍵盤・觸控</span><span>節奏反應</span></div><span class="go">開始遊戲 <b aria-hidden="true">→</b></span></div></a>
 </section>
-<div class="empty" id="empty">這個分類沒有遊戲。試試其他分類。</div>
+<div class="empty" id="empty">找不到符合的遊戲。試試其他關鍵字，或<button type="button" id="catalog-clear">清除篩選</button>。</div>
 <p class="note">這裡是娛樂與練習，不是醫療診斷或治療。分數不代表記憶力、人格或心理健康。<br>拖延遊戲的自訂任務只留在這個分頁，不會上傳或儲存。</p>
 </main>
 <dialog class="pick-dialog" id="pick-dialog" aria-labelledby="pick-title" data-fx="draw">
@@ -152,101 +156,6 @@
 </div>
 </div>
 </dialog>
-<script>
-(() => {
-  const buttons=[...document.querySelectorAll('.filter')];
-  const cards=[...document.querySelectorAll('.card')];
-  const count=document.getElementById('result-count');
-  const empty=document.getElementById('empty');
-  const surprise=document.getElementById('surprise');
-  const dialog=document.getElementById('pick-dialog');
-  const pickArt=document.getElementById('pick-art');
-  const pickImage=document.getElementById('pick-image');
-  const pickTitle=document.getElementById('pick-title');
-  const pickDescription=document.getElementById('pick-description');
-  const pickMeta=document.getElementById('pick-meta');
-  const pickPlay=document.getElementById('pick-play');
-  const pickContext=document.getElementById('pick-context');
-  const pickAnnouncement=document.getElementById('pick-announcement');
-  const filterLabel=filter=>filterLabels[filter]||'其他分類';
-  const supportsDialog=typeof dialog.showModal==='function'&&typeof dialog.close==='function';
-  if(!supportsDialog)dialog.hidden=true;
-  let current='all';
-  let lastPick=null;
 
-  const filterLabels={all:'全部遊戲',think:'動腦',chill:'輕鬆玩',energy:'反應',move:'動作',learn:'學習'};
-
-  function applyFilter(filter){
-    current=filter;
-    let visible=0;
-    buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===filter)));
-    cards.forEach(card=>{
-      const show=filter==='all'||card.dataset.tags.split(' ').includes(filter);
-      card.hidden=!show;
-      if(show)visible++;
-    });
-    count.textContent=`${filterLabel(filter)}：${visible} / ${cards.length} 款遊戲`;
-    empty.classList.toggle('show',visible===0);
-  }
-
-  function currentPool(){
-    return cards.filter(card=>current==='all'||card.dataset.tags.split(' ').includes(current));
-  }
-
-  function chooseCard(){
-    const pool=currentPool();
-    if(!pool.length)return null;
-    const options=pool.length>1&&lastPick?pool.filter(card=>card!==lastPick):pool;
-    const pick=options[Math.floor(Math.random()*options.length)];
-    lastPick=pick;
-    return pick;
-  }
-
-  function renderPick(card,reshuffle=false){
-    if(!card)return;
-    const image=card.querySelector('.art img');
-    const title=card.querySelector('h3');
-    const description=card.querySelector('.description');
-    const meta=[...card.querySelectorAll('.meta span')];
-    if(reshuffle){dialog.classList.remove('reshuffle');void dialog.offsetWidth;dialog.classList.add('reshuffle');}
-    pickArt.style.background=getComputedStyle(card.querySelector('.art')).backgroundColor;
-    pickImage.src=image.getAttribute('src');
-    pickImage.alt='';
-    pickTitle.textContent=title.textContent;
-    if(reshuffle)pickAnnouncement.textContent=`推薦：${title.textContent}`;
-    pickDescription.textContent=description.textContent;
-    pickMeta.replaceChildren(...meta.map(item=>{const span=document.createElement('span');span.textContent=item.textContent;return span;}));
-    pickPlay.href=card.getAttribute('href');
-    pickPlay.setAttribute('aria-label',`進入${title.textContent}`);
-    pickContext.textContent=current==='all'?`從全部 ${cards.length} 款遊戲中選出`:`從「${filterLabel(current)}」分類中選出`;
-  }
-
-  function showRandomPick(){
-    const pick=chooseCard();
-    if(!pick)return;
-    if(!supportsDialog){
-      window.location.href=pick.getAttribute('href');
-      return;
-    }
-    pickAnnouncement.textContent='';
-    renderPick(pick);
-    dialog.showModal();
-  }
-
-  applyFilter('all');
-  buttons.forEach(button=>button.addEventListener('click',()=>applyFilter(button.dataset.filter)));
-  surprise.addEventListener('click',showRandomPick);
-  document.getElementById('pick-again').addEventListener('click',()=>renderPick(chooseCard(),true));
-  if(supportsDialog){
-    document.getElementById('pick-close').addEventListener('click',()=>dialog.close());
-    dialog.addEventListener('click',event=>{
-      const box=dialog.getBoundingClientRect();
-      const outside=event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom;
-      if(outside)dialog.close();
-    });
-    dialog.addEventListener('close',()=>dialog.classList.remove('reshuffle'));
-  }
-})();
-</script>
 </body>
 </html>

@@ -732,3 +732,7 @@ Linux 明確區分 GNOME／Files 與 KDE Plasma／Dolphin 預設；macOS 的 Ret
 ## VS Code 新手導航室
 
 入口：<https://dorac7.github.io/double-standard-game/editor-orientation.html>。三章、18 個情境，練習找介面、設定與 AI 工作方式。無倒數、可重試；瀏覽器不連 AI 或執行命令。
+
+## 遊戲間目錄
+
+首頁保留所有遊戲卡與原網址。新增遊戲時，在 `lobby-catalog-data.js` 為對應網址補上主題與日期；日期用台灣時間。上架日取最早有可查成功 GitHub Pages 發布紀錄且首頁已有該入口的日期，不用提交日推算。內容更新日只填已核對的顯著改版（新增關卡、玩法或實質內容）；沒紀錄就省略，更新排序以已知上架日為備用。未知日期留空，排序在已知日期之後。
