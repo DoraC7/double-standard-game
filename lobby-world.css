@@ -28,7 +28,17 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 .arcade-lobby .feature-bottom{border-color:#b2c5d477}
 .arcade-lobby .feature-poster,.arcade-lobby .feature-poster:hover{color:var(--ink);border-color:#c6e5ef75;box-shadow:0 14px 38px #06111d66}
 .world-rendered .feature-poster,.world-rendered .feature-poster:hover{background:linear-gradient(180deg,#081822a8,transparent 33%,transparent 56%,#060f1be6);min-height:clamp(250px,38vw,425px);display:flex;flex-direction:column;justify-content:space-between}
-.world-rendered .feature-poster>svg{display:none}
+.world-rendered .feature-poster>svg{
+ position:absolute;inset:0;width:100%;height:100%;max-height:none;
+ pointer-events:none;z-index:-1;
+ filter:drop-shadow(0 5px 8px #07121c80);
+}
+.world-rendered .feature-poster>svg>rect,
+.world-rendered .feature-poster>svg>g:not([class]),
+.world-rendered .feature-poster>svg>path:not(.poster-jet),
+.world-rendered .feature-poster>svg>ellipse{display:none}
+.world-rendered .poster-jet{opacity:.25}
+.world-rendered .poster-label,.world-rendered .poster-caption{position:relative}
 .world-rendered .poster-label,.world-rendered .poster-caption{color:#f4faff;background:transparent;border-color:transparent}
 .world-rendered .poster-caption p{color:#e5edf5}
 .arcade-lobby .chooser,.arcade-lobby .catalog-recent a,.arcade-lobby .card,.arcade-lobby .pick-dialog{background:var(--card);color:var(--ink);border-color:var(--line)}

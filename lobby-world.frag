@@ -117,7 +117,10 @@ vec3 atmosphere(vec3 ray){
 }
 
 vec3 surface(vec3 p,float id,vec3 n){
-  float texture=fbm(p.xz*.8);
+  vec2 footprint=p.xz;
+  float texture=fbm(footprint*.8);
+  float grain=noise(footprint*9.1)+.32*noise(footprint*23.4);
+  texture=mix(texture,grain,.21);
   if(id>8.5)return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
   if(id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
@@ -147,7 +150,7 @@ vec3 surface(vec3 p,float id,vec3 n){
     float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
     float flow=fbm(vec2(p.x*.8,p.z*.55+uTime*.85));
-    return mix(vec3(.105,.078,.076)*(.55+texture),vec3(1.8,.17+.77*flow,.024),lava);
+    return mix(vec3(.13,.095,.08)*(.38+texture*1.32),vec3(1.8,.17+.77*flow,.024),lava);
   }
   if(mode(3.)){
     float line=(1.-smoothstep(.035,.085,abs(p.x)))*step(.46,fract(p.z*.35));
@@ -163,7 +166,7 @@ vec3 surface(vec3 p,float id,vec3 n){
     grass=mix(grass,vec3(.39,.42,.43),smoothstep(.42,.82,1.-n.y));
     grass=mix(grass,vec3(.75,.80,.82),smoothstep(12.,16.,p.y+texture*2.));
   }
-  return grass;
+  return grass*(.86+.28*noise(footprint*3.8));
 }
 
 void main(){
@@ -201,8 +204,19 @@ void main(){
     vec3 sun=normalize(vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
     vec3 mat=surface(p,id,n);
-    float ambient=mode(1.)?.10:.56;
-    col=mat*(ambient+.64*diffuse);
+    float ambient=mode(1.)?.09:.41;
+    vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
+    vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
+    float shade=1.;
+    if(!mode(1.) && diffuse>0.){
+      for(int j=0;j<4;j++){
+        float d=.24+float(j)*.54;
+        shade=min(shade,clamp(scene(p+n*.09+sun*d).x*6./d,.22,1.));
+      }
+    }
+    float glint=pow(max(0.,dot(reflect(-sun,n),-ray)),28.);
+    col=mat*(ambient*bounce+.80*diffuse*shade*light);
+    if(mode(0.)||mode(3.)||mode(4.))col+=glint*shade*light*.11;
     if(mode(0.))col*=vec3(.52,.82,.91);
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:.012));
@@ -214,5 +228,7 @@ void main(){
     col+=mote*(mode(2.)?vec3(.52,.16,.034):vec3(.11,.19,.17));
   }
   col*=1.-min(.38,dot(uv,uv)*.16);
-  gl_FragColor=vec4(pow(max(col,0.),vec3(.91)),1.);
+  col=max(col,0.);
+  col=col/(1.+.18*col);
+  gl_FragColor=vec4(pow(col,vec3(.87)),1.);
 }
