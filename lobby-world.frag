@@ -1,0 +1,214 @@
+precision highp float;
+uniform vec2 uSize;
+uniform float uTime;
+
+float hash(vec2 p){
+  p=fract(p*vec2(123.34,456.21));
+  p+=dot(p,p+45.32);
+  return fract(p.x*p.y);
+}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float fbm(vec2 p){return .57*noise(p)+.29*noise(p*2.03)+.14*noise(p*4.13);}
+float box(vec3 p,vec3 b){
+  vec3 q=abs(p)-b;
+  return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);
+}
+float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
+float ground(vec2 p){
+  if(mode(0.))return fbm(p*.085)*3.-2.+sin(p.x*.29+p.y*.2)*.45;
+  if(mode(2.)){
+    float r=length((p-vec2(0,-42))*vec2(.72,1.));
+    return fbm(p*.065)*3.-1.+max(0.,15.-r*.56)-3.*exp(-r*r*.035);
+  }
+  if(mode(3.))return -.6;
+  if(mode(4.))return -.45+fbm(p*.06)*1.4+max(0.,-p.y-24.)*.075*ridge(p*.043);
+  if(mode(5.))return fbm(p*.072)*4.-1.;
+  float background=smoothstep(9.,65.,-p.y);
+  return fbm(p*.04)*3.+background*(4.+16.*pow(ridge(p*.035),3.));
+}
+
+vec2 scene(vec3 p){
+  if(mode(1.)){
+    vec3 rock=p-vec3(0.,0.,-31.);
+    float planet=length(rock)-10.5;
+    float moon=length(p-vec3(15.+sin(uTime*.2),7.,-37.))-2.7;
+    return planet<moon?vec2(planet,8.):vec2(moon,9.);
+  }
+  float d=(p.y-ground(p.xz))*.35;
+  vec2 hit=vec2(d,1.);
+  if(mode(3.)||mode(4.)){
+    float cell=mode(3.)?7.:10.;
+    vec2 id=floor((p.xz+cell*.5)/cell);
+    vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
+    float rand=hash(id);
+    float base=ground(id*cell);
+    if(abs(id.x)>.1 && (mode(3.)||rand>.36)){
+      float h=mode(3.)?1.3+pow(rand,1.7)*12.:1.6+rand;
+      float building=box(vec3(q.x,p.y-base-h*.5,q.y),vec3(cell*.31,h*.5,cell*.32));
+      if(mode(4.)){
+        vec3 r=vec3(q.x,p.y-base-h-.25,q.y);
+        building=min(building,max(abs(r.z)-3.4,max(abs(r.x)-3.3,(abs(r.x)*.35+abs(r.y+.4)-1.)*.75)));
+      }
+      if(building<hit.x)hit=vec2(building,2.);
+    }
+    if(mode(3.)){
+      vec3 tower=p-vec3(-3.,-.6,-34.);
+      float tier=floor(clamp(tower.y/2.7,0.,7.));
+      float w=2.45-tier*.17;
+      float t=box(vec3(tower.x,mod(tower.y,2.7)-1.35,tower.z),vec3(w,1.31,w))+.15;
+      t=max(t,max(-tower.y,tower.y-21.5));
+      t=min(t,box(tower-vec3(0,22.5,0),vec3(.13,2.8,.13)));
+      if(t<hit.x)hit=vec2(t,3.);
+    }
+  }
+  if(mode(5.)){
+    vec2 id=floor((p.xz+3.5)/7.);
+    vec2 q=mod(p.xz+3.5,7.)-3.5;
+    float r=hash(id),h=4.+r*6.;
+    float y=p.y-ground(id*7.);
+    float trunk=max(length(q)-.17,abs(y-h*.48)-h*.5);
+    vec3 canopy=vec3(q.x+.35*sin(uTime*.55+id.x), (y-h)*1.5,q.y);
+    float leaf=length(canopy)-(2.1+r*.7)+.5*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    if(trunk<hit.x)hit=vec2(trunk,4.);
+    if(leaf<hit.x)hit=vec2(leaf*.75,5.);
+  }
+  if(mode(0.)){
+    vec3 f=p-vec3(sin(uTime*.48)*8.,3.+sin(uTime*.66),-9.);
+    f.z=mod(f.z+3.,6.)-3.;
+    float fish=(length(f*vec3(.83,2.5,3.2))-.95)*.31;
+    float tail=(length((f-vec3(1.15,0.,.2*sin(uTime*4.)))*vec3(2.4,2.2,6.))-.65)*.17;
+    if(min(fish,tail)<hit.x)hit=vec2(min(fish,tail),6.);
+  }
+  if(mode(3.)||mode(4.)){
+    vec3 car=p;
+    car.x-=1.6;
+    car.z=mod(car.z+uTime*2.,15.)-7.5;
+    float c=box(car-vec3(0.,.15,0.),vec3(.55,.29,1.05));
+    if(c<hit.x)hit=vec2(c,7.);
+  }
+  return hit;
+}
+
+vec3 atmosphere(vec3 ray){
+  float up=clamp(ray.y*1.65+.16,0.,1.);
+  if(mode(1.)){
+    vec2 s=ray.xy/(1.2-ray.z)*420.;
+    float star=step(.993,hash(floor(s)))*smoothstep(.43,.05,length(fract(s)-.5));
+    float dust=pow(fbm(s*.024),4.)*exp(-abs(ray.y+.18+ray.x*.3)*5.);
+    return vec3(.011,.019,.051)+dust*vec3(.35,.44,.72)+star*(.55+.35*sin(uTime*1.6+hash(floor(s))*60.));
+  }
+  vec3 a=vec3(.72,.79,.79),b=vec3(.19,.38,.59);
+  if(mode(0.)){a=vec3(.025,.18,.24);b=vec3(.13,.53,.6);}
+  if(mode(2.)){a=vec3(.42,.16,.10);b=vec3(.12,.067,.085);}
+  if(mode(3.)){a=vec3(.55,.32,.29);b=vec3(.055,.10,.22);}
+  if(mode(5.)){a=vec3(.51,.67,.52);b=vec3(.21,.40,.42);}
+  vec3 col=mix(a,b,up);
+  vec2 uv=ray.xz/max(.13,ray.y+.24);
+  float cloud=smoothstep(.44,.70,fbm(uv*2.2+vec2(uTime*.047,0.)));
+  vec3 sun=normalize(vec3(-.45,.32,-.9));
+  float glare=max(0.,dot(ray,sun));
+  if(mode(0.)) return col + .07*pow(max(0.,sin(uv.x*12.+uTime*1.4)),5.)*vec3(.4,1.,.9);
+  if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
+  return mix(col,vec3(.91,.88,.78),cloud*(mode(3.)?.25:.62))+pow(glare,35.)*vec3(.6,.37,.16);
+}
+
+vec3 surface(vec3 p,float id,vec3 n){
+  float texture=fbm(p.xz*.8);
+  if(id>8.5)return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
+  if(id>7.5){
+    vec3 q=normalize(p-vec3(0,0,-31));
+    vec2 v=q.xy*5.+q.z*3.;
+    float land=fbm(v+vec2(uTime*.045,0));
+    vec3 col=mix(vec3(.02,.12,.32),vec3(.15,.33,.23),smoothstep(.44,.52,land));
+    return mix(col,vec3(.79,.88,.95),smoothstep(.53,.73,fbm(v*2.+uTime*.02)));
+  }
+  if(id>6.5)return vec3(.68,.16,.075)+.37*step(.85,fract(p.z*.3+uTime*.6));
+  if(id>5.5)return mix(vec3(.23,.48,.59),vec3(.91,.67,.21),smoothstep(.5,.75,fract(p.x*1.6)));
+  if(id>4.5)return mix(vec3(.035,.13,.055),vec3(.26,.42,.13),texture);
+  if(id>3.5)return vec3(.23,.15,.083);
+  if(id>1.5){
+    if(mode(4.))return n.y>.29?vec3(.47,.16,.12):vec3(.73,.65,.51);
+    vec2 window=vec2(abs(n.x)>.5?p.z:p.x,p.y);
+    vec2 grid=fract(window*vec2(1.6,1.4));
+    float lit=step(.64,hash(floor(window*vec2(1.6,1.4))));
+    float panes=step(.19,grid.x)*step(grid.x,.81)*step(.3,grid.y)*step(grid.y,.73)*step(n.y,.5);
+    return mix(id>2.5?vec3(.12,.35,.4):vec3(.14,.21,.29),vec3(1.35,.8,.32),panes*lit*.77);
+  }
+  if(mode(0.)){
+    float ripples=sin(p.x*4.+p.z*2.+texture*6.);
+    float rays=pow(max(0.,sin(p.x*.48+p.z*.52+uTime)*sin(p.z*.71-uTime*.8)),4.);
+    return vec3(.23,.32,.29)*(1.+ripples*.1)+rays*vec3(.17,.47,.39);
+  }
+  if(mode(2.)){
+    float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
+    float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
+    float flow=fbm(vec2(p.x*.8,p.z*.55+uTime*.85));
+    return mix(vec3(.105,.078,.076)*(.55+texture),vec3(1.8,.17+.77*flow,.024),lava);
+  }
+  if(mode(3.)){
+    float line=(1.-smoothstep(.035,.085,abs(p.x)))*step(.46,fract(p.z*.35));
+    return vec3(.105,.13,.17)*(1.+texture*.4)+line*vec3(.64,.56,.36);
+  }
+  if(mode(4.)){
+    if(abs(p.x)<1.4)return vec3(.29,.30,.27);
+    float paddies=abs(sin(p.x*1.7+sin(p.z*.22)*.3));
+    return mix(vec3(.15,.29,.19),vec3(.46,.53,.2),paddies*.6+texture*.3);
+  }
+  vec3 grass=mix(vec3(.10,.23,.087),vec3(.43,.50,.19),texture);
+  if(mode(6.)){
+    grass=mix(grass,vec3(.39,.42,.43),smoothstep(.42,.82,1.-n.y));
+    grass=mix(grass,vec3(.75,.80,.82),smoothstep(12.,16.,p.y+texture*2.));
+  }
+  return grass;
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+  float t=uTime;
+  vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
+  if(mode(0.))origin.y=4.8;
+  if(mode(1.))origin=vec3(sin(t*.19)*3.,1.4+sin(t*.24),4.);
+  if(mode(2.))origin.y=7.;
+  if(mode(3.))origin=vec3(2.2,3.1,12.+sin(t*.24)*2.);
+  if(mode(4.))origin.y=3.6;
+  if(mode(5.))origin=vec3(3.4+sin(t*.19),5.,8.);
+  if(mode(6.))origin.y=5.4;
+  vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
+  vec3 forward=normalize(target-origin);
+  vec3 right=normalize(cross(forward,vec3(0,1,0)));
+  vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
+  vec3 sky=atmosphere(ray);
+  float depth=.3,id=0.;
+  for(int i=0;i<70;i++){
+    vec2 probe=scene(origin+ray*depth);
+    if(probe.x<.035+depth*.00065){id=probe.y;break;}
+    depth+=max(.045,probe.x*.83);
+    if(depth>103.)break;
+  }
+  vec3 col=sky;
+  if(id>0.){
+    vec3 p=origin+ray*depth;
+    vec2 e=vec2(.08,0);
+    vec3 n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
+    vec3 sun=normalize(vec3(-.45,.62,-.64));
+    float diffuse=max(0.,dot(n,sun));
+    vec3 mat=surface(p,id,n);
+    float ambient=mode(1.)?.10:.56;
+    col=mat*(ambient+.64*diffuse);
+    if(mode(0.))col*=vec3(.52,.82,.91);
+    if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
+    float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:.012));
+    col=mix(col,sky,fog);
+  }
+  if(mode(0.)||mode(2.)||mode(5.)){
+    vec2 particle=uv*vec2(87.,67.)+vec2(t*.7,-t*1.7);
+    float mote=step(.92,hash(floor(particle)))*(1.-smoothstep(.07,.21,length(fract(particle)-.5)));
+    col+=mote*(mode(2.)?vec3(.52,.16,.034):vec3(.11,.19,.17));
+  }
+  col*=1.-min(.38,dot(uv,uv)*.16);
+  gl_FragColor=vec4(pow(max(col,0.),vec3(.91)),1.);
+}
