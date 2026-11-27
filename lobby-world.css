@@ -152,3 +152,66 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
  .world-rendered .poster-caption h2{font-size:21px}
  .world-rendered .feature-bottom{margin-top:12px}
 }
+
+/* Leave the scene visible through the cabinet, with a darker backing only behind text. */
+.arcade-lobby .catalog-controls:not([hidden]) {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+}
+.arcade-lobby .catalog-controls input,
+.arcade-lobby .catalog-controls select {
+  box-sizing:border-box;
+  block-size:46px;
+  min-block-size:46px;
+  margin:0;
+  border-radius:8px;
+  padding-block:0;
+  color-scheme:dark;
+}
+@media(max-width:760px) {
+  .arcade-lobby .catalog-controls:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.world-rendered .card,
+.world-rendered .catalog-recent a {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:linear-gradient(150deg,#08152022,#0815206b);
+}
+.world-rendered .chooser {
+  background:linear-gradient(140deg,#081520b8,#08152078);
+}
+.world-rendered .card .info {
+  position:relative;
+  background:linear-gradient(110deg,#07121bde,#07121bbf);
+}
+.world-rendered .card .art {
+  position:relative;
+  overflow:hidden;
+  background:linear-gradient(155deg,#030b1324,#030b1360);
+}
+.world-rendered .card .art::after,
+.world-rendered .catalog-recent a::after {
+  content:"";
+  display:block;
+  position:absolute;
+  inset:-15%;
+  z-index:-1;
+  pointer-events:none;
+  background:var(--world-detail);
+  opacity:.46;
+  transform:translate3d(var(--world-light-x,0px),var(--world-light-y,0px),0) scale(1.08);
+}
+.world-rendered .card .art::before {
+  content:"";
+  display:block;
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  border:0;
+  border-radius:0;
+  pointer-events:none;
+  background:radial-gradient(ellipse at calc(52% + var(--world-light-x,0px)) calc(42% + var(--world-light-y,0px)),color-mix(in srgb,var(--world-accent) 38%,transparent),transparent 68%);
+  transform:none;
+}
+.world-rendered .catalog-recent a { text-shadow:0 1px 4px #000,0 0 10px #000; }
+.world-rendered .card .description { color:#e4edf1; }

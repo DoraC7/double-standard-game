@@ -83,6 +83,9 @@
       }
       gl.uniform2f(size, w, h);
       gl.uniform1f(time, elapsed);
+      // Keep the decorative light in sync with the scene; controls never move.
+      body.style.setProperty('--world-light-x', (Math.sin(elapsed * .85) * 29).toFixed(2) + 'px');
+      body.style.setProperty('--world-light-y', (Math.cos(elapsed * .63) * 13).toFixed(2) + 'px');
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       body.classList.add('world-rendered');
     }
