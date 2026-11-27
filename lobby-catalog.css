@@ -13,3 +13,9 @@
 @media(max-width:760px) {
   .catalog-recent ul, .catalog-controls:not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.catalog-skip { position: fixed; inset: .75rem auto auto .75rem; z-index: 100; padding: .65rem .9rem; background: var(--card); color: var(--ink); border: 2px solid currentColor; border-radius: .5rem; }
+.catalog-skip:not(:focus) { clip-path: inset(50%); }
+.catalog-skip:focus-visible, #catalog-heading:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+#catalog-heading { scroll-margin-block-start: 1rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

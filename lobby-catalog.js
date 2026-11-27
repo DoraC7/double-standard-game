@@ -58,18 +58,29 @@
 
   let pool = [];
   let lastPick;
+  let renderedSort;
+  let orderedGames;
   function render() {
     const needle = normalize(search.value);
+    if (renderedSort !== sort.value) {
+      renderedSort = sort.value;
+      orderedGames = ordered(games, renderedSort);
+      for (const {card} of orderedGames) {
+        if (typeof grid.moveBefore === 'function') grid.moveBefore(card, null);
+        else grid.append(card);
+      }
+    }
     pool = [];
-    for (const game of ordered(games, sort.value)) {
+    for (const game of orderedGames) {
       const visible = (!topic.value || topic.value === game.group) &&
         (!style.value || game.card.dataset.tags.split(' ').includes(style.value)) &&
         game.keywords.includes(needle);
       game.card.hidden = !visible;
       if (visible) pool.push(game);
-      grid.append(game.card);
     }
-    byId('result-count').textContent = `${pool.length} / ${games.length} 款遊戲`;
+    const status = byId('result-count');
+    const count = `${pool.length} / ${games.length} 款遊戲`;
+    if (status.textContent !== count) status.textContent = count;
     byId('empty').classList.toggle('show', pool.length === 0);
     surprise.disabled = pool.length === 0;
   }
