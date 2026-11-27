@@ -167,7 +167,11 @@ vec3 surface(vec3 p,float id,vec3 n){
 }
 
 void main(){
+  // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+  float aspect=uSize.x/uSize.y;
+  uv.x *= max(1.,1.26/aspect);
+  uv.y *= mix(.72,1.,smoothstep(.56,1.25,aspect));
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
   if(mode(0.))origin.y=4.8;

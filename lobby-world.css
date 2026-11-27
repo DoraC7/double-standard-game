@@ -42,3 +42,103 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
  .arcade-lobby::before{background:linear-gradient(180deg,#060f1be8,#08121c9e 36%,#09152238 67%,#08121cb5)}
  .world-rendered .feature-poster,.world-rendered .feature-poster:hover{min-height:225px}
 }
+
+/* The same environmental material carries from the viewfinder to the controls. */
+.arcade-lobby{
+ --world-edge:#73b8bf;--world-panel:#092c38;--world-deep:#0a1e29;
+ --world-detail:repeating-radial-gradient(ellipse at 12% 115%,transparent 0 16px,#90e7dd28 17px 18px,transparent 19px 31px);
+ --world-radius:24px;--world-period:10s;
+}
+.arcade-lobby[data-world="1"]{
+ --world-edge:#a5aaf4;--world-panel:#292a4c;--world-deep:#15192f;--world-radius:9px;
+ --world-detail:repeating-linear-gradient(90deg,transparent 0 23px,#c7ceff39 24px 25px,transparent 26px 37px);
+ --world-period:13s;
+}
+.arcade-lobby[data-world="2"]{
+ --world-edge:#f0925e;--world-panel:#4b271f;--world-deep:#2a1718;--world-radius:5px;
+ --world-detail:repeating-linear-gradient(127deg,transparent 0 23px,#ff9d6748 24px 25px,transparent 26px 36px);
+ --world-period:8s;
+}
+.arcade-lobby[data-world="3"]{
+ --world-edge:#f2c482;--world-panel:#342838;--world-deep:#222032;--world-radius:6px;
+ --world-detail:repeating-linear-gradient(90deg,transparent 0 18px,#ffd48737 19px 20px,transparent 21px 29px);
+ --world-period:12s;
+}
+.arcade-lobby[data-world="4"]{
+ --world-edge:#ebce8c;--world-panel:#364b36;--world-deep:#202f24;--world-radius:12px;
+ --world-detail:repeating-linear-gradient(0deg,transparent 0 8px,#f4d68b38 9px 10px,transparent 11px 15px);
+ --world-period:15s;
+}
+.arcade-lobby[data-world="5"]{
+ --world-edge:#aed484;--world-panel:#284532;--world-deep:#1a3023;--world-radius:24px 8px;
+ --world-detail:repeating-linear-gradient(47deg,transparent 0 15px,#c8eda32e 16px 17px,transparent 18px 28px);
+ --world-period:11s;
+}
+.arcade-lobby[data-world="6"]{
+ --world-edge:#b9dad6;--world-panel:#314743;--world-deep:#203332;--world-radius:14px;
+ --world-detail:repeating-radial-gradient(ellipse at 70% -10%,transparent 0 13px,#d3edcf32 14px 15px,transparent 16px 23px);
+ --world-period:17s;
+}
+.arcade-lobby{--card:var(--world-deep);--line:var(--world-edge)}
+.arcade-lobby::before{
+ background:linear-gradient(90deg,#040b13dd 0%,#08121c90 35%,transparent 68%),
+            linear-gradient(0deg,#070e1ad9,transparent 55%);
+}
+.arcade-lobby .hero h1{font-size:clamp(54px,7vw,96px)}
+.arcade-lobby .feature-hero{gap:clamp(24px,4vw,60px)}
+.arcade-lobby .feature-primary,.arcade-lobby .surprise,.arcade-lobby .feature-poster,
+.arcade-lobby .catalog-recent a,.arcade-lobby .chooser,.arcade-lobby .card,.arcade-lobby .pick-dialog{
+ border-radius:var(--world-radius);
+}
+.arcade-lobby .feature-primary,.arcade-lobby .surprise{
+ background:linear-gradient(138deg,#ffffff6e,transparent 57%),var(--world-accent);
+}
+.arcade-lobby .chooser,.arcade-lobby .catalog-recent a,.arcade-lobby .pick-dialog{
+ background:linear-gradient(145deg,var(--world-panel),var(--world-deep) 68%);
+}
+.arcade-lobby .card .art{
+ background-image:var(--world-detail),linear-gradient(145deg,var(--world-panel),var(--world-deep) 75%);
+}
+.arcade-lobby .card .art img{transform-origin:50% 80%}
+.arcade-lobby .catalog-controls input,.arcade-lobby .catalog-controls select{
+ background:var(--world-deep);border-color:var(--world-edge);color:var(--ink);
+}
+.world-rendered .feature-poster,.world-rendered .feature-poster:hover{
+ position:relative;overflow:hidden;isolation:isolate;
+ min-height:clamp(300px,42vw,510px);
+ border:1px solid var(--world-edge);
+ background:linear-gradient(180deg,#071523a8 0%,transparent 19%,transparent 68%,#071523e8 100%);
+ box-shadow:inset 0 0 0 5px #07152363,0 15px 38px #04101b4d;
+}
+.world-rendered .feature-poster::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:var(--world-detail);mask-image:linear-gradient(145deg,#0009,transparent 34%,transparent 70%,#0005);
+}
+.world-rendered #world-dial{
+ display:inline-flex;align-items:center;gap:8px;
+ background:var(--world-deep);border:1px solid var(--world-edge);
+ color:var(--world-accent);border-radius:var(--world-radius);padding:6px 10px;
+}
+.world-rendered #world-dial::before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.world-rendered .poster-label,.world-rendered .poster-caption{background:none;border:0}
+@media(prefers-reduced-motion:no-preference){
+ .world-rendered:not(.arcade-still) .feature-poster::after{animation:world-drift var(--world-period) ease-in-out infinite alternate}
+ .world-rendered:not(.arcade-still) #world-dial::before{animation:world-beacon var(--world-period) ease-in-out infinite}
+ .world-rendered:not(.arcade-still) .card:is(:hover,:focus-visible) .art img{animation:world-card-rise .55s ease-out both}
+}
+@keyframes world-drift{from{transform:translateX(-2%) scale(1.05)}to{transform:translateX(2%) scale(1.05)}}
+@keyframes world-beacon{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes world-card-rise{from{translate:0 0}to{translate:0 -6px}}
+@media(max-width:660px){
+ .arcade-lobby::before{background:linear-gradient(180deg,#08121c8e 0%,transparent 36%,#08141edb 90%)}
+ .arcade-lobby .feature-hero{gap:16px;padding-block:16px 24px}
+ .arcade-lobby .hero h1{font-size:clamp(43px,12vw,72px);margin-bottom:8px}
+ .arcade-lobby .hero h1 br{display:none}
+ .arcade-lobby .feature-lead{margin-bottom:10px}
+ .world-rendered .feature-poster,.world-rendered .feature-poster:hover{
+   grid-row:1;min-height:clamp(230px,46svh,400px);
+ }
+ .world-rendered .poster-label,.world-rendered .poster-caption{padding:9px 12px}
+ .world-rendered .poster-caption h2{font-size:21px}
+ .world-rendered .feature-bottom{margin-top:12px}
+}

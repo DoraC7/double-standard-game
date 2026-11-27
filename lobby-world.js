@@ -28,9 +28,11 @@
     return next;
   }
 
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台'];
   const world = chooseWorld();
   body.dataset.world = String(world);
   label.textContent = worlds[world];
+  document.querySelector("#world-dial").textContent = instruments[world];
 
   function initialize(source) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
@@ -71,7 +73,7 @@
       if (lost || document.hidden) return;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const scale = Math.min(1, 550 / width, 365 / height);
+      const scale = Math.min(1, 640 / width, 420 / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -120,7 +122,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=1', scriptURL))
+  fetch(new URL('lobby-world.frag?v=2', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
