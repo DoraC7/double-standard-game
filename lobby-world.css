@@ -154,6 +154,10 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 }
 
 /* Leave the scene visible through the cabinet, with a darker backing only behind text. */
+.arcade-lobby .chooser {
+  border: 1px solid var(--line);
+  padding: clamp(.8rem, 3vw, 1.25rem);
+}
 .arcade-lobby .catalog-controls:not([hidden]) {
   grid-template-columns: repeat(4,minmax(0,1fr));
 }
