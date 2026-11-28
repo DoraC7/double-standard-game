@@ -3,6 +3,8 @@ uniform vec2 uSize;
 uniform float uTime;
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
+uniform sampler2D uBark;
+uniform bool uBarkReady;
 uniform sampler2D uEarth;
 uniform sampler2D uMoon;
 uniform bool uEarthReady;
@@ -65,6 +67,10 @@ vec2 scene(vec3 p){
         vec3 r=vec3(q.x,p.y-base-h-.25,q.y);
         building=min(building,max(abs(r.z)-3.4,max(abs(r.x)-3.3,(abs(r.x)*.35+abs(r.y+.4)-1.)*.75)));
       }
+      if(mode(3.)){
+        float plinth=box(vec3(q.x,p.y-base-.37,q.y),vec3(cell*.34,.37,cell*.35));
+        building=min(building,plinth);
+      }
       if(building<hit.x)hit=vec2(building,2.);
     }
     if(mode(3.)){
@@ -82,20 +88,29 @@ vec2 scene(vec3 p){
     vec2 q=mod(p.xz+3.5,7.)-3.5;
     float r=hash(id),h=4.+r*6.;
     float y=p.y-ground(id*7.);
-    float trunk=max(length(q)-.17,abs(y-h*.48)-h*.5);
-    vec3 canopy=vec3(q.x+.35*sin(uTime*.55+id.x), (y-h)*1.5,q.y);
-    float leaf=length(canopy)-(2.0+r*.6)+.33*sin(canopy.x*2.1)*sin(canopy.z*2.);
-    leaf=min(leaf,length(canopy-vec3(1.56,.2,.63))-1.28);
-    leaf=min(leaf,length(canopy-vec3(-1.25,-.54,-.75))-1.42);
+    float trunkRadius=.16+r*.14;
+    float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
+    float trunk=max(length(q)-trunkRadius-roots,abs(y-h*.48)-h*.5);
+    vec3 canopy=vec3(q.x+.28*sin(uTime*.55+id.x),(y-h)*1.5,q.y);
+    float side=id.x+id.y;
+    vec2 spread=vec2(cos(side*1.7),sin(side*1.7));
+    float leaf=length(canopy)-(1.75+r*.7)+.23*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    leaf=min(leaf,length(canopy-vec3(spread.x*1.65,.24,spread.y*1.65))-(1.03+r*.55));
+    leaf=min(leaf,length(canopy+vec3(spread.x*1.28,.63,spread.y*1.28))-(1.08+r*.35));
     if(trunk<hit.x)hit=vec2(trunk,4.);
     if(leaf<hit.x)hit=vec2(leaf*.75,5.);
   }
   if(mode(0.)){
-    vec3 f=p-vec3(sin(uTime*.48)*8.,3.+sin(uTime*.66),-9.);
-    f.z=mod(f.z+3.,6.)-3.;
-    float fish=(length(f*vec3(.83,2.5,3.2))-.95)*.31;
-    float tail=(length((f-vec3(1.15,0.,.2*sin(uTime*4.)))*vec3(2.4,2.2,6.))-.65)*.17;
-    if(min(fish,tail)<hit.x)hit=vec2(min(fish,tail),6.);
+    float school=floor((-p.z+2.)/6.);
+    if(school>=1.&&school<6.){
+      vec3 f=p-vec3(sin(uTime*.48+school*.72)*6.,2.4+school*.28+sin(uTime*.66+school),-school*6.-.5);
+      float fish=(length(f*vec3(.92,2.8,3.9))-.95)*.25;
+      vec3 fin=f-vec3(.95,0.,.19*sin(uTime*4.+school));
+      float tail=max(abs(fin.z)-.06,abs(fin.y)*1.65+abs(fin.x)*.92-.30);
+      float dorsal=max(abs(f.z)-.045,abs(f.x-.15)*.95+abs(f.y-.30)*1.45-.22);
+      float silhouette=min(fish,min(tail,dorsal));
+      if(silhouette<hit.x)hit=vec2(silhouette,6.);
+    }
   }
   if(mode(3.)||mode(4.)){
     vec3 car=p;
@@ -125,7 +140,10 @@ vec3 atmosphere(vec3 ray){
   float cloud=smoothstep(.44,.70,fbm(uv*2.2+vec2(uTime*.047,0.)));
   vec3 sun=normalize(vec3(-.45,.32,-.9));
   float glare=max(0.,dot(ray,sun));
-  if(mode(0.)) return col + .07*pow(max(0.,sin(uv.x*12.+uTime*1.4)),5.)*vec3(.4,1.,.9);
+  if(mode(0.)){
+    float shafts=pow(max(0.,sin(uv.x*10.+uv.y*.8+uTime*.47)),5.);
+    return col+shafts*smoothstep(-.12,.50,ray.y)*vec3(.05,.14,.17);
+  }
   if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
   return mix(col,vec3(.91,.88,.78),cloud*(mode(3.)?.25:.62))+pow(glare,35.)*vec3(.6,.37,.16);
 }
@@ -159,25 +177,54 @@ vec3 surface(vec3 p,float id,vec3 n){
   if(id>4.5){
     float clusters=fbm(p.xz*2.+p.y*.8);
     float leaf= noise(p.xz*17.+p.y*7.);
-    return mix(vec3(.025,.105,.043),vec3(.29,.47,.15),clusters*.72+leaf*.25);
+    vec3 shaded=vec3(.025,.087,.041);
+    vec3 crown=vec3(.24,.40,.128);
+    return mix(shaded,crown,clusters*.64+leaf*.19+max(n.y,0.)*.14);
   }
-  if(id>3.5)return vec3(.23,.15,.083);
+  if(id>3.5){
+    vec3 wood=vec3(.23,.15,.083);
+    if(mode(5.)&&uBarkReady){
+      vec2 center=floor((p.xz+3.5)/7.)*7.;
+      vec2 radial=p.xz-center;
+      float angle=atan(radial.y,radial.x)/6.2831853;
+      vec3 bark=texture2D(uBark,vec2(angle,p.y*.41)).rgb;
+      wood=mix(wood,bark*vec3(.89,.78,.62),.78);
+    }
+    return wood;
+  }
   if(id>1.5){
     if(mode(4.)){
       float tile= smoothstep(.12,.28,fract(p.z*3.9))*.75+.25;
       float grout=smoothstep(.05,.14,fract(p.y*5.))*.08;
-      return n.y>.29?vec3(.49,.19,.13)*tile:vec3(.72,.64,.48)*(.91+grout+texture*.13);
+      if(n.y>.29){
+        vec3 roof=vec3(.49,.19,.13)*tile;
+        if(uTerrainReady){
+          vec3 clay=texture2D(uTerrain,vec2(p.z,p.y)*.72).rgb;
+          roof=mix(roof,clay*vec3(1.,.78,.67),.76);
+        }
+        return roof;
+      }
+      return vec3(.72,.64,.48)*(.91+grout+texture*.13);
     }
     vec2 window=vec2(abs(n.x)>.5?p.z:p.x,p.y);
     vec2 grid=fract(window*vec2(1.6,1.4));
-    float lit=step(.64,hash(floor(window*vec2(1.6,1.4))));
+    float windowTone=hash(floor(window*vec2(1.6,1.4)));
     float panes=step(.19,grid.x)*step(grid.x,.81)*step(.3,grid.y)*step(grid.y,.73)*step(n.y,.5);
-    return mix(id>2.5?vec3(.12,.35,.4):vec3(.14,.21,.29),vec3(1.35,.8,.32),panes*lit*.77);
+    vec3 facade=id>2.5?vec3(.12,.35,.4):vec3(.14,.21,.29);
+    facade*=.83+texture*.27+step(.93,grid.y)*.12;
+    vec3 glass=mix(vec3(.095,.15,.19),vec3(.91,.63,.33),smoothstep(.67,.85,windowTone));
+    return mix(facade,glass,panes*.86);
   }
   if(mode(0.)){
     float ripples=sin(p.x*4.+p.z*2.+texture*6.)*.6+sin(p.z*13.+p.x*2.)*.18;
-    float rays=pow(max(0.,sin(p.x*.48+p.z*.52+uTime)*sin(p.z*.71-uTime*.8)),4.);
-    return vec3(.23,.32,.29)*(1.+ripples*.1)+rays*vec3(.17,.47,.39);
+    vec3 sand=vec3(.23,.32,.29)*(1.+ripples*.1);
+    if(uTerrainReady){
+      vec3 grains=texture2D(uTerrain,footprint*.22).rgb;
+      sand=mix(sand,grains*vec3(.60,.72,.69),.78);
+    }
+    vec2 current=footprint*.50+vec2(sin(uTime*.5),cos(uTime*.38));
+    float caustics=1.-smoothstep(.03,.20,abs(sin(current.x+cos(current.y*1.4))+sin(current.y)));
+    return sand+caustics*caustics*vec3(.13,.24,.19);
   }
   if(mode(2.)){
     float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
@@ -194,18 +241,36 @@ vec3 surface(vec3 p,float id,vec3 n){
     return mix(rock,vec3(1.8,.17+.77*flow,.024),lava);
   }
   if(mode(3.)){
-    float line=(1.-smoothstep(.035,.085,abs(p.x)))*step(.46,fract(p.z*.35));
-    return vec3(.105,.13,.17)*(1.+texture*.4)+line*vec3(.64,.56,.36);
+    float lane=abs(p.x);
+    float dash=(1.-smoothstep(.032,.078,lane))*step(.52,fract(p.z*.31));
+    float edge=1.-smoothstep(.024,.072,abs(lane-2.82));
+    vec3 asphalt=vec3(.105,.13,.17)*(1.+texture*.4);
+    if(uTerrainReady)asphalt=mix(asphalt,texture2D(uTerrain,footprint*.37).rgb*vec3(.63,.70,.80),.78);
+    float joints=1.-smoothstep(.012,.052,abs(fract(p.z*.66)-.5));
+    vec3 paving=vec3(.28,.27,.26)*(.82+texture*.28-joints*.13);
+    vec3 street=mix(asphalt,paving,smoothstep(3.02,3.09,lane));
+    return street+dash*vec3(.45,.35,.16)+edge*vec3(.34,.36,.35);
   }
   if(mode(4.)){
-    if(abs(p.x)<1.4)return vec3(.29,.30,.27);
-    float paddies=abs(sin(p.x*1.7+sin(p.z*.22)*.3));
-    return mix(vec3(.15,.29,.19),vec3(.46,.53,.2),paddies*.6+texture*.3);
+    float road=abs(p.x);
+    vec3 gravel=vec3(.28,.285,.25)*(.81+grain*.39);
+    float rows=smoothstep(.36,.64,abs(sin(p.x*4.7+p.z*.23)));
+    float bund=max(1.-smoothstep(.04,.12,abs(fract(p.x*.17)-.5)),
+                   1.-smoothstep(.012,.046,abs(fract(p.z*.088)-.5)));
+    vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
+    vec3 rice=vec3(.29,.40,.16)*(.83+texture*.48);
+    vec3 field=mix(water,rice,rows);
+    field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund);
+    return mix(gravel,field,smoothstep(1.38,1.65,road));
   }
   vec3 grass=mix(vec3(.10,.23,.087),vec3(.43,.50,.19),texture);
   if(mode(6.)){
     grass=mix(grass,vec3(.39,.42,.43),smoothstep(.42,.82,1.-n.y));
     grass=mix(grass,vec3(.75,.80,.82),smoothstep(12.,16.,p.y+texture*2.));
+  }
+  if(mode(5.)&&uTerrainReady){
+    vec3 litter=texture2D(uTerrain,footprint*.31).rgb;
+    return mix(grass,litter*vec3(.74,.80,.60),.79);
   }
   float flecks=noise(footprint*3.8);
   float dry=smoothstep(.63,.81,noise(vec2(footprint.x*1.2,footprint.y*4.4)));
@@ -227,8 +292,9 @@ void main(){
     uv*=max(1.,1.05/aspect);
     uv.y-=.38*(1.-smoothstep(.55,1.15,aspect));
   }else{
-    uv.x *= max(1.,1.26/aspect);
-    uv.y *= mix(.72,1.,smoothstep(.56,1.25,aspect));
+    // Open the lens equally on both axes instead of stretching trees and buildings.
+    uv*=max(1.,.83/aspect);
+    uv.y+=.16*(1.-smoothstep(.55,1.05,aspect));
   }
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
@@ -279,7 +345,11 @@ void main(){
     }
     float glint=pow(max(0.,dot(reflect(-sun,n),-ray)),28.);
     col=mat*(ambient*bounce+.80*diffuse*shade*light);
-    if(mode(0.)||mode(3.)||mode(4.))col+=glint*shade*light*.11;
+    if(mode(0.)||mode(4.))col+=glint*shade*light*.11;
+    if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
+      float damp=smoothstep(.43,.70,fbm(p.xz*.42));
+      col+=glint*light*damp*.19;
+    }
     if(mode(0.))col*=vec3(.52,.82,.91);
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     if(mode(1.) && id>7.5 && id<8.5){

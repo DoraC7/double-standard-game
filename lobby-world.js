@@ -89,11 +89,15 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       body.classList.add('world-rendered');
     }
-    // Upload only on the space scene. The procedural globe is already visible
-    // while the images load, and remains available if either request fails.
+    // Only load maps used by this world. Procedural materials are the fallback
+    // both during loading and when an image request fails.
     const textures = {
+      0: [[0, 'Terrain', 'coast_sand_01.webp']],
       1: [[0, 'Earth', 'earth.jpg'], [1, 'Moon', 'moon.jpg']],
       2: [[0, 'Terrain', 'rock_boulder_dry.jpg']],
+      3: [[0, 'Terrain', 'asphalt_02.webp']],
+      4: [[0, 'Terrain', 'roof_tiles_14.webp']],
+      5: [[0, 'Terrain', 'forest_floor.webp'], [1, 'Bark', 'bark_brown_02.webp']],
       6: [[0, 'Terrain', 'aerial_grass_rock.jpg']]
     }[world] || [];
     if (textures.length) {
@@ -157,7 +161,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=7', scriptURL))
+  fetch(new URL('lobby-world.frag?v=8', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

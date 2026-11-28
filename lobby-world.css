@@ -193,31 +193,15 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
   overflow:hidden;
   background:linear-gradient(155deg,#030b1324,#030b1360);
 }
-.world-rendered .card .art::after,
-.world-rendered .catalog-recent a::after {
+.world-rendered .card .art::after {
   content:"";
-  display:block;
   position:absolute;
-  inset:-15%;
+  inset:-30%;
   z-index:-1;
   pointer-events:none;
-  background:var(--world-detail);
-  opacity:.46;
-  transform:translate3d(var(--world-light-x,0px),var(--world-light-y,0px),0) scale(1.08);
+  background:radial-gradient(ellipse at 57% 45%,color-mix(in srgb,var(--world-accent) 24%,transparent),transparent 61%);
+  transform:translate3d(var(--world-light-x,0px),var(--world-light-y,0px),0);
 }
-.world-rendered .card .art::before {
-  content:"";
-  display:block;
-  position:absolute;
-  inset:0;
-  z-index:-1;
-  border:0;
-  border-radius:0;
-  pointer-events:none;
-  background:radial-gradient(ellipse at calc(52% + var(--world-light-x,0px)) calc(42% + var(--world-light-y,0px)),color-mix(in srgb,var(--world-accent) 38%,transparent),transparent 68%);
-  transform:none;
-}
-.world-rendered .catalog-recent a { text-shadow:0 1px 4px #000,0 0 10px #000; }
 .world-rendered .card .description { color:#e4edf1; }
 
 #world-sound {
@@ -247,9 +231,6 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 .arcade-lobby .catalog-recent ul { gap:clamp(8px,1.2vw,16px); }
 .arcade-lobby .catalog-recent a { padding:12px; }
 .arcade-lobby .catalog-recent time { font-variant-numeric:tabular-nums; }
-.world-rendered .catalog-recent a { background:#0b1828bc; }
-.world-rendered .catalog-recent a::after { opacity:.16; }
-.world-rendered .card .art::after { opacity:.30; }
 .world-rendered .card .info {
   background:linear-gradient(110deg,#07121bea,#07121bcf);
 }
@@ -267,7 +248,6 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 
 /* Keep the scenery as the visual anchor, not a second animated wireframe. */
 .world-rendered .feature-poster::after { opacity:.32; }
-.world-rendered .catalog-recent a::after { display:none; }
 .world-rendered .catalog-recent a {
   background:#0a1621d9;
   border-color:color-mix(in srgb,var(--world-edge) 32%,#14202c);
