@@ -219,3 +219,15 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 }
 .world-rendered .catalog-recent a { text-shadow:0 1px 4px #000,0 0 10px #000; }
 .world-rendered .card .description { color:#e4edf1; }
+
+#world-sound {
+  min-height:44px;
+  padding:6px 10px;
+  color:var(--ink);
+  background:var(--world-deep);
+  border:1px solid var(--world-edge);
+  border-radius:6px;
+  font:inherit;
+  cursor:pointer;
+}
+#world-sound[aria-pressed="true"] { color:#10232c; background:var(--world-accent); }
