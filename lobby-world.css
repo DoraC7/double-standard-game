@@ -264,3 +264,18 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 @media (hover:none) {
   .world-rendered .card:hover .art img { animation:none; transform:none; }
 }
+
+/* Keep the scenery as the visual anchor, not a second animated wireframe. */
+.world-rendered .feature-poster::after { opacity:.32; }
+.world-rendered .catalog-recent a::after { display:none; }
+.world-rendered .catalog-recent a {
+  background:#0a1621d9;
+  border-color:color-mix(in srgb,var(--world-edge) 32%,#14202c);
+  text-shadow:none;
+}
+.arcade-lobby #world-attribution {
+  color:var(--muted);
+  font-size:.75rem;
+  text-underline-offset:.2em;
+}
+.arcade-lobby #world-attribution[hidden] { display:none; }

@@ -1,6 +1,14 @@
 precision highp float;
 uniform vec2 uSize;
 uniform float uTime;
+uniform sampler2D uEarth;
+uniform sampler2D uMoon;
+uniform bool uEarthReady;
+uniform bool uMoonReady;
+
+vec2 globeUV(vec3 q,float spin){
+  return vec2(fract(atan(q.z,q.x)/6.2831853+.25+spin), .5-asin(clamp(q.y,-1.,1.))/3.1415927);
+}
 
 float hash(vec2 p){
   p=fract(p*vec2(123.34,456.21));
@@ -125,7 +133,11 @@ vec3 surface(vec3 p,float id,vec3 n){
   float texture=fbm(footprint*.8);
   float grain=noise(footprint*9.1)+.32*noise(footprint*23.4);
   texture=mix(texture,grain,.21);
-  if(id>8.5)return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
+  if(id>8.5){
+    vec3 moon=normalize(p-vec3(15.+sin(uTime*.2),7.,-37.));
+    if(mode(1.)&&uMoonReady)return texture2D(uMoon,globeUV(moon,.12)).rgb;
+    return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
+  }
   if(id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
     vec2 v=q.xy*5.+q.z*3.;
@@ -137,6 +149,7 @@ vec3 surface(vec3 p,float id,vec3 n){
     vec3 col=mix(vec3(.018,.088,.27),mix(vec3(.13,.31,.20),vec3(.42,.32,.18),smoothstep(.38,.67,fbm(globe*8.))),coast);
     col+=shore*vec3(.018,.15,.16);
     col=mix(col,vec3(.81,.86,.91),smoothstep(.84,.99,abs(q.y)+noise(globe*8.)*.12));
+    if(mode(1.)&&uEarthReady) col=texture2D(uEarth,globeUV(q,uTime*.006)).rgb;
     return mix(col,vec3(.79,.88,.95),smoothstep(.52,.77,fbm(v*2.+uTime*.02)+.12*noise(v*9.)));
   }
   if(id>6.5)return vec3(.68,.16,.075)+.37*step(.85,fract(p.z*.3+uTime*.6));
@@ -196,8 +209,14 @@ void main(){
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
-  uv.x *= max(1.,1.26/aspect);
-  uv.y *= mix(.72,1.,smoothstep(.56,1.25,aspect));
+  if(mode(1.)){
+    // Isotropic portrait framing keeps the Earth and Moon round.
+    uv*=max(1.,1.05/aspect);
+    uv.y-=.38*(1.-smoothstep(.55,1.15,aspect));
+  }else{
+    uv.x *= max(1.,1.26/aspect);
+    uv.y *= mix(.72,1.,smoothstep(.56,1.25,aspect));
+  }
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
   if(mode(0.))origin.y=4.8;
@@ -232,7 +251,7 @@ void main(){
     vec3 p=origin+ray*depth;
     vec2 e=vec2(.08,0);
     vec3 n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
-    vec3 sun=normalize(vec3(-.45,.62,-.64));
+    vec3 sun=normalize(mode(1.)?vec3(-.66,.40,.57):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
     vec3 mat=surface(p,id,n);
     float ambient=mode(1.)?.09:.41;

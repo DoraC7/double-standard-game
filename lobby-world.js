@@ -89,6 +89,33 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       body.classList.add('world-rendered');
     }
+    // Upload only on the space scene. The procedural globe is already visible
+    // while the images load, and remains available if either request fails.
+    if (world === 1) {
+      for (const [unit, key, file] of [[0, 'Earth', 'earth.jpg'], [1, 'Moon', 'moon.jpg']]) {
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.uniform1i(gl.getUniformLocation(program, 'u' + key), unit);
+        const ready = gl.getUniformLocation(program, 'u' + key + 'Ready');
+        const image = new Image();
+        image.onload = () => {
+          if (lost) return;
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.uniform1i(ready, 1);
+          canvas.dataset[key.toLowerCase() + 'Texture'] = 'ready';
+          document.querySelector('#world-attribution').hidden = false;
+          draw();
+        };
+        image.src = new URL('assets/lobby-world/' + file, scriptURL).href;
+      }
+    }
     function tick(now) {
       request = 0;
       if (!active()) return;
@@ -125,7 +152,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=5', scriptURL))
+  fetch(new URL('lobby-world.frag?v=6', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
