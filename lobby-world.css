@@ -231,3 +231,36 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
   cursor:pointer;
 }
 #world-sound[aria-pressed="true"] { color:#10232c; background:var(--world-accent); }
+
+/* A quiet reading surface below the scene, with shared spacing and focus. */
+.arcade-lobby .feature-lead { max-inline-size:29em; text-wrap:pretty; }
+.arcade-lobby .feature-actions { gap:10px 14px; }
+.arcade-lobby .feature-browse { padding-inline:12px; text-underline-offset:.24em; }
+.arcade-lobby #opening-replay,
+.arcade-lobby #lobby-motion,
+.arcade-lobby .pick-close { min-inline-size:44px; min-block-size:44px; }
+.arcade-lobby .pick-close { background:var(--world-deep); border-color:var(--world-edge); }
+.arcade-lobby :is(a,button,input,select):focus-visible {
+  outline:2px solid var(--world-accent);
+  outline-offset:3px;
+}
+.arcade-lobby .catalog-recent ul { gap:clamp(8px,1.2vw,16px); }
+.arcade-lobby .catalog-recent a { padding:12px; }
+.arcade-lobby .catalog-recent time { font-variant-numeric:tabular-nums; }
+.world-rendered .catalog-recent a { background:#0b1828bc; }
+.world-rendered .catalog-recent a::after { opacity:.16; }
+.world-rendered .card .art::after { opacity:.30; }
+.world-rendered .card .info {
+  background:linear-gradient(110deg,#07121bea,#07121bcf);
+}
+@media (max-width:660px) {
+  .world-rendered .feature-poster,.world-rendered .feature-poster:hover {
+    min-height:clamp(205px,36svh,315px);
+  }
+  .arcade-lobby .feature-copy { padding-inline:2px; }
+  .arcade-lobby .feature-actions > a { min-block-size:44px; }
+  .arcade-lobby .catalog-recent { margin-block:1.25rem 1.75rem; }
+}
+@media (hover:none) {
+  .world-rendered .card:hover .art img { animation:none; transform:none; }
+}
