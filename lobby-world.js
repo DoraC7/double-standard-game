@@ -91,8 +91,13 @@
     }
     // Upload only on the space scene. The procedural globe is already visible
     // while the images load, and remains available if either request fails.
-    if (world === 1) {
-      for (const [unit, key, file] of [[0, 'Earth', 'earth.jpg'], [1, 'Moon', 'moon.jpg']]) {
+    const textures = {
+      1: [[0, 'Earth', 'earth.jpg'], [1, 'Moon', 'moon.jpg']],
+      2: [[0, 'Terrain', 'rock_boulder_dry.jpg']],
+      6: [[0, 'Terrain', 'aerial_grass_rock.jpg']]
+    }[world] || [];
+    if (textures.length) {
+      for (const [unit, key, file] of textures) {
         const texture = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -110,7 +115,7 @@
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
           gl.uniform1i(ready, 1);
           canvas.dataset[key.toLowerCase() + 'Texture'] = 'ready';
-          document.querySelector('#world-attribution').hidden = false;
+          if (world === 1) document.querySelector('#world-attribution').hidden = false;
           draw();
         };
         image.src = new URL('assets/lobby-world/' + file, scriptURL).href;
@@ -152,7 +157,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=6', scriptURL))
+  fetch(new URL('lobby-world.frag?v=7', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

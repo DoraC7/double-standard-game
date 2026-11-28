@@ -1,6 +1,8 @@
 precision highp float;
 uniform vec2 uSize;
 uniform float uTime;
+uniform sampler2D uTerrain;
+uniform bool uTerrainReady;
 uniform sampler2D uEarth;
 uniform sampler2D uMoon;
 uniform bool uEarthReady;
@@ -184,7 +186,12 @@ vec3 surface(vec3 p,float id,vec3 n){
     float flow=fbm(stream);
     float crust=smoothstep(.54,.72,fbm(stream*2.5+vec2(flow*2.,0.)));
     flow=mix(flow,flow*.30,crust);
-    return mix(vec3(.13,.095,.08)*(.38+texture*1.32),vec3(1.8,.17+.77*flow,.024),lava);
+    vec3 rock=vec3(.13,.095,.08)*(.38+texture*1.32);
+    if(uTerrainReady){
+      vec3 stone=texture2D(uTerrain,footprint*.15+p.y*.06).rgb;
+      rock=mix(rock,stone*vec3(.66,.51,.41),.76);
+    }
+    return mix(rock,vec3(1.8,.17+.77*flow,.024),lava);
   }
   if(mode(3.)){
     float line=(1.-smoothstep(.035,.085,abs(p.x)))*step(.46,fract(p.z*.35));
@@ -202,7 +209,13 @@ vec3 surface(vec3 p,float id,vec3 n){
   }
   float flecks=noise(footprint*3.8);
   float dry=smoothstep(.63,.81,noise(vec2(footprint.x*1.2,footprint.y*4.4)));
-  return mix(grass*(.83+.32*flecks),vec3(.47,.45,.25),dry*.25);
+  vec3 meadow=mix(grass*(.83+.32*flecks),vec3(.47,.45,.25),dry*.25);
+  if(mode(6.)&&uTerrainReady){
+    vec3 field=texture2D(uTerrain,footprint*.115).rgb;
+    float nearGround=1.-smoothstep(1.5,9.,p.y);
+    meadow=mix(meadow,field*vec3(.87,1.06,.76),nearGround*.76);
+  }
+  return meadow;
 }
 
 void main(){
