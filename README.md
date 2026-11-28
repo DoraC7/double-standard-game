@@ -12,6 +12,12 @@
 
 GitHub Pages：<https://dorac7.github.io/double-standard-game/>。同一份遊戲也由現有伺服器提供：<http://bigmac.dorac7.com:5487/>。
 
+## 廢話大師
+
+12 回合、不限時。從三個選項中找出最像有回、其實沒回答的那句。
+
+[開始遊戲](https://dorac7.github.io/double-standard-game/waffle-master.html)
+
 ## 預售屋解約大挑戰
 
 十案：七案解約實務挑戰與三案談判演練。從確認建商有權窗口、提出合意解約，到核對扣款、設定底線、提出條件、審查草案並追蹤入帳。附實戰工作台（雙案現金流壓力測試、談判開場與可下載檢核清單）。案例與金額均為虛構；輸入及進度不保存、不上傳。部署 `presale-exit.html`、`presale-missions.js`、`presale-toolbox.js`。

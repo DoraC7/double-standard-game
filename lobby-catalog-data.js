@@ -1,5 +1,6 @@
 // [主題, 首次可核對上架日, 最近已核對內容更新日]
 window.lobbyCatalog = {
+  "waffle-master.html": ["skills", "2026-11-28"],
   "adhd-bingo.html": ["skills", "2026-10-19"],
   "ai-school.html": ["tech", "2026-10-28"],
   "allergy-school.html": ["life", "2026-11-07"],
