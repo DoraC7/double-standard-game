@@ -10,7 +10,14 @@
     [350,2300,.12,0,4,1550], [640,3600,.14,0,2,2300],
     [120,1100,.22,0,6,630],
   ];
-  let ctx, master, timer, enabled = false, run = 0;
+  const preferenceKey = 'dora-lobby-ambient-muted';
+  let muted = false;
+  try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
+  let ctx, master, timer, enabled = false;
+  function setMuted(value) {
+    muted = value;
+    try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
+  }
   function voice(type, frequency, end, gain, duration, output) {
     const now = ctx.currentTime;
     const oscillator = ctx.createOscillator();
@@ -72,7 +79,6 @@
     timer = setTimeout(accent, 500);
   }
   function stop() {
-    run++;
     enabled = false;
     clearTimeout(timer);
     if (master) master.gain.value = 0;
@@ -80,21 +86,44 @@
     ctx = master = null;
     button.setAttribute('aria-pressed', 'false');
   }
-  button.hidden = false;
-  button.addEventListener('click', async () => {
-    if (enabled || ctx) return stop();
-    const token = ++run;
+
+  function play() {
+    if (muted || enabled || document.hidden) return;
     try {
-      ctx = new Audio();
-      await ctx.resume();
-      if (token !== run || document.hidden) return;
-      enabled = true;
-      build();
-      button.setAttribute('aria-pressed', 'true');
-    } catch {
-      if (token === run) stop();
+      const audio = ctx ||= new Audio();
+      audio.resume().then(() => {
+        if (audio !== ctx || enabled || muted || document.hidden || audio.state !== 'running') return;
+        enabled = true;
+        build();
+        button.setAttribute('aria-pressed', 'true');
+      }).catch(() => { if (ctx === audio) stop(); });
+    } catch { stop(); }
+  }
+
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    if (enabled) {
+      setMuted(true);
+      stop();
+    } else {
+      setMuted(false);
+      play();
     }
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  // On browsers that block autoplay, a real user gesture can resume the same context.
+  function unlock(event) {
+    if (!event.isTrusted || button.contains(event.target)) return;
+    play();
+  }
+  document.addEventListener('click', unlock);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') unlock(event);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop();
+    else play();
+  });
   window.addEventListener('pagehide', stop);
+  window.addEventListener('pageshow', play);
+  play();
 })();
