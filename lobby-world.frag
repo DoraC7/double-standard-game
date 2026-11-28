@@ -97,7 +97,7 @@ vec3 atmosphere(vec3 ray){
   float up=clamp(ray.y*1.65+.16,0.,1.);
   if(mode(1.)){
     vec2 s=ray.xy/(1.2-ray.z)*420.;
-    float star=step(.993,hash(floor(s)))*smoothstep(.43,.05,length(fract(s)-.5));
+    float star=step(.993,hash(floor(s)))*(1.-smoothstep(.05,.43,length(fract(s)-.5)));
     float dust=pow(fbm(s*.024),4.)*exp(-abs(ray.y+.18+ray.x*.3)*5.);
     return vec3(.011,.019,.051)+dust*vec3(.35,.44,.72)+star*(.55+.35*sin(uTime*1.6+hash(floor(s))*60.));
   }
@@ -125,16 +125,30 @@ vec3 surface(vec3 p,float id,vec3 n){
   if(id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
     vec2 v=q.xy*5.+q.z*3.;
-    float land=fbm(v+vec2(uTime*.045,0));
-    vec3 col=mix(vec3(.02,.12,.32),vec3(.15,.33,.23),smoothstep(.44,.52,land));
-    return mix(col,vec3(.79,.88,.95),smoothstep(.53,.73,fbm(v*2.+uTime*.02)));
+    float longitude=atan(q.z,q.x)+uTime*.045;
+    vec2 globe=vec2(longitude,asin(q.y));
+    float land=fbm(globe*3.)+.13*noise(globe*19.);
+    float coast=smoothstep(.49,.53,land);
+    float shore=(1.-smoothstep(.008,.045,abs(land-.51)))*(1.-coast);
+    vec3 col=mix(vec3(.018,.088,.27),mix(vec3(.13,.31,.20),vec3(.42,.32,.18),smoothstep(.38,.67,fbm(globe*8.))),coast);
+    col+=shore*vec3(.018,.15,.16);
+    col=mix(col,vec3(.81,.86,.91),smoothstep(.84,.99,abs(q.y)+noise(globe*8.)*.12));
+    return mix(col,vec3(.79,.88,.95),smoothstep(.52,.77,fbm(v*2.+uTime*.02)+.12*noise(v*9.)));
   }
   if(id>6.5)return vec3(.68,.16,.075)+.37*step(.85,fract(p.z*.3+uTime*.6));
   if(id>5.5)return mix(vec3(.23,.48,.59),vec3(.91,.67,.21),smoothstep(.5,.75,fract(p.x*1.6)));
-  if(id>4.5)return mix(vec3(.035,.13,.055),vec3(.26,.42,.13),texture);
+  if(id>4.5){
+    float clusters=fbm(p.xz*2.+p.y*.8);
+    float leaf= noise(p.xz*17.+p.y*7.);
+    return mix(vec3(.025,.105,.043),vec3(.29,.47,.15),clusters*.72+leaf*.25);
+  }
   if(id>3.5)return vec3(.23,.15,.083);
   if(id>1.5){
-    if(mode(4.))return n.y>.29?vec3(.47,.16,.12):vec3(.73,.65,.51);
+    if(mode(4.)){
+      float tile= smoothstep(.12,.28,fract(p.z*3.9))*.75+.25;
+      float grout=smoothstep(.05,.14,fract(p.y*5.))*.08;
+      return n.y>.29?vec3(.49,.19,.13)*tile:vec3(.72,.64,.48)*(.91+grout+texture*.13);
+    }
     vec2 window=vec2(abs(n.x)>.5?p.z:p.x,p.y);
     vec2 grid=fract(window*vec2(1.6,1.4));
     float lit=step(.64,hash(floor(window*vec2(1.6,1.4))));
@@ -142,14 +156,17 @@ vec3 surface(vec3 p,float id,vec3 n){
     return mix(id>2.5?vec3(.12,.35,.4):vec3(.14,.21,.29),vec3(1.35,.8,.32),panes*lit*.77);
   }
   if(mode(0.)){
-    float ripples=sin(p.x*4.+p.z*2.+texture*6.);
+    float ripples=sin(p.x*4.+p.z*2.+texture*6.)*.6+sin(p.z*13.+p.x*2.)*.18;
     float rays=pow(max(0.,sin(p.x*.48+p.z*.52+uTime)*sin(p.z*.71-uTime*.8)),4.);
     return vec3(.23,.32,.29)*(1.+ripples*.1)+rays*vec3(.17,.47,.39);
   }
   if(mode(2.)){
     float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
-    float flow=fbm(vec2(p.x*.8,p.z*.55+uTime*.85));
+    vec2 stream=vec2(p.x*1.8,p.z*.65+uTime*.85);
+    float flow=fbm(stream);
+    float crust=smoothstep(.54,.72,fbm(stream*2.5+vec2(flow*2.,0.)));
+    flow=mix(flow,flow*.30,crust);
     return mix(vec3(.13,.095,.08)*(.38+texture*1.32),vec3(1.8,.17+.77*flow,.024),lava);
   }
   if(mode(3.)){
@@ -219,8 +236,13 @@ void main(){
     if(mode(0.)||mode(3.)||mode(4.))col+=glint*shade*light*.11;
     if(mode(0.))col*=vec3(.52,.82,.91);
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
+    if(mode(1.) && id>7.5 && id<8.5){
+      float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
+      col+=limb*vec3(.085,.28,.57)*(.22+.78*diffuse);
+    }
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:.012));
-    col=mix(col,sky,fog);
+    vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
+    col=mix(col,haze,fog);
   }
   if(mode(0.)||mode(2.)||mode(5.)){
     vec2 particle=uv*vec2(87.,67.)+vec2(t*.7,-t*1.7);
