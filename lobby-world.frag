@@ -27,8 +27,10 @@ float ground(vec2 p){
   if(mode(3.))return -.6;
   if(mode(4.))return -.45+fbm(p*.06)*1.4+max(0.,-p.y-24.)*.075*ridge(p*.043);
   if(mode(5.))return fbm(p*.072)*4.-1.;
-  float background=smoothstep(9.,65.,-p.y);
-  return fbm(p*.04)*3.+background*(4.+16.*pow(ridge(p*.035),3.));
+  float background=smoothstep(10.,58.,-p.y);
+  vec2 slope=vec2(p.x*.055+p.y*.013,p.y*.038);
+  float folds=pow(ridge(slope),3.)*(.58+.42*ridge(slope*2.7));
+  return fbm(p*.04)*3.+background*(4.+24.*folds);
 }
 
 vec2 scene(vec3 p){
@@ -46,7 +48,7 @@ vec2 scene(vec3 p){
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
     float base=ground(id*cell);
-    if(abs(id.x)>.1 && (mode(3.)||rand>.36)){
+    if(abs(id.x)>.1 && (mode(3.)||rand>.36) && (!mode(3.)||length(id-vec2(0,-5))>1.45)){
       float h=mode(3.)?1.3+pow(rand,1.7)*12.:1.6+rand;
       float building=box(vec3(q.x,p.y-base-h*.5,q.y),vec3(cell*.31,h*.5,cell*.32));
       if(mode(4.)){
@@ -56,9 +58,9 @@ vec2 scene(vec3 p){
       if(building<hit.x)hit=vec2(building,2.);
     }
     if(mode(3.)){
-      vec3 tower=p-vec3(-3.,-.6,-34.);
+      vec3 tower=p-vec3(-1.,-.6,-36.);
       float tier=floor(clamp(tower.y/2.7,0.,7.));
-      float w=2.45-tier*.17;
+      float w=2.50-tier*.16+mod(tower.y,2.7)*.12;
       float t=box(vec3(tower.x,mod(tower.y,2.7)-1.35,tower.z),vec3(w,1.31,w))+.15;
       t=max(t,max(-tower.y,tower.y-21.5));
       t=min(t,box(tower-vec3(0,22.5,0),vec3(.13,2.8,.13)));
@@ -72,7 +74,9 @@ vec2 scene(vec3 p){
     float y=p.y-ground(id*7.);
     float trunk=max(length(q)-.17,abs(y-h*.48)-h*.5);
     vec3 canopy=vec3(q.x+.35*sin(uTime*.55+id.x), (y-h)*1.5,q.y);
-    float leaf=length(canopy)-(2.1+r*.7)+.5*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    float leaf=length(canopy)-(2.0+r*.6)+.33*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    leaf=min(leaf,length(canopy-vec3(1.56,.2,.63))-1.28);
+    leaf=min(leaf,length(canopy-vec3(-1.25,-.54,-.75))-1.42);
     if(trunk<hit.x)hit=vec2(trunk,4.);
     if(leaf<hit.x)hit=vec2(leaf*.75,5.);
   }
@@ -183,7 +187,9 @@ vec3 surface(vec3 p,float id,vec3 n){
     grass=mix(grass,vec3(.39,.42,.43),smoothstep(.42,.82,1.-n.y));
     grass=mix(grass,vec3(.75,.80,.82),smoothstep(12.,16.,p.y+texture*2.));
   }
-  return grass*(.86+.28*noise(footprint*3.8));
+  float flecks=noise(footprint*3.8);
+  float dry=smoothstep(.63,.81,noise(vec2(footprint.x*1.2,footprint.y*4.4)));
+  return mix(grass*(.83+.32*flecks),vec3(.47,.45,.25),dry*.25);
 }
 
 void main(){
@@ -202,10 +208,18 @@ void main(){
   if(mode(5.))origin=vec3(3.4+sin(t*.19),5.,8.);
   if(mode(6.))origin.y=5.4;
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
+  if(mode(3.))target=vec3(1.5,7.,-31.);
+  if(mode(2.))target=vec3(3.5,6.,-36.);
+  if(mode(5.))target=vec3(4.2,4.1,-27.);
   vec3 forward=normalize(target-origin);
   vec3 right=normalize(cross(forward,vec3(0,1,0)));
   vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
   vec3 sky=atmosphere(ray);
+  // A narrow sun-facing haze makes the horizon luminous without bleaching the foreground.
+  if(!mode(0.)&&!mode(1.)){
+    float scatter=exp(-abs(ray.y-.075)*9.)*pow(max(0.,dot(ray,normalize(vec3(-.60,.08,-.8)))),8.);
+    sky+=scatter*(mode(2.)?vec3(.24,.085,.03):vec3(.22,.16,.095));
+  }
   float depth=.3,id=0.;
   for(int i=0;i<70;i++){
     vec2 probe=scene(origin+ray*depth);
