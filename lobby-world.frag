@@ -84,6 +84,48 @@ float taipeiTower(vec3 p){
   return min(min(tier,shaft),min(min(podium,crown),min(lantern,mast)));
 }
 
+// The city shares a grid, but its podiums, residential blocks and offices do not share a silhouette.
+float cityHeight(float r){return 2.2+pow(r,1.65)*10.5;}
+float cityStyle(vec2 id){return floor(hash(id+vec2(13.,41.))*3.);}
+float cityBlock(vec3 q,vec2 id,float r){
+  float h=cityHeight(r),style=cityStyle(id);
+  vec2 w=vec2(1.60+.45*r,1.70+.28*hash(id+7.));
+  float hall=box(q-vec3(0.,.66,0.),vec3(w.x+.20,.66,w.y+.18));
+  float body=box(q-vec3(0.,h*.5,0.),vec3(w.x,h*.5,w.y));
+  float roof=box(q-vec3(0.,h+.07,0.),vec3(w.x+.07,.10,w.y+.07));
+  if(style<.5){
+    // Continuous balcony slabs on the street face, with lobby and roof above/below.
+    float y=clamp(floor((q.y-1.6)/.92+.5),0.,floor(max(0.,h-1.9)/.92));
+    float ledge=box(q-vec3(-sign(id.x)*w.x*.56,1.6+y*.92,0.),vec3(w.x*.62,.07,w.y*.88));
+    body=min(body,ledge);
+  }else if(style>1.5){
+    roof=min(roof,box(q-vec3(.36,h+.32,-.30),vec3(w.x*.58,.32,w.y*.60)));
+  }
+  return min(min(hall,body),roof);
+}
+
+vec3 carAxes(vec3 p,float lane){
+  float trip=lane>0.?16.:22.;
+  float z=mod(p.z+lane*uTime*(lane>0.?4.1:3.3)+trip*.5+(lane>0.?13.:18.),trip)-trip*.5;
+  return vec3(p.x-lane*1.43,p.y+.59,-z*lane);
+}
+
+vec2 cityCar(vec3 q,float taxi){
+  float bound=box(q-vec3(0.,.40,0.),vec3(.69,.43,1.36));
+  if(bound>.42)return vec2(bound,7.+taxi);
+  float shell=box(q-vec3(0.,.33,0.),vec3(.49,.135,1.18))-.065;
+  float hood=box(q-vec3(0.,.47,.66),vec3(.48,.064,.40))-.04;
+  shell=min(shell,hood);
+  // A raked windshield and backlight, bevelled side glass and a less boxy roof.
+  float cabin=max(max(abs(q.x)+max(0.,q.y-.51)*.42-.465,(q.z-.13)+(q.y-.49)*1.04-.55)*.70,
+    max((-.13-q.z)+(q.y-.49)*.71-.60,abs(q.y-.585)-.185)*.79);
+  float wheel=max(abs(abs(q.x)-.49)-.093,length(vec2(abs(q.z)-.78,q.y-.20))-.196);
+  float signBox=box(q-vec3(0.,.80,-.06),vec3(.20,.035,.088));
+  if(taxi>0.)shell=min(shell,signBox);
+  float d=min(cabin,shell);
+  return wheel<d?vec2(wheel,12.+taxi):vec2(d,7.+taxi);
+}
+
 vec2 scene(vec3 p){
   if(mode(1.)){
     vec3 rock=p-vec3(0.,0.,-31.);
@@ -93,28 +135,37 @@ vec2 scene(vec3 p){
   }
   float d=(p.y-ground(p.xz))*.35;
   vec2 hit=vec2(d,1.);
-  if(mode(3.)||mode(4.)){
-    float cell=mode(3.)?7.:10.;
+  if(mode(3.)){
+    vec2 id=floor((p.xz+3.5)/7.);
+    vec2 q=p.xz-id*7.;
+    float t=taipeiTower(p-Taipei101);
+    if(t<hit.x)hit=vec2(t,3.);
+    // Joined sidewalks leave openings where the cross streets meet the avenue.
+    float crossStreet=abs(mod(p.z+3.5,7.)-3.5);
+    float sidewalk=max(max(2.94-abs(p.x),crossStreet-2.65),p.y+.49)*.75;
+    if(sidewalk<hit.x)hit=vec2(sidewalk,11.);
+    if(abs(id.x)>.1 && length(id-vec2(0,-5))>1.45){
+      float building=cityBlock(vec3(q.x,p.y+.6,q.y),id,hash(id));
+      if(building<hit.x)hit=vec2(building,2.);
+    }
+    // Cars move away on the right and toward the viewer on the left.
+    vec2 car=cityCar(carAxes(p,1.),1.);
+    if(car.x<hit.x)hit=car;
+    car=cityCar(carAxes(p,-1.),0.);
+    if(car.x<hit.x)hit=car;
+  }
+  if(mode(4.)){
+    float cell=10.;
     vec2 id=floor((p.xz+cell*.5)/cell);
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
     float base=ground(id*cell);
-    if(abs(id.x)>.1 && (mode(3.)||rand>.36) && (!mode(3.)||length(id-vec2(0,-5))>1.45)){
-      float h=mode(3.)?1.3+pow(rand,1.7)*12.:1.6+rand;
+    if(abs(id.x)>.1 && rand>.36){
+      float h=1.6+rand;
       float building=box(vec3(q.x,p.y-base-h*.5,q.y),vec3(cell*.31,h*.5,cell*.32));
-      if(mode(4.)){
-        vec3 r=vec3(q.x,p.y-base-h-.25,q.y);
-        building=min(building,max(abs(r.z)-3.4,max(abs(r.x)-3.3,(abs(r.x)*.35+abs(r.y+.4)-1.)*.75)));
-      }
-      if(mode(3.)){
-        float plinth=box(vec3(q.x,p.y-base-.37,q.y),vec3(cell*.34,.37,cell*.35));
-        building=min(building,plinth);
-      }
+      vec3 r=vec3(q.x,p.y-base-h-.25,q.y);
+      building=min(building,max(abs(r.z)-3.4,max(abs(r.x)-3.3,(abs(r.x)*.35+abs(r.y+.4)-1.)*.75)));
       if(building<hit.x)hit=vec2(building,2.);
-    }
-    if(mode(3.)){
-      float t=taipeiTower(p-Taipei101);
-      if(t<hit.x)hit=vec2(t,3.);
     }
   }
   if(mode(5.)){
@@ -146,7 +197,7 @@ vec2 scene(vec3 p){
       if(silhouette<hit.x)hit=vec2(silhouette,6.);
     }
   }
-  if(mode(3.)||mode(4.)){
+  if(mode(4.)){
     vec3 car=p;
     car.x-=1.6;
     car.z=mod(car.z+uTime*2.,15.)-7.5;
@@ -221,6 +272,67 @@ vec3 towerGlass(vec3 p,vec3 n,vec3 ray,float depth){
   }
   if(q.y>33.69)glass=mix(vec3(.55,.62,.67),vec3(.94,.59,.44),smoothstep(36.07,36.23,q.y));
   return glass;
+}
+
+vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
+  vec2 id=floor((p.xz+3.5)/7.);
+  vec2 q=p.xz-id*7.;
+  float r=hash(id),h=cityHeight(r),style=cityStyle(id),y=p.y+.6;
+  float side=abs(n.x)>.5?q.y:q.x;
+  float fade=1.-smoothstep(28.,72.,depth);
+  float brick=noise(vec2(side*8.,y*13.));
+  vec2 grid=vec2(side*mix(1.55,2.1,step(1.5,style)),(y-1.32)/.92);
+  vec2 f=abs(fract(grid)-.5);
+  vec3 wall=mix(vec3(.30,.245,.197),vec3(.48,.47,.43),r);
+  if(style>1.5)wall=vec3(.20,.31,.35);
+  if(style>.5&&style<1.5)wall=mix(vec3(.34,.23,.19),vec3(.47,.36,.29),r);
+  wall*=.86+brick*.23;
+  float floorLine=smoothstep(.42,.49,f.y)*fade;
+  wall=mix(wall,wall*.53,floorLine*.64);
+  float frame=(1.-smoothstep(.37,.46,f.x))*(1.-smoothstep(.28,.39,f.y));
+  float pane=(1.-smoothstep(.28,.38,f.x))*(1.-smoothstep(.20,.29,f.y));
+  if(style>1.5){frame=1.;pane=(1.-smoothstep(.39,.49,f.x))*(1.-smoothstep(.38,.49,f.y));}
+  float lit=step(.80,hash(floor(grid)+id*1.7));
+  float reflection=smoothstep(-.42,.26,reflect(ray,n).y);
+  vec3 glass=mix(vec3(.13,.137,.151),vec3(.22,.36,.43),reflection);
+  float shade=step(.11,fract(grid.y*2.));
+  glass=mix(glass,mix(vec3(.39,.28,.18),vec3(.85,.65,.39),shade),lit*.78);
+  vec3 upper=mix(wall,wall*.49,frame*.72);
+  upper=mix(upper,glass,pane*.87);
+  // Shopfronts have wider bays and one muted sign band, not an array of glowing pixels.
+  float bay=abs(fract(side*.93)-.5);
+  vec3 shop=mix(vec3(.17,.185,.185),vec3(.72,.51,.30),step(.37,r)*.68);
+  shop*=.63+.34*smoothstep(.10,.18,y);
+  vec3 trim=mix(vec3(.22,.31,.25),vec3(.43,.22,.18),smoothstep(.35,.78,r));
+  float signBand=smoothstep(.90,.98,y)*(1.-smoothstep(1.21,1.30,y));
+  vec3 lower=mix(wall*.82,shop,1.-smoothstep(.36,.44,bay));
+  lower=mix(lower,trim,signBand);
+  if(n.y>.48)return wall*(y<h-.4?.66:.80);
+  return mix(lower,upper,smoothstep(1.28,1.38,y));
+}
+
+vec3 cityVehicle(vec3 p,float id,vec3 n,vec3 ray){
+  float lane=sign(p.x);
+  vec3 q=carAxes(p,lane);
+  if(id>11.5){
+    float ring=length(vec2(abs(q.z)-.78,q.y-.20));
+    return mix(vec3(.45,.48,.49),vec3(.080,.084,.086),smoothstep(.09,.14,ring));
+  }
+  float tax=step(7.5,id);
+  vec3 paint=mix(vec3(.43,.59,.67),vec3(.89,.60,.13),tax);
+  float gleam=smoothstep(-.48,.4,reflect(ray,n).y);
+  paint*=.71+.38*gleam;
+  float window=smoothstep(.483,.524,q.y)*(1.-smoothstep(.73,.766,q.y));
+  float pillar=1.-smoothstep(.035,.080,abs(q.z-.02));
+  window*=1.-pillar*smoothstep(.58,.88,abs(n.x));
+  paint=mix(paint,mix(vec3(.055,.081,.11),vec3(.24,.36,.43),gleam),window*.97);
+  float lamp=smoothstep(.21,.30,abs(q.x))*smoothstep(.32,.38,q.y)*(1.-smoothstep(.46,.49,q.y));
+  if(q.z>1.16)paint=mix(paint,vec3(1.55,1.38,.98),lamp*.92);
+  if(q.z< -1.16)paint=mix(paint,vec3(1.36,.12,.069),lamp*.91);
+  float plate=(1.-smoothstep(.13,.18,abs(q.x)))*(1.-smoothstep(.037,.059,abs(q.y-.33)));
+  if(abs(q.z)>1.18)paint=mix(paint,vec3(.69,.70,.65),plate);
+  if(q.y>.78)paint=vec3(.93,.73,.35);
+  return paint;
 }
 
 vec3 surface(vec3 p,float id,vec3 n){
@@ -324,7 +436,10 @@ vec3 surface(vec3 p,float id,vec3 n){
     float joints=1.-smoothstep(.012,.052,abs(fract(p.z*.66)-.5));
     vec3 paving=vec3(.28,.27,.26)*(.82+texture*.28-joints*.13);
     vec3 street=mix(asphalt,paving,smoothstep(3.02,3.09,lane));
-    return street+dash*vec3(.45,.35,.16)+edge*vec3(.34,.36,.35);
+    float cross=abs(mod(p.z,7.)-3.5);
+    float stop=(1.-smoothstep(.04,.09,abs(cross-1.28)))*step(lane,2.8)*step(.09,lane);
+    float zebra=(1.-smoothstep(.23,.36,abs(cross-.85)))*smoothstep(.26,.41,abs(fract(p.x*1.65)-.5))*step(lane,2.82);
+    return street+(dash*.66*step(1.5,cross))*vec3(.56,.43,.17)+(edge*.66*step(1.5,cross)+stop*.65+zebra*.7)*vec3(.42,.43,.40);
   }
   if(mode(4.)){
     float road=abs(p.x);
@@ -421,8 +536,19 @@ void main(){
     vec3 n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
     vec3 sun=normalize(mode(1.)?vec3(-.66,.40,.57):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
-    vec3 mat=landmark?towerGlass(p,n,ray,depth):surface(p,id,n);
-    float ambient=mode(1.)?.09:landmark?.76:.41;
+    bool vehicle=mode(3.)&&(id==7.||id==8.||id>=12.);
+    vec3 mat;
+    if(landmark)mat=towerGlass(p,n,ray,depth);
+    else if(vehicle)mat=cityVehicle(p,id,n,ray);
+    else if(mode(3.)&&id==2.)mat=cityFacade(p,n,ray,depth);
+    else if(mode(3.)&&id==11.){
+      vec2 tiles=abs(fract(p.xz*vec2(2.1,1.43))-.5);
+      float seam=smoothstep(.444,.5,max(tiles.x,tiles.y));
+      float curb=1.-smoothstep(.01,.085,abs(abs(p.x)-2.94));
+      mat=mix(vec3(.29,.276,.248)*(1.-.24*seam),vec3(.45,.43,.36),curb*.62);
+    }
+    else mat=surface(p,id,n);
+    float ambient=mode(1.)?.09:landmark?.76:vehicle?.70:mode(3.)?.54:.41;
     vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
     vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
     float shade=1.;
@@ -434,7 +560,7 @@ void main(){
     }
     float glint=pow(max(0.,dot(reflect(-sun,n),-ray)),28.);
     col=mat*(ambient*bounce+.80*diffuse*shade*light);
-    if(mode(0.)||mode(4.))col+=glint*shade*light*.11;
+    if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
     if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
       float damp=smoothstep(.43,.70,fbm(p.xz*.42));
       col+=glint*light*damp*.19;
