@@ -45,6 +45,45 @@ float ground(vec2 p){
   return fbm(p*.04)*3.+background*(4.+24.*folds);
 }
 
+// Taipei 101's eight upward-flared modules sit between a broad shaft and a slim crown.
+const vec3 Taipei101 = vec3(-.8,-.6,-39.);
+const float tierBase = 6.8;
+const float tierHeight = 3.0;
+
+vec3 towerAxes(vec3 p){
+  // A slight rotation lets viewers see the street-facing facade and its return.
+  p.xz=mat2(.966,-.259,.259,.966)*p.xz;
+  return p;
+}
+
+float towerTier(vec3 p,float floorY){
+  float y=p.y-floorY;
+  float width=2.14+.47*clamp(y/tierHeight,0.,1.);
+  // Clipped corners provide a third glass facet instead of a plain square profile.
+  vec2 a=abs(p.xz);
+  float wall=max(max(a.x,a.y)-width,(a.x+a.y-2.*width+.48)*.7071);
+  float body=max(wall*.96,max(-y,y-tierHeight));
+  float collar=max(wall-.105,abs(y-tierHeight+.10)-.10);
+  return min(body,collar);
+}
+
+float taipeiTower(vec3 p){
+  float bounds=box(p-vec3(0.,18.2,0.),vec3(4.55,18.2,4.55));
+  if(bounds>1.5)return bounds;
+  p=towerAxes(p);
+  float y=tierBase+clamp(floor((p.y-tierBase)/tierHeight),0.,7.)*tierHeight;
+  float tier=towerTier(p,y);
+  if(y>tierBase)tier=min(tier,towerTier(p,y-tierHeight));
+  if(y<tierBase+7.*tierHeight)tier=min(tier,towerTier(p,y+tierHeight));
+  float shaftWidth=mix(3.02,2.14,clamp((p.y-1.3)/5.5,0.,1.));
+  float shaft=max((max(abs(p.x),abs(p.z))-shaftWidth)*.98,abs(p.y-3.4)-3.4);
+  float podium=box(p-vec3(0.,.58,0.),vec3(3.72,.58,3.72));
+  float crown=box(p-vec3(0.,tierBase+8.*tierHeight+.90,0.),vec3(1.69,.91,1.69));
+  float lantern=box(p-vec3(0.,33.15,0.),vec3(.84,.56,.84));
+  float mast=max(length(p.xz)-mix(.20,.065,clamp((p.y-33.5)/2.7,0.,1.)),abs(p.y-34.85)-1.45);
+  return min(min(tier,shaft),min(min(podium,crown),min(lantern,mast)));
+}
+
 vec2 scene(vec3 p){
   if(mode(1.)){
     vec3 rock=p-vec3(0.,0.,-31.);
@@ -74,12 +113,7 @@ vec2 scene(vec3 p){
       if(building<hit.x)hit=vec2(building,2.);
     }
     if(mode(3.)){
-      vec3 tower=p-vec3(-1.,-.6,-36.);
-      float tier=floor(clamp(tower.y/2.7,0.,7.));
-      float w=2.50-tier*.16+mod(tower.y,2.7)*.12;
-      float t=box(vec3(tower.x,mod(tower.y,2.7)-1.35,tower.z),vec3(w,1.31,w))+.15;
-      t=max(t,max(-tower.y,tower.y-21.5));
-      t=min(t,box(tower-vec3(0,22.5,0),vec3(.13,2.8,.13)));
+      float t=taipeiTower(p-Taipei101);
       if(t<hit.x)hit=vec2(t,3.);
     }
   }
@@ -148,6 +182,47 @@ vec3 atmosphere(vec3 ray){
   return mix(col,vec3(.91,.88,.78),cloud*(mode(3.)?.25:.62))+pow(glare,35.)*vec3(.6,.37,.16);
 }
 
+vec3 towerGlass(vec3 p,vec3 n,vec3 ray,float depth){
+  vec3 q=towerAxes(p-Taipei101);
+  n=towerAxes(n);
+  ray=towerAxes(ray);
+  float level=(q.y-tierBase)/tierHeight;
+  float pixel=depth/uSize.y;
+  float side=abs(n.x)>abs(n.z)?q.z:q.x;
+  float face=abs(n.x)>abs(n.z)?2.+sign(n.x):6.+sign(n.z);
+  vec2 grid=vec2(side/.38,level*8.);
+  vec2 seam=abs(fract(grid+.5)-.5);
+  // Soften window divisions at distance rather than letting them shimmer as the camera moves.
+  float aa=min(.28,pixel*1.7);
+  float ribs=1.-smoothstep(.04,.05+aa,seam.x);
+  float floors=1.-smoothstep(.028,.045+aa,seam.y);
+  float edge=1.-smoothstep(.04,.12+pixel,abs(abs(side)-1.70));
+  float pane=hash(floor(grid)+face);
+  vec3 glass=mix(vec3(.10,.29,.32),vec3(.26,.49,.50),.20+.52*pane);
+  vec3 reflected=reflect(ray,n);
+  float reflectedSky=smoothstep(-.55,.28,reflected.y);
+  glass+=mix(vec3(.14,.11,.065),vec3(.045,.23,.23),reflectedSky)*(.67+.26*pane);
+  glass*=mix(.84,1.05,abs(n.z));
+  float occupied=step(.9,pane)*smoothstep(.045,.14,seam.y)*smoothstep(.09,.26,seam.x);
+  glass=mix(glass,vec3(.86,.64,.38),occupied*.66);
+  glass=mix(glass,vec3(.10,.19,.22),max(floors*.43,ribs*.62));
+  glass=mix(glass,vec3(.40,.53,.54),edge*.65);
+  if(q.y>=tierBase&&q.y<tierBase+8.*tierHeight){
+    float band=fract(level);
+    float lip=smoothstep(.895,.941,band);
+    float reveal=1.-smoothstep(.02,.12,band);
+    glass=mix(glass,vec3(.51,.66,.64),lip*.94);
+    glass*=1.-reveal*.32;
+  }
+  if(q.y<1.16)glass=mix(glass,vec3(.39,.41,.40),.58);
+  if(q.y>tierBase+8.*tierHeight){
+    float ring=1.-smoothstep(.05,.20,abs(q.y-32.48));
+    glass=mix(glass,vec3(.64,.77,.74),ring*.94);
+  }
+  if(q.y>33.69)glass=mix(vec3(.55,.62,.67),vec3(.94,.59,.44),smoothstep(36.07,36.23,q.y));
+  return glass;
+}
+
 vec3 surface(vec3 p,float id,vec3 n){
   vec2 footprint=p.xz;
   float texture=fbm(footprint*.8);
@@ -210,7 +285,7 @@ vec3 surface(vec3 p,float id,vec3 n){
     vec2 grid=fract(window*vec2(1.6,1.4));
     float windowTone=hash(floor(window*vec2(1.6,1.4)));
     float panes=step(.19,grid.x)*step(grid.x,.81)*step(.3,grid.y)*step(grid.y,.73)*step(n.y,.5);
-    vec3 facade=id>2.5?vec3(.12,.35,.4):vec3(.14,.21,.29);
+    vec3 facade=vec3(.14,.21,.29);
     facade*=.83+texture*.27+step(.93,grid.y)*.12;
     vec3 glass=mix(vec3(.095,.15,.19),vec3(.91,.63,.33),smoothstep(.67,.85,windowTone));
     return mix(facade,glass,panes*.86);
@@ -306,7 +381,13 @@ void main(){
   if(mode(5.))origin=vec3(3.4+sin(t*.19),5.,8.);
   if(mode(6.))origin.y=5.4;
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
-  if(mode(3.))target=vec3(1.5,7.,-31.);
+  if(mode(3.)){
+    // Keep the crown in the upper part of the viewfinder and away from the title.
+    float wide=smoothstep(.78,1.55,aspect);
+    target=vec3(-.8,9.6,-39.);
+    uv.x-=mix(.038,.32,wide);
+    uv.y-=mix(.27,-.115,wide);
+  }
   if(mode(2.))target=vec3(3.5,6.,-36.);
   if(mode(5.))target=vec3(4.2,4.1,-27.);
   vec3 forward=normalize(target-origin);
@@ -321,19 +402,27 @@ void main(){
   float depth=.3,id=0.;
   for(int i=0;i<70;i++){
     vec2 probe=scene(origin+ray*depth);
-    if(probe.x<.035+depth*.00065){id=probe.y;break;}
+    if(probe.x<.035+depth*.00065){
+      id=probe.y;
+      if(mode(3.)&&id==3.){
+        // Resolve the facade edges and spire without tightening the entire city march.
+        for(int j=0;j<4;j++)depth+=max(0.,taipeiTower(origin+ray*depth-Taipei101))*.8;
+      }
+      break;
+    }
     depth+=max(.045,probe.x*.83);
     if(depth>103.)break;
   }
   vec3 col=sky;
   if(id>0.){
     vec3 p=origin+ray*depth;
-    vec2 e=vec2(.08,0);
+    bool landmark=mode(3.)&&id==3.;
+    vec2 e=vec2(landmark?.028:.08,0);
     vec3 n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
     vec3 sun=normalize(mode(1.)?vec3(-.66,.40,.57):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
-    vec3 mat=surface(p,id,n);
-    float ambient=mode(1.)?.09:.41;
+    vec3 mat=landmark?towerGlass(p,n,ray,depth):surface(p,id,n);
+    float ambient=mode(1.)?.09:landmark?.76:.41;
     vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
     vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
     float shade=1.;
@@ -356,7 +445,7 @@ void main(){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
       col+=limb*vec3(.085,.28,.57)*(.22+.78*diffuse);
     }
-    float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:.012));
+    float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
   }

@@ -38,6 +38,8 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 .world-rendered .feature-poster>svg>path:not(.poster-jet),
 .world-rendered .feature-poster>svg>ellipse{display:none}
 .world-rendered .poster-jet{opacity:.25}
+/* Keep the opening animation, but do not stripe the city landmark. */
+.world-rendered[data-world="3"] .poster-jet{opacity:.095}
 .world-rendered .poster-label,.world-rendered .poster-caption{position:relative}
 .world-rendered .poster-label,.world-rendered .poster-caption{color:#f4faff;background:transparent;border-color:transparent}
 .world-rendered .poster-caption p{color:#e5edf5}
