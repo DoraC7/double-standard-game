@@ -187,7 +187,15 @@ vec2 scene(vec3 p){
     leaf=min(leaf,length(canopy-vec3(spread.x*1.65,.24,spread.y*1.65))-(1.03+r*.55));
     leaf=min(leaf,length(canopy+vec3(spread.x*1.28,.63,spread.y*1.28))-(1.08+r*.35));
     if(trunk<hit.x)hit=vec2(trunk,4.);
-    if(leaf<hit.x)hit=vec2(leaf*.75,5.);
+    // Break the outline into dense irregular foliage clusters, including at grazing angles.
+    float roughness=length(canopy);
+    if(abs(leaf)<.8){
+      vec2 crownUV=vec2(canopy.x+canopy.y*.49,canopy.z-canopy.y*.66);
+      float clusters=fbm(crownUV*2.8+id);
+      float fringe=noise(crownUV*11.5+roughness*3.);
+      leaf+=.40*(clusters-.57)+.14*(fringe-.52);
+    }
+    if(leaf<hit.x)hit=vec2(leaf*.57,5.);
   }
   if(mode(0.)){
     float school=floor((-p.z+2.)/6.);
@@ -262,6 +270,12 @@ vec3 towerGlass(vec3 p,vec3 n,vec3 ray,float depth){
   vec3 reflected=reflect(ray,n);
   float reflectedSky=smoothstep(-.55,.28,reflected.y);
   glass+=mix(vec3(.14,.11,.065),vec3(.045,.23,.23),reflectedSky)*(.67+.26*pane);
+  vec2 mirror=vec2(reflected.x/max(.24,abs(reflected.z)),reflected.y);
+  float horizon=1.-smoothstep(-.06,.15,mirror.y+.035*sin(mirror.x*5.));
+  float silhouettes=smoothstep(.27,.69,noise(vec2(mirror.x*11.+.13*pane,face)));
+  float skyVeil=fbm(mirror*3.5+vec2(.015*uTime,0.));
+  float fresnel=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
+  glass+=mix(vec3(.11,.082,.056)*silhouettes,vec3(.12,.18,.22)*skyVeil,1.-horizon)*(.26+.52*fresnel);
   glass*=mix(.84,1.05,abs(n.z));
   float occupied=step(.9,pane)*smoothstep(.045,.14,seam.y)*smoothstep(.09,.26,seam.x);
   glass=mix(glass,vec3(.86,.64,.38),occupied*.66);
@@ -383,7 +397,10 @@ vec3 surface(vec3 p,float id,vec3 n){
     float leaf= noise(p.xz*17.+p.y*7.);
     vec3 shaded=vec3(.025,.087,.041);
     vec3 crown=vec3(.24,.40,.128);
-    float veins=materialBands(vec2(p.y*14.+p.x*8.,p.z*14.),uTime*.48);
+    vec2 foliage=p.xz*5.4+p.y*vec2(3.1,-2.2);
+    float leafShade=smoothstep(.27,.72,fbm(foliage));
+    crown=mix(crown*.68,crown*1.28,leafShade);
+    float veins=materialBands(foliage*2.8,uTime*.48);
     return mix(shaded,crown,clusters*.58+leaf*.18+max(n.y,0.)*.16)
       +smoothstep(.25,.90,veins)*pow(max(n.y,0.),2.)*vec3(.034,.063,.017);
   }
@@ -609,6 +626,15 @@ void main(){
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
+    if(mode(1.)){
+      // Analytic coverage at the spherical limb; WebGL MSAA only sees the fullscreen triangle.
+      vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
+      vec3 offset=center-origin;
+      float along=dot(offset,ray);
+      float rim=length(offset-along*ray)-(id>8.5?2.7:10.5);
+      float pixel=along/uSize.y*max(1.,1.05/aspect);
+      col=mix(sky,col,1.-smoothstep(-pixel*.75,pixel*.35,rim));
+    }
   }
   if(mode(0.)||mode(2.)||mode(5.)){
     vec2 particle=uv*vec2(87.,67.)+vec2(t*.7,-t*1.7);

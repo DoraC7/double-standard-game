@@ -67,13 +67,17 @@
     let last = 0;
     let elapsed = 0;
     let lost = false;
+    const detailedDesktop = [1, 3, 5].includes(world) && matchMedia('(pointer: fine)').matches;
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
     function draw() {
       if (lost || document.hidden) return;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const scale = Math.min(1, 640 / width, 420 / height);
+      // Give the most conspicuous silhouettes more samples on wide pointer-driven displays.
+      // Keep touch devices and other scenes at the original pixel budget.
+      const detail = detailedDesktop && width >= 1000;
+      const scale = Math.min(1, (detail ? 800 : 640) / width, (detail ? 500 : 420) / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -167,7 +171,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=11', scriptURL))
+  fetch(new URL('lobby-world.frag?v=12', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
