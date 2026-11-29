@@ -18,3 +18,5 @@
 - [Forest Floor](https://polyhaven.com/a/forest_floor) and [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) — forest litter and trunks.
 
 These [CC0 Poly Haven](https://polyhaven.com/license) diffuse maps were resized to 512 pixels square and encoded as WebP. The scenes are original procedural environments, not reproductions of the source locations.
+
+The Earth, Moon, volcanic rock and alpine grass maps are served as WebP at their original pixel dimensions, with the original JPEGs available as a compatibility fallback.

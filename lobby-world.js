@@ -93,15 +93,15 @@
     // both during loading and when an image request fails.
     const textures = {
       0: [[0, 'Terrain', 'coast_sand_01.webp']],
-      1: [[0, 'Earth', 'earth.jpg'], [1, 'Moon', 'moon.jpg']],
-      2: [[0, 'Terrain', 'rock_boulder_dry.jpg']],
+      1: [[0, 'Earth', 'earth.webp', 'earth.jpg'], [1, 'Moon', 'moon.webp', 'moon.jpg']],
+      2: [[0, 'Terrain', 'rock_boulder_dry.webp', 'rock_boulder_dry.jpg']],
       3: [[0, 'Terrain', 'asphalt_02.webp']],
       4: [[0, 'Terrain', 'roof_tiles_14.webp']],
       5: [[0, 'Terrain', 'forest_floor.webp'], [1, 'Bark', 'bark_brown_02.webp']],
-      6: [[0, 'Terrain', 'aerial_grass_rock.jpg']]
+      6: [[0, 'Terrain', 'aerial_grass_rock.webp', 'aerial_grass_rock.jpg']]
     }[world] || [];
     if (textures.length) {
-      for (const [unit, key, file] of textures) {
+      for (const [unit, key, file, fallback] of textures) {
         const texture = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -122,6 +122,12 @@
           if (world === 1) document.querySelector('#world-attribution').hidden = false;
           draw();
         };
+        if (fallback) {
+          image.onerror = () => {
+            image.onerror = null;
+            if (!lost) image.src = new URL('assets/lobby-world/' + fallback, scriptURL).href;
+          };
+        }
         image.src = new URL('assets/lobby-world/' + file, scriptURL).href;
       }
     }
