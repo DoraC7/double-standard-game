@@ -29,6 +29,10 @@ float box(vec3 p,vec3 b){
   vec3 q=abs(p)-b;
   return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);
 }
+// Short, broken bands are less repetitive than uninterrupted sine-wave stripes.
+float materialBands(vec2 p,float phase){
+  return sin(p.x+sin(p.y)*.6+phase)*.66+sin(p.x*.59-p.y*1.4+phase*.7)*.34;
+}
 float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
 float ground(vec2 p){
   if(mode(0.))return fbm(p*.085)*3.-2.+sin(p.x*.29+p.y*.2)*.45;
@@ -189,7 +193,9 @@ vec2 scene(vec3 p){
     float school=floor((-p.z+2.)/6.);
     if(school>=1.&&school<6.){
       vec3 f=p-vec3(sin(uTime*.48+school*.72)*6.,2.4+school*.28+sin(uTime*.66+school),-school*6.-.5);
-      float fish=(length(f*vec3(.92,2.8,3.9))-.95)*.25;
+      // Let the rear of the body follow the tail instead of translating a rigid oval.
+      f.z+=smoothstep(-.28,1.2,f.x)*.15*sin(uTime*4.+school-f.x*2.);
+      float fish=(length(f*vec3(.91,2.65+max(f.x,0.)*.5,3.9))-.95)*.25;
       vec3 fin=f-vec3(.95,0.,.19*sin(uTime*4.+school));
       float tail=max(abs(fin.z)-.06,abs(fin.y)*1.65+abs(fin.x)*.92-.30);
       float dorsal=max(abs(f.z)-.045,abs(f.x-.15)*.95+abs(f.y-.30)*1.45-.22);
@@ -227,7 +233,10 @@ vec3 atmosphere(vec3 ray){
   float glare=max(0.,dot(ray,sun));
   if(mode(0.)){
     float shafts=pow(max(0.,sin(uv.x*10.+uv.y*.8+uTime*.47)),5.);
-    return col+shafts*smoothstep(-.12,.50,ray.y)*vec3(.05,.14,.17);
+    float water=materialBands(uv*vec2(11.,8.),uTime*.7);
+    float canopy=smoothstep(.10,.53,ray.y);
+    return col+shafts*smoothstep(-.12,.50,ray.y)*vec3(.05,.14,.17)
+      +canopy*smoothstep(.28,.93,water)*vec3(.035,.12,.13);
   }
   if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
   return mix(col,vec3(.91,.88,.78),cloud*(mode(3.)?.25:.62))+pow(glare,35.)*vec3(.6,.37,.16);
@@ -357,16 +366,26 @@ vec3 surface(vec3 p,float id,vec3 n){
     col+=shore*vec3(.018,.15,.16);
     col=mix(col,vec3(.81,.86,.91),smoothstep(.84,.99,abs(q.y)+noise(globe*8.)*.12));
     if(mode(1.)&&uEarthReady) col=texture2D(uEarth,globeUV(q,uTime*.006)).rgb;
-    return mix(col,vec3(.79,.88,.95),smoothstep(.52,.77,fbm(v*2.+uTime*.02)+.12*noise(v*9.)));
+    // Cloud bands shear gently with latitude; only the underlying globe uses the Earth map.
+    vec2 cloudUV=globe*vec2(3.0,5.2);
+    cloudUV.x+=sin(q.y*12.)*.35+uTime*.022;
+    float cloud=fbm(cloudUV)+.10*noise(v*9.);
+    return mix(col,vec3(.79,.88,.95),smoothstep(.50,.80,cloud)*.82);
   }
   if(id>6.5)return vec3(.68,.16,.075)+.37*step(.85,fract(p.z*.3+uTime*.6));
-  if(id>5.5)return mix(vec3(.23,.48,.59),vec3(.91,.67,.21),smoothstep(.5,.75,fract(p.x*1.6)));
+  if(id>5.5){
+    float flank=smoothstep(-.25,.65,n.y);
+    float scales=materialBands(vec2(p.x*18.,p.y*23.),p.z*9.);
+    return mix(vec3(.43,.63,.60),vec3(.10,.26,.35),flank)*(.90+.13*scales);
+  }
   if(id>4.5){
     float clusters=fbm(p.xz*2.+p.y*.8);
     float leaf= noise(p.xz*17.+p.y*7.);
     vec3 shaded=vec3(.025,.087,.041);
     vec3 crown=vec3(.24,.40,.128);
-    return mix(shaded,crown,clusters*.64+leaf*.19+max(n.y,0.)*.14);
+    float veins=materialBands(vec2(p.y*14.+p.x*8.,p.z*14.),uTime*.48);
+    return mix(shaded,crown,clusters*.58+leaf*.18+max(n.y,0.)*.16)
+      +smoothstep(.25,.90,veins)*pow(max(n.y,0.),2.)*vec3(.034,.063,.017);
   }
   if(id>3.5){
     vec3 wood=vec3(.23,.15,.083);
@@ -425,7 +444,10 @@ vec3 surface(vec3 p,float id,vec3 n){
       vec3 stone=texture2D(uTerrain,footprint*.15+p.y*.06).rgb;
       rock=mix(rock,stone*vec3(.66,.51,.41),.76);
     }
-    return mix(rock,vec3(1.8,.17+.77*flow,.024),lava);
+    float slag=smoothstep(.51,.72,fbm(stream*2.1+vec2(sin(stream.y)*.8,0.)));
+    float heat=lava*(1.-.84*slag);
+    vec3 molten=mix(vec3(.56,.047,.008),vec3(2.1,.80,.11),flow);
+    return mix(rock+lava*vec3(.13,.024,.003),molten,heat);
   }
   if(mode(3.)){
     float lane=abs(p.x);
@@ -439,6 +461,9 @@ vec3 surface(vec3 p,float id,vec3 n){
     float cross=abs(mod(p.z,7.)-3.5);
     float stop=(1.-smoothstep(.04,.09,abs(cross-1.28)))*step(lane,2.8)*step(.09,lane);
     float zebra=(1.-smoothstep(.23,.36,abs(cross-.85)))*smoothstep(.26,.41,abs(fract(p.x*1.65)-.5))*step(lane,2.82);
+    // Warm reflections sit only on patches of wet asphalt, between the painted lines.
+    float reflection=step(lane,2.78)*smoothstep(.55,.78,fbm(p.xz*vec2(.80,.25)));
+    street+=reflection*vec3(.12,.076,.043)*(.58+.42*noise(p.xz*vec2(8.,1.)));
     return street+(dash*.66*step(1.5,cross))*vec3(.56,.43,.17)+(edge*.66*step(1.5,cross)+stop*.65+zebra*.7)*vec3(.42,.43,.40);
   }
   if(mode(4.)){
@@ -449,7 +474,10 @@ vec3 surface(vec3 p,float id,vec3 n){
                    1.-smoothstep(.012,.046,abs(fract(p.z*.088)-.5)));
     vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
     vec3 rice=vec3(.29,.40,.16)*(.83+texture*.48);
-    vec3 field=mix(water,rice,rows);
+    float ripple=materialBands(vec2(p.z*14.,p.x*5.),uTime*.94);
+    water+=vec3(.10,.16,.18)*smoothstep(.28,.87,ripple)*(.45+.55*smoothstep(.7,1.,n.y));
+    float shoots=smoothstep(.25,.72,noise(p.xz*vec2(18.,8.)));
+    vec3 field=mix(water,rice*(.66+.52*shoots),rows);
     field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund);
     return mix(gravel,field,smoothstep(1.38,1.65,road));
   }
@@ -469,6 +497,11 @@ vec3 surface(vec3 p,float id,vec3 n){
     vec3 field=texture2D(uTerrain,footprint*.115).rgb;
     float nearGround=1.-smoothstep(1.5,9.,p.y);
     meadow=mix(meadow,field*vec3(.87,1.06,.76),nearGround*.76);
+  }
+  if(mode(6.)){
+    float sway=materialBands(vec2(p.x*.6+p.z*.9,p.z*.42),-uTime*1.15);
+    float grassy=smoothstep(.63,.90,n.y)*(1.-smoothstep(7.,13.,p.y));
+    meadow*=1.+grassy*.16*sway;
   }
   return meadow;
 }
@@ -569,7 +602,9 @@ void main(){
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
-      col+=limb*vec3(.085,.28,.57)*(.22+.78*diffuse);
+      col+=limb*vec3(.068,.25,.54)*(.12+.88*diffuse);
+      float ocean=smoothstep(.018,.13,mat.b-max(mat.r,mat.g));
+      col+=pow(max(0.,dot(reflect(-sun,n),-ray)),48.)*ocean*vec3(.28,.41,.48);
     }
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
