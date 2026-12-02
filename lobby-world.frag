@@ -219,10 +219,16 @@ vec2 terrainProp(vec3 p){
 }
 
 vec3 fishSpace(vec3 p,float school){
-  vec3 q=p-vec3(sin(uTime*.40+school*.72)*(school<1.5?3.3:6.),
-    4.65+school*.16+sin(uTime*.57+school)*.42,-school*6.-.5);
-  q.xz=mat2(.929,-.369,.369,.929)*q.xz;
-  return q/(school<1.5?1.22:1.);
+  // Stagger the shoal in screen space as well as depth; the closest fish stays in its cell.
+  float side=mod(school,2.)*2.-1.;
+  float phase=uTime*.40+school*.72;
+  float lead=1.-step(1.5,school);
+  float lane=mix(side*(2.6+school*.68),-1.,lead);
+  vec3 q=p-vec3(lane+sin(phase)*mix(1.85,1.3,lead),
+    4.1+school*.26+side*.75+sin(uTime*.57+school)*.32,-school*6.-.5);
+  float yaw=.28+.18*cos(phase+school);
+  q.xz=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw))*q.xz;
+  return q/mix(.85+hash(vec2(school,3.))*.28,1.42,lead);
 }
 
 vec2 scene(vec3 p){
@@ -339,13 +345,18 @@ vec2 scene(vec3 p){
       // Let the rear of the body follow the tail instead of translating a rigid oval.
       f.z+=smoothstep(-.28,1.2,f.x)*.15*sin(uTime*4.+school-f.x*2.);
       float fish=(length(f*vec3(.91,2.65+max(f.x,0.)*.5,3.9))-.95)*.25;
-      vec3 fin=f-vec3(.95,0.,.19*sin(uTime*4.+school));
-      float tail=max(abs(fin.z)-.06,abs(fin.y)*1.65+abs(fin.x)*.92-.30);
-      float dorsal=max(abs(f.z)-.038,abs(f.x-.15)*.95+abs(f.y-.30)*1.45-.22);
-      float tailTips=max(abs(fin.z)-.045,abs(fin.x-.16)*1.27+abs(abs(fin.y)-.21)*1.65-.27);
+      // A tapering peduncle leads into one forked tail, sharing the body's bend.
+      float stem=segment(f,vec3(.84,0.,0.),vec3(1.15,0.,0.))-.074;
+      vec3 fin=f-vec3(1.07,0.,0.);
+      float y=abs(fin.y);
+      float fork=max(max(-fin.x-.085,fin.x-.25-y*.46),
+        max(y-.085-fin.x*.63,max(0.,fin.x-.08)*.83-y-.025));
+      float tail=max(abs(fin.z)-mix(.045,.021,smoothstep(0.,.36,fin.x)),fork)*.79;
+      float dorsal=max(abs(f.z+f.y*.14)-.035,
+        max(abs(f.x-.14)*.87+abs(f.y-.31)*1.24-.25,f.y-.49+f.x*.21));
       float pectoral=max(abs(abs(f.z)-.13-f.x*.14)-.036,
         abs(f.x-.25)*1.29+abs(f.y+.15)*1.75-.22);
-      float silhouette=min(fish,min(min(tail,tailTips),min(dorsal,pectoral)));
+      float silhouette=min(fish,min(min(stem,tail),min(dorsal,pectoral)));
       if(silhouette<hit.x)hit=vec2(silhouette*.92,6.);
     }
   }
@@ -595,7 +606,12 @@ vec3 surface(vec3 p,float id,vec3 n){
     }
     if(mode(0.)){
       float algae=smoothstep(.45,.76,fbm(p.xz*2.8+p.y*1.2))*smoothstep(.08,.81,n.y);
-      rock=mix(rock,vec3(.17,.26,.13),algae*.48);
+      float fissure=1.-smoothstep(.035,.27,abs(strata+.18*texture));
+      vec3 basalt=mix(vec3(.13,.21,.21),vec3(.26,.37,.35),texture);
+      rock=mix(basalt,vec3(.28,.38,.21),algae*.56)*(1.-.20*fissure);
+      vec2 wave=p.xz*.53+vec2(p.y*.46+uTime*.31,p.y*.22);
+      float refracted=1.-smoothstep(.02,.31,abs(sin(wave.x+cos(wave.y*1.42))+sin(wave.y)));
+      rock+=vec3(.088,.17,.16)*refracted*smoothstep(-.05,.85,n.y);
     }
     return rock*(.79+.24*texture+.13*strata);
   }
@@ -638,10 +654,14 @@ vec3 surface(vec3 p,float id,vec3 n){
   if(id==6.){
     vec3 f=fishSpace(p,floor((-p.z+2.)/6.));
     float flank=smoothstep(-.36,.39,f.y);
-    float scalePattern=materialBands(vec2(f.x*17.,f.y*29.),f.z*9.);
-    float lateral=1.-smoothstep(.018,.075,abs(f.y+.01+f.x*.038));
-    vec3 skin=mix(vec3(.51,.66,.56),vec3(.12,.32,.40),flank)*(.92+.09*scalePattern);
-    skin*=1.-.17*lateral;
+    float scaleRow=floor(f.y*17.);
+    float scalePattern=materialBands(vec2(f.x*28.+mod(scaleRow,2.)*1.6,f.y*27.),f.z*9.);
+    float lateral=1.-smoothstep(.018,.071,abs(f.y+.01+f.x*.038));
+    vec3 skin=mix(vec3(.64,.72,.62),vec3(.19,.39,.47),flank)*(.96+.062*scalePattern);
+    skin*=1.-.19*lateral;
+    float gill=1.-smoothstep(.035,.083,abs(f.x+.47+(f.y-.08)*(f.y-.08)*1.9));
+    skin*=1.-.26*gill*(1.-smoothstep(.17,.28,abs(f.y)));
+    skin=mix(skin,vec3(.23,.38,.37),smoothstep(.91,1.39,f.x)*.63);
     float eye=length(vec2(f.x+.76,(f.y-.060)*1.31));
     skin=mix(skin,vec3(.59,.58,.35),1.-smoothstep(.050,.082,eye));
     skin=mix(skin,vec3(.016,.026,.025),1.-smoothstep(.027,.055,eye));
@@ -836,7 +856,12 @@ void main(){
   }
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
-  if(mode(0.))origin.y=4.8;
+  if(mode(0.)){
+    origin.y=4.8;
+    // Place the shoal inside the desktop viewfinder rather than under the headline.
+    uv.x-=.23*smoothstep(.83,1.55,aspect);
+    uv.y+=.13*smoothstep(1.63,1.89,aspect);
+  }
   if(mode(1.))origin=vec3(sin(t*.19)*3.,1.4+sin(t*.24),4.);
   if(mode(2.))origin.y=7.;
   if(mode(3.))origin=vec3(2.2,3.1,12.+sin(t*.24)*2.);
@@ -902,7 +927,10 @@ void main(){
     if(mode(3.)&&i>=90)break;
     if(!mode(3.)&&!mode(4.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
-    if(probe.x<.035+depth*.00065){
+    bool fishProbe=mode(0.)&&probe.y==6.;
+    // Thin fins need a tighter hit than the terrain, which can tolerate a wider shell.
+    float hitWidth=fishProbe?.012+depth*.00026:.035+depth*.00065;
+    if(probe.x<hitWidth){
       id=probe.y;
       if(mode(3.)&&id==3.){
         // Resolve the facade edges and spire without tightening the entire city march.
@@ -910,7 +938,7 @@ void main(){
       }
       break;
     }
-    depth+=max(.045,probe.x*.83);
+    depth+=max(fishProbe?.016:.045,probe.x*.83);
     if(depth>103.)break;
   }
     // Keep the ground continuous at grazing angles beyond the finite march budget.
@@ -926,7 +954,8 @@ void main(){
   if(id>0.){
     vec3 p=origin+ray*depth;
     bool landmark=mode(3.)&&id==3.;
-    vec2 e=vec2(landmark?.021:mode(3.)?.043:.062,0);
+    bool fish=mode(0.)&&id==6.;
+    vec2 e=vec2(fish?.024:landmark?.021:mode(3.)?.043:.062,0);
     vec3 n;
     if(mode(1.)){
       vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
@@ -968,7 +997,7 @@ void main(){
       if(id==1.&&mode(6.))shadingNormal=mapRelief(n,p.xz*.115,strength*.85);
     }
     float lit=max(0.,dot(shadingNormal,sun));
-    float ambient=mode(1.)?.053:landmark?.73:vehicle?.61:mode(3.)?.52:.39;
+    float ambient=mode(1.)?.053:landmark?.73:vehicle?.61:mode(3.)?.52:fish?.66:.39;
     vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
     vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
     float shade=1.;
@@ -994,10 +1023,15 @@ void main(){
     if(mode(0.)){
       // Water filters red preferentially as the distance to the object grows.
       col*=exp(-depth*vec3(.042,.014,.009))*vec3(.75,.98,1.);
-      if(id==6.){
-        float fishRim=pow(1.-max(dot(n,-ray),0.),2.);
-        col+=vec3(.047,.13,.16)*fishRim*exp(-depth*.022);
+      if(fish){
+        // Broad overhead reflection on the flank; a narrow Fresnel edge retains the silhouette.
+        vec3 reflectedSurface=normalize(vec3(.12,.63,.77));
+        float flankLight=pow(max(0.,dot(shadingNormal,reflectedSurface)),2.3);
+        float fishRim=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
+        col+=(vec3(.24,.45,.48)*flankLight+vec3(.056,.17,.20)*fishRim)*exp(-depth*.022);
       }
+      // Scattered daylight lifts the shoulders of the outcrops, not their undersides.
+      if(id==14.)col+=mat*vec3(.21,.37,.37)*smoothstep(-.18,.87,n.y)*exp(-depth*.025);
     }
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     if(mode(5.)&&id==5.){
