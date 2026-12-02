@@ -595,7 +595,14 @@ vec3 surface(vec3 p,float id,vec3 n){
   }
   if(mode(1.)&&id>8.5){
     vec3 moon=normalize(p-vec3(15.+sin(uTime*.2),7.,-37.));
-    if(mode(1.)&&uMoonReady)return texture2D(uMoon,globeUV(moon,.12)).rgb;
+    if(mode(1.)&&uMoonReady){
+      vec2 uv=globeUV(moon,.12);
+      vec3 albedo=texture2D(uMoon,uv).rgb;
+      float h0=dot(albedo,vec3(.29,.57,.14));
+      float h1=dot(texture2D(uMoon,uv+vec2(.0021,-.0016)).rgb,vec3(.29,.57,.14));
+      // A restrained directional relief cue around crater rims; this is not elevation data.
+      return albedo*clamp(1.+(h1-h0)*3.4,.72,1.28);
+    }
     return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
   }
   if(mode(1.)&&id>7.5){
@@ -682,7 +689,13 @@ vec3 surface(vec3 p,float id,vec3 n){
       float glass=window*(1.-seamLine(panel.x*2.,.036,.065)*.59);
       float door=(1.-smoothstep(.31,.38,abs(side)))*(1.-smoothstep(1.12,1.20,y));
       vec3 trims=mix(vec3(.25,.22,.16),vec3(.25,.30,.22),rnd);
-      vec3 facade=mix(plaster,vec3(.32,.225,.167)*(1.-.16*seamLine(y*5.,.055,.055)),1.-smoothstep(.39,.56,y));
+      float courses=seamLine(y*7.,.06,.075);
+      float bond=seamLine(side*3.2+mod(floor(y*7.),2.)*.5,.05,.067);
+      float brickTone=hash(floor(vec2(side*3.2+mod(floor(y*7.),2.)*.5,y*7.))+cell);
+      vec3 brick=mix(vec3(.38,.19,.12),vec3(.56,.32,.22),brickTone);
+      brick=mix(brick,vec3(.58,.50,.40),max(courses,bond)*.64);
+      float damp=smoothstep(.45,.72,fbm(vec2(side*4.2,y*2.9)))*(1.-smoothstep(.13,.83,y));
+      vec3 facade=mix(plaster,brick,1.-smoothstep(.53,.66,y))*(1.-damp*.32);
       facade=mix(facade,trims,max(door*.88,window));
       return mix(facade,vec3(.12,.20,.22),glass*.79);
     }
@@ -704,7 +717,11 @@ vec3 surface(vec3 p,float id,vec3 n){
     }
     vec2 current=footprint*.50+vec2(sin(uTime*.5),cos(uTime*.38));
     float caustics=1.-smoothstep(.03,.20,abs(sin(current.x+cos(current.y*1.4))+sin(current.y)));
-    return sand+caustics*caustics*vec3(.13,.24,.19);
+    // A second moving wavefront crosses the first; ripples bend the light rather than slide a stripe.
+    float interference=1.-smoothstep(.020,.15,abs(sin(current.x*1.63-current.y*.83)+cos(current.y*1.17+uTime*.43)));
+    float rippleFade=smoothstep(.1,.94,n.y);
+    float lightWeb=(.58*caustics*caustics+.44*interference)*rippleFade;
+    return sand+lightWeb*vec3(.18,.32,.27);
   }
   if(mode(2.)){
     float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
@@ -723,7 +740,12 @@ vec3 surface(vec3 p,float id,vec3 n){
     float lip=(1.-smoothstep(.025,.53,abs(channel-.95)))*lava;
     float heat=lava*(.85-.70*slag+.14*fissure);
     vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
-    return mix(rock+lip*vec3(.29,.060,.008),molten,heat);
+    float crustEdge=1.-smoothstep(.15,1.05,channel);
+    float radiance=exp(-channel*1.75)*(1.-exp(-lava*3.));
+    // Adjacent basalt picks up red light from the flow instead of remaining uniformly dark.
+    rock+=vec3(.40,.076,.011)*radiance*(.58+.42*max(n.y,0.));
+    vec3 cooling=mix(vec3(.13,.039,.022),rock,clamp(slag,0.,1.));
+    return mix(mix(rock,cooling,crustEdge*.51)+lip*vec3(.25,.052,.008),molten,heat);
   }
   if(mode(3.)){
     float lane=abs(p.x);
@@ -751,7 +773,12 @@ vec3 surface(vec3 p,float id,vec3 n){
     vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
     vec3 rice=vec3(.29,.40,.16)*(.83+texture*.48);
     float ripple=materialBands(vec2(p.z*14.,p.x*5.),uTime*.94);
-    water+=vec3(.10,.16,.18)*smoothstep(.28,.87,ripple)*(.45+.55*smoothstep(.7,1.,n.y));
+    vec3 breeze=normalize(vec3(.071*cos(p.z*5.+uTime*1.4),1.,.050*sin(p.x*8.-uTime*1.3)));
+    vec3 view=normalize(vec3(.6-p.x,3.6-p.y,12.-p.z));
+    float fresnel=pow(1.-max(0.,dot(breeze,view)),3.);
+    vec3 reflection=atmosphere(reflect(-view,breeze));
+    water=mix(water,reflection,.23+.43*fresnel);
+    water+=vec3(.051,.083,.094)*smoothstep(.28,.87,ripple);
     float shoots=smoothstep(.25,.72,noise(p.xz*vec2(18.,8.)));
     vec3 field=mix(water,rice*(.66+.52*shoots),rows);
     field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund);
@@ -760,7 +787,12 @@ vec3 surface(vec3 p,float id,vec3 n){
   vec3 grass=mix(vec3(.10,.23,.087),vec3(.43,.50,.19),texture);
   if(mode(6.)){
     grass=mix(grass,vec3(.39,.42,.43),smoothstep(.42,.82,1.-n.y));
-    grass=mix(grass,vec3(.75,.80,.82),smoothstep(12.,16.,p.y+texture*2.));
+    // Snow lingers higher up on exposed rock ribs and lower down in sheltered gullies.
+    float snowLine=14.+1.8*(1.-n.y)+1.4*ridge(p.xz*.17)+(noise(p.xz*1.9)-.5)*1.1;
+    float snow=smoothstep(snowLine-.39,snowLine+.76,p.y);
+    float crags=smoothstep(.39,.72,1.-n.y)*(1.-snow);
+    vec3 shale=mix(vec3(.21,.24,.25),vec3(.46,.47,.45),noise(vec2(p.x+p.z,p.y*3.4)));
+    grass=mix(mix(grass,shale,crags*.63),vec3(.77,.83,.87),snow);
   }
   if(mode(5.)&&uTerrainReady){
     vec3 litter=texture2D(uTerrain,footprint*.31).rgb;
@@ -934,10 +966,28 @@ void main(){
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
     if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
       float damp=smoothstep(.43,.70,fbm(p.xz*.42));
-      col+=glint*light*damp*.19;
+      vec3 mirrored=reflect(ray,normalize(vec3(shadingNormal.x*.33,1.,shadingNormal.z*.33)));
+      vec3 reflectedSky=atmosphere(mirrored);
+      float grazing=pow(1.-max(0.,dot(n,-ray)),3.);
+      float broken=smoothstep(.39,.68,fbm(p.xz*vec2(.34,1.49)));
+      vec3 skyPatch=reflectedSky*vec3(.66,.78,.92);
+      col=mix(col,skyPatch,damp*broken*(.17+.28*grazing));
+      col+=glint*light*damp*.17;
     }
-    if(mode(0.))col*=vec3(.52,.82,.91);
+    if(mode(0.)){
+      // Water filters red preferentially as the distance to the object grows.
+      col*=exp(-depth*vec3(.042,.014,.009))*vec3(.75,.98,1.);
+      if(id==6.){
+        float fishRim=pow(1.-max(dot(n,-ray),0.),2.);
+        col+=vec3(.047,.13,.16)*fishRim*exp(-depth*.022);
+      }
+    }
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
+    if(mode(5.)&&id==5.){
+      float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
+      float fronds=smoothstep(.35,.70,fbm(p.xz*4.6+p.y*2.1));
+      col+=backlight*fronds*vec3(.10,.135,.026);
+    }
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
       col+=limb*vec3(.068,.25,.54)*(.12+.88*diffuse);
@@ -945,6 +995,10 @@ void main(){
       col+=pow(max(0.,dot(reflect(-sun,n),-ray)),48.)*ocean*vec3(.28,.41,.48);
     }
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
+    if(mode(3.) && id==2.){
+      // Recede block geometry into dusk without washing out the landmark or the near shopfronts.
+      fog=mix(fog,.89,smoothstep(25.,67.,depth)*.79);
+    }
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
     if(mode(1.)) col=mix(sky,col,coverage);
