@@ -268,13 +268,13 @@ vec2 scene(vec3 p){
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
     float base=ground(id*cell);
-    bool nearby=id.y>=-5.;
+    bool nearby=id.y>=-4.;
     if(abs(id.x)>.1 && rand>.39 && nearby){
       float h=1.44+rand*.95;
       vec2 halfSize=vec2(2.65+rand*.54,2.38+hash(id+3.)*.42);
       vec3 house=vec3(q.x,p.y-base,q.y);
       if(rand>.64)house.xz=house.zx;
-      float wall=box(house-vec3(0.,h*.5,0.),vec3(halfSize.x,h*.5,halfSize.y));
+      float wall=box(house-vec3(0.,(h-.48)*.5,0.),vec3(halfSize.x,(h+.48)*.5,halfSize.y));
       float gable=house.y-h+abs(house.x)*.38-halfSize.x*.38;
       wall=min(wall,max(max(abs(house.z)-halfSize.y,abs(house.x)-halfSize.x),max(gable,h-house.y))*.91);
       float roof=max(max(abs(house.z)-halfSize.y-.22,abs(house.x)-halfSize.x-.24),abs(gable)*.92-.085);
@@ -286,7 +286,7 @@ vec2 scene(vec3 p){
       if(tiles<hit.x)hit=vec2(tiles,15.);
     }
     // Without a cell guard a ray can jump from an empty plot past the side of the next house.
-    float lot=max(.32,5.-max(abs(q.x),abs(q.y))+.16);
+    float lot=max(.22,5.-max(abs(q.x),abs(q.y))+.05);
     if(p.z>-58.&&p.y<7.)hit.x=min(hit.x,lot);
   }
   if(mode(5.)){
@@ -896,8 +896,9 @@ void main(){
       }
     }
   }else{
-  for(int i=0;i<90;i++){
-    if(!mode(3.)&&i>=70)break;
+  for(int i=0;i<104;i++){
+    if(mode(3.)&&i>=90)break;
+    if(!mode(3.)&&!mode(4.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
     if(probe.x<.035+depth*.00065){
       id=probe.y;
