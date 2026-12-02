@@ -128,6 +128,42 @@ float cityBlock(vec3 q,vec2 id,float r){
   return min(min(hall,body),roof);
 }
 
+// Three-storey shophouses: recessed shopfronts, continuous covered walk and upper balconies.
+vec2 streetHouse(vec3 p,vec2 cell){
+  vec3 q=vec3(p.x*-sign(cell.x),p.y,p.z);
+  float h=mix(4.3,6.3,hash(cell));
+  float envelope=box(q-vec3(0.,h*.5,0.),vec3(2.34,h*.5,2.56));
+  if(envelope>.52)return vec2(envelope,16.);
+  float main=box(q-vec3(-.28,h*.50,0.),vec3(1.70,h*.50,2.36));
+  float room=roundBox(q-vec3(.13,(h+1.62)*.5,0.),vec3(1.87,(h-1.62)*.5,2.25),.06);
+  float column=box(vec3(q.x-2.02,q.y-.84,abs(q.z)-1.91),vec3(.16,.84,.18));
+  float canopy=roundBox(q-vec3(1.93,1.57,0.),vec3(.47,.11,2.43),.045);
+  float floorY=clamp(floor((q.y-2.33)/1.16+.5),0.,floor((h-2.55)/1.16))*1.16+2.33;
+  float balconies=box(q-vec3(1.88,floorY,0.),vec3(.42,.075,1.69));
+  float posts=box(vec3(q.x-2.24,q.y-floorY-.20,abs(q.z)-1.62),vec3(.039,.20,.042));
+  float rails=box(q-vec3(2.24,floorY+.38,0.),vec3(.036,.037,1.67));
+  float parapet=box(q-vec3(0.,h+.12,0.),vec3(2.06,.15,2.37));
+  float wall=min(min(main,room),min(column,parapet));
+  float fittings=min(min(canopy,balconies),min(posts,rails));
+  return wall<fittings?vec2(wall,16.):vec2(fittings,17.);
+}
+vec3 busAxes(vec3 p){
+  return vec3(p.x+1.46,p.y+.58,mod(p.z-uTime*2.5+29.,32.)-16.);
+}
+vec2 streetBus(vec3 q){
+  float limit=box(q-vec3(0.,1.02,0.),vec3(.82,1.04,3.05));
+  if(limit>.30)return vec2(limit,18.);
+  float body=roundBox(q-vec3(0.,1.10,0.),vec3(.75,.91,2.92),.16);
+  float grille=roundBox(q-vec3(0.,.52,2.86),vec3(.66,.22,.15),.09);
+  float roof=roundBox(q-vec3(0.,2.015,-.55),vec3(.48,.09,.81),.055);
+  float arch=length(vec2(abs(q.z)-1.81,q.y-.28));
+  body=max(body,-max(arch-.37,.46-abs(q.x)));
+  float tyres=max(arch-.28,abs(abs(q.x)-.64)-.113);
+  float mirrors=roundBox(vec3(abs(q.x),q.y,q.z)-vec3(.795,1.55,2.64),vec3(.11,.12,.13),.032);
+  float d=min(min(body,grille),min(roof,mirrors));
+  return tyres<d?vec2(tyres,19.):vec2(d,18.);
+}
+
 vec3 carAxes(vec3 p,float lane){
   float trip=lane>0.?16.:22.;
   float z=mod(p.z+lane*uTime*(lane>0.?4.1:3.3)+trip*.5+(lane>0.?13.:18.),trip)-trip*.5;
@@ -206,19 +242,25 @@ vec2 scene(vec3 p){
     float sidewalk=max(max(2.94-abs(p.x),crossStreet-2.65),p.y+.49)*.75;
     if(sidewalk<hit.x)hit=vec2(sidewalk,11.);
     if(abs(id.x)>.1 && length(id-vec2(0,-5))>1.45){
-      float building=cityBlock(vec3(q.x,p.y+.6,q.y),id,hash(id));
-      if(building<hit.x)hit=vec2(building,2.);
+      vec3 buildingP=vec3(q.x,p.y+.6,q.y);
+      if(abs(id.x)==1.&&id.y>=-4.&&mod(id.y+id.x,3.)!=0.){
+        vec2 building=streetHouse(buildingP,id);
+        if(building.x<hit.x)hit=building;
+      }else{
+        float building=cityBlock(buildingP,id,hash(id));
+        if(building<hit.x)hit=vec2(building,2.);
+      }
     }
     // In the foreground an empty lot must not skip the next block's facade.
-    if(p.z>-34.&&p.y<14.){
+    if(p.z>-70.&&p.y<14.){
       float blockEdge=max(.32,3.5-max(abs(q.x),abs(q.y))+.16);
       hit.x=min(hit.x,blockEdge);
     }
-    // Cars move away on the right and toward the viewer on the left.
+    // The taxi recedes in the right lane; the bus approaches on the left.
     vec2 car=cityCar(carAxes(p,1.),1.);
     if(car.x<hit.x)hit=car;
-    car=cityCar(carAxes(p,-1.),0.);
-    if(car.x<hit.x)hit=car;
+    vec2 bus=streetBus(busAxes(p));
+    if(bus.x<hit.x)hit=bus;
   }
   if(mode(4.)){
     float cell=10.;
@@ -445,6 +487,51 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   return mix(lower,upper,smoothstep(1.28,1.38,y));
 }
 
+vec3 shopMaterials(vec3 p,vec3 n,float id){
+  vec2 cell=floor((p.xz+3.5)/7.);
+  vec2 q=p.xz-cell*7.;
+  float side=abs(n.x)>.53?q.y:q.x;
+  float y=p.y+.6;
+  float seed=hash(cell);
+  vec3 plaster=mix(vec3(.54,.43,.32),vec3(.61,.64,.54),seed);
+  if(id==17.)return y<1.75?mix(vec3(.72,.52,.30),vec3(.28,.39,.29),seed):vec3(.38,.40,.36);
+  float tiles=max(seamLine(side*3.,.048,.07),seamLine(y*5.,.05,.09));
+  plaster*=.84+.22*noise(vec2(side*12.,y*15.))-.20*tiles;
+  float street=q.x*-sign(cell.x);
+  float f=fract(side*1.08+.5)-.5;
+  float level=fract((y-1.86)/1.16);
+  float opening=(1.-smoothstep(.34,.43,abs(f)))*smoothstep(.17,.24,level)*(1.-smoothstep(.77,.86,level));
+  vec3 interior=mix(vec3(.15,.21,.23),vec3(.75,.54,.30),step(.68,hash(floor(vec2(side*1.08+.5,(y-1.86)/1.16))+cell)));
+  interior*=1.-.30*seamLine(side*2.16,.051,.07);
+  vec3 facade=mix(plaster,interior,opening*.93);
+  if(y<1.62){
+    float glazed=1.-smoothstep(.40,.47,abs(fract(side*.91+.5)-.5));
+    float column=step(1.8,street);
+    vec3 shop=mix(vec3(.27,.21,.13),vec3(.70,.48,.24),glazed*.88);
+    shop*=.76+.24*noise(vec2(side*11.,y*9.));
+    return mix(shop,plaster,column);
+  }
+  return facade;
+}
+vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
+  if(id==19.){
+    float radial=length(vec2(abs(q.z)-1.81,q.y-.28));
+    return mix(vec3(.45,.45,.43),vec3(.051,.054,.055),smoothstep(.11,.19,radial));
+  }
+  float front=smoothstep(.66,.92,abs(n.z)), ahead=step(0.,q.z);
+  float strip=smoothstep(.52,.60,q.y)*(1.-smoothstep(.74,.80,q.y));
+  vec3 paint=mix(vec3(.33,.45,.49),vec3(.80,.80,.65),smoothstep(.63,.94,q.y));
+  paint=mix(paint,vec3(.27,.47,.39),strip);
+  float panes=smoothstep(1.16,1.23,q.y)*(1.-smoothstep(1.72,1.83,q.y));
+  panes*=1.-mix(seamLine(q.z*1.17,.059,.063),seamLine(q.x,.042,.035),front);
+  vec3 glass=mix(vec3(.080,.127,.136),vec3(.29,.44,.49),smoothstep(-.35,.42,reflect(ray,n).y));
+  paint=mix(paint,glass,panes*.97);
+  float signBand=front*ahead*(1.-smoothstep(.054,.079,abs(q.y-1.89)))*(1.-smoothstep(.56,.65,abs(q.x)));
+  vec3 destination=mix(vec3(.09,.11,.10),vec3(.89,.68,.29),step(.44,fract(q.x*33.))*.75);
+  paint=mix(paint,destination,signBand);
+  float headlights=front*(1.-smoothstep(.045,.082,abs(q.y-.64)))*smoothstep(.36,.51,abs(q.x));
+  return mix(paint,mix(vec3(.86,.091,.057),vec3(1.3,1.12,.82),ahead),headlights);
+}
 vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray){
   if(id>11.5){
     float ring=length(vec2(abs(q.z)-.78,q.y-.20));
@@ -763,7 +850,8 @@ void main(){
       }
     }
   }else{
-  for(int i=0;i<70;i++){
+  for(int i=0;i<90;i++){
+    if(!mode(3.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
     if(probe.x<.035+depth*.00065){
       id=probe.y;
@@ -812,6 +900,8 @@ void main(){
       float direction=mode(3.)?-sign(p.x):-1.;
       mat=carPaint(vehicleP,id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
     }
+    else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id);
+    else if(mode(3.)&&(id==16.||id==17.))mat=shopMaterials(p,n,id);
     else if(mode(3.)&&id==2.)mat=cityFacade(p,n,ray,depth);
     else if(mode(3.)&&id==11.){
       vec2 tiles=abs(fract(p.xz*vec2(2.1,1.43))-.5);
