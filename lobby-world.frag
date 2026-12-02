@@ -959,9 +959,9 @@ void main(){
     depth+=max(fishProbe?.016:.045,probe.x*.83);
     if(depth>103.)break;
   }
-    if(id==0.&&mode(5.)&&ray.y<-.035){
-      // If dense foliage used the march budget, finish against the forest floor.
-      // Do not use a flat plane here: the relief must meet the roots.
+    if(id==0.&&((mode(5.)&&ray.y<-.035)||(mode(6.)&&ray.y<.48))){
+      // After the main march, test the actual terrain so shallow rays do not
+      // expose the sky through mountain folds or gaps in the forest floor.
       float nearDepth=depth;
       for(int j=0;j<24;j++){
         vec3 samplePos=origin+ray*depth;
@@ -977,7 +977,7 @@ void main(){
           break;
         }
         nearDepth=depth;
-        depth+=2.4;
+        depth+=mode(6.)?1.65:2.4;
         if(depth>131.)break;
       }
     }
