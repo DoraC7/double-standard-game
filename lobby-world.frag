@@ -353,7 +353,9 @@ vec2 scene(vec3 p){
     float z=mod(p.z+uTime*2.+2.,27.)-13.5;
     float center=p.z-z;
     vec2 car=cityCar(vec3(p.x-.63,p.y-ground(vec2(.63,center)),-z),0.);
-    if(car.x<hit.x)hit=vec2(car.x,car.y>11.5?12.:7.);
+    // Keep the traffic in the visible valley; distant repeated copies otherwise
+    // intersect the ray-march horizon after the terrain has fallen back to a plane.
+    if(center>-42.&&car.x<hit.x)hit=vec2(car.x,car.y>11.5?12.:7.);
   }
   return hit;
 }
