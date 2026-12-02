@@ -40,17 +40,10 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 /* Reserve the water streaks for the opening; keep a small playable cast in the resting view. */
 .world-rendered .feature-poster:not([data-opening]) .poster-jet{opacity:0}
 .world-rendered .feature-poster[data-opening] .poster-jet{opacity:.30}
-.world-rendered .feature-poster:not([data-opening]) :is(.poster-melon,.poster-rival){
- transform-box:fill-box;
- transform-origin:center;
- scale:.74;
-}
-/* Nudge the winter melon off the landmark's crown after it lands. */
-.world-rendered .feature-poster:not([data-opening]) .poster-rival{translate:clamp(16px,4vw,48px) 13px}
-.world-rendered .feature-poster:not([data-opening]) .poster-ballots{opacity:.34}
+/* The cast clears the view after the opening; fallback art stays visible without WebGL. */
+.world-rendered .feature-poster:not([data-opening]) :is(.poster-melon,.poster-rival,.poster-ballots){opacity:0}
 @media(prefers-reduced-motion:no-preference){
- .world-rendered:not(.arcade-still) .feature-poster:not([data-opening]) :is(.poster-melon,.poster-rival){transition:scale .22s ease-out,translate .22s ease-out}
- .world-rendered:not(.arcade-still) .feature-poster:not([data-opening]) :is(.poster-jet,.poster-ballots){transition:opacity .22s ease-out}
+ .world-rendered:not(.arcade-still) .feature-poster:not([data-opening]) :is(.poster-jet,.poster-melon,.poster-rival,.poster-ballots){transition:opacity .24s ease-out}
 }
 .world-rendered .poster-label,.world-rendered .poster-caption{position:relative}
 .world-rendered .poster-label,.world-rendered .poster-caption{color:#f4faff;background:transparent;border-color:transparent}
@@ -261,7 +254,7 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 }
 
 /* Keep the scenery as the visual anchor, not a second animated wireframe. */
-.world-rendered .feature-poster::after { opacity:.32; }
+.world-rendered .feature-poster::after { opacity:.14; }
 .world-rendered .catalog-recent a {
   background:#0a1621d9;
   border-color:color-mix(in srgb,var(--world-edge) 32%,#14202c);

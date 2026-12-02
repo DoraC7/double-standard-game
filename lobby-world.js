@@ -77,7 +77,8 @@
       // Give the most conspicuous silhouettes more samples on wide pointer-driven displays.
       // Keep touch devices and other scenes at the original pixel budget.
       const detail = detailedDesktop && width >= 1000;
-      const scale = Math.min(1, (detail ? 800 : 640) / width, (detail ? 500 : 420) / height);
+      const still = !active();
+      const scale = Math.min(1, (still ? 1120 : detail ? 800 : 640) / width, (still ? 660 : detail ? 500 : 420) / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -171,7 +172,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=15', scriptURL))
+  fetch(new URL('lobby-world.frag?v=16', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

@@ -241,7 +241,7 @@ vec2 scene(vec3 p){
     float crossStreet=abs(mod(p.z+3.5,7.)-3.5);
     float sidewalk=max(max(2.94-abs(p.x),crossStreet-2.65),p.y+.49)*.75;
     if(sidewalk<hit.x)hit=vec2(sidewalk,11.);
-    if(abs(id.x)>.1 && length(id-vec2(0,-5))>1.45){
+    if(abs(id.x)>.1 && id.y>=-7. && length(id-vec2(0,-5))>1.45){
       vec3 buildingP=vec3(q.x,p.y+.6,q.y);
       if(abs(id.x)==1.&&id.y>=-4.&&mod(id.y+id.x,3.)!=0.){
         vec2 building=streetHouse(buildingP,id);
@@ -857,6 +857,16 @@ void main(){
   if(!mode(0.)&&!mode(1.)){
     float scatter=exp(-abs(ray.y-.075)*9.)*pow(max(0.,dot(ray,normalize(vec3(-.60,.08,-.8)))),8.);
     sky+=scatter*(mode(2.)?vec3(.24,.085,.03):vec3(.22,.16,.095));
+  }
+  if(mode(3.)&&ray.z<-.14){
+    // The distant skyline has a continuous base. Near 3D blocks still occlude it.
+    vec3 distant=origin+ray*((-57.-origin.z)/ray.z);
+    float unit=distant.x/1.68;
+    float lot=floor(unit);
+    float top=1.0+4.8*hash(vec2(lot,21.));
+    float silhouette=(1.-smoothstep(top-.16,top+.17,distant.y))*
+      (1.-smoothstep(.39,.50,abs(fract(unit)-.5)))*smoothstep(-.65,.19,distant.y);
+    sky=mix(sky,vec3(.29,.255,.30),silhouette*.51*smoothstep(3.,8.,abs(distant.x)));
   }
   float depth=.3,id=0.,coverage=1.;
   if(mode(1.)){
