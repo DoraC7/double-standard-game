@@ -310,13 +310,17 @@ vec2 scene(vec3 p){
     }
     vec3 canopy=vec3(q.x+.28*sin(uTime*.55+id.x),(y-h)*1.5,q.y);
     float side=id.x+id.y;
-    vec2 spread=vec2(cos(side*1.7),sin(side*1.7));
-    float leaf=length(canopy*vec3(.91,1.22,1.03))-(1.49+r*.64)+.23*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    // Layer the crown around separated branch tips, leaving gaps between outer lobes.
     vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
-    leaf=min(leaf,length(canopy-vec3(branchSide.x*1.78,-.30,branchSide.y*1.78))-(.86+r*.46));
-    leaf=min(leaf,length(canopy-vec3(-branchSide.y*1.36,.62,branchSide.x*1.36))-(.79+r*.43));
-    leaf=min(leaf,length(canopy-vec3(spread.x*1.65,.24,spread.y*1.65))-(1.03+r*.55));
-    leaf=min(leaf,length(canopy+vec3(spread.x*1.28,.63,spread.y*1.28))-(1.08+r*.35));
+    float leaf=length(canopy*vec3(1.08,1.18,1.09))-(1.25+r*.53);
+    for(int k=0;k<5;k++){
+      float angle=float(k)*2.39996+side*1.7;
+      vec2 branch=vec2(cos(angle),sin(angle));
+      float variation=hash(id+vec2(float(k),17.));
+      vec2 tip=branch*(1.20+variation*.72)+branchSide*.18;
+      vec3 spray=canopy-vec3(tip.x,(variation-.43)*1.36,tip.y);
+      leaf=min(leaf,length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18));
+    }
     if(trunk<hit.x)hit=vec2(trunk,4.);
     // Break the outline into dense irregular foliage clusters, including at grazing angles.
     float roughness=length(canopy);
@@ -826,7 +830,7 @@ void main(){
     // Open the lens equally on both axes instead of stretching trees and buildings.
     uv*=max(1.,.83/aspect);
     // Give visible ground and silhouettes room inside the portrait viewfinder.
-    uv.y+=(mode(3.)?.16:mode(5.)?.035:mode(0.)?-.31:-.15)*(1.-smoothstep(.55,1.05,aspect));
+    uv.y+=(mode(3.)?.16:mode(5.)?.035:mode(0.)?-.31:mode(2.)?-.39:mode(4.)?-.36:-.15)*(1.-smoothstep(.55,1.05,aspect));
   }
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
