@@ -33,12 +33,19 @@ float box(vec3 p,vec3 b){
 float materialBands(vec2 p,float phase){
   return sin(p.x+sin(p.y)*.6+phase)*.66+sin(p.x*.59-p.y*1.4+phase*.7)*.34;
 }
+float roundBox(vec3 p,vec3 b,float radius){return box(p,b-vec3(radius))-radius;}
+float segment(vec3 p,vec3 a,vec3 b){
+  vec3 v=b-a,q=p-a;
+  return length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.));
+}
 float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
 float ground(vec2 p){
   if(mode(0.))return fbm(p*.085)*3.-2.+sin(p.x*.29+p.y*.2)*.45;
   if(mode(2.)){
     float r=length((p-vec2(0,-42))*vec2(.72,1.));
-    return fbm(p*.065)*3.-1.+max(0.,15.-r*.56)-3.*exp(-r*r*.035);
+    float angle=atan(p.x*.72,p.y+42.);
+    float flutes=.71*sin(angle*11.+r*.17)+.37*sin(angle*19.-r*.095);
+    return fbm(p*.065)*2.1-.9+max(0.,17.-r*.59+flutes*smoothstep(2.,11.,r))-4.1*exp(-r*r*.054);
   }
   if(mode(3.))return -.6;
   if(mode(4.))return -.45+fbm(p*.06)*1.4+max(0.,-p.y-24.)*.075*ridge(p*.043);
@@ -60,6 +67,7 @@ vec3 towerAxes(vec3 p){
   return p;
 }
 
+// Softened, chamfered corner posts are part of the silhouette, not painted lines.
 float towerTier(vec3 p,float floorY){
   float y=p.y-floorY;
   float width=2.14+.47*clamp(y/tierHeight,0.,1.);
@@ -67,8 +75,10 @@ float towerTier(vec3 p,float floorY){
   vec2 a=abs(p.xz);
   float wall=max(max(a.x,a.y)-width,(a.x+a.y-2.*width+.48)*.7071);
   float body=max(wall*.96,max(-y,y-tierHeight));
-  float collar=max(wall-.105,abs(y-tierHeight+.10)-.10);
-  return min(body,collar);
+  float collar=max(wall-.16,abs(y-tierHeight+.13)-.13);
+  float rebate=max(wall-.05,abs(y-tierHeight+.32)-.045);
+  float post=max(length(a-vec2(width-.19))-.125,max(-y+.04,y-tierHeight+.08));
+  return min(min(body,post),min(collar,rebate));
 }
 
 float taipeiTower(vec3 p){
@@ -82,7 +92,8 @@ float taipeiTower(vec3 p){
   float shaftWidth=mix(3.02,2.14,clamp((p.y-1.3)/5.5,0.,1.));
   float shaft=max((max(abs(p.x),abs(p.z))-shaftWidth)*.98,abs(p.y-3.4)-3.4);
   float podium=box(p-vec3(0.,.58,0.),vec3(3.72,.58,3.72));
-  float crown=box(p-vec3(0.,tierBase+8.*tierHeight+.90,0.),vec3(1.69,.91,1.69));
+  float crown=roundBox(p-vec3(0.,tierBase+8.*tierHeight+.90,0.),vec3(1.69,.91,1.69),.12);
+  crown=min(crown,roundBox(p-vec3(0.,32.65,0.),vec3(1.22,.44,1.22),.15));
   float lantern=box(p-vec3(0.,33.15,0.),vec3(.84,.56,.84));
   float mast=max(length(p.xz)-mix(.20,.065,clamp((p.y-33.5)/2.7,0.,1.)),abs(p.y-34.85)-1.45);
   return min(min(tier,shaft),min(min(podium,crown),min(lantern,mast)));
@@ -105,6 +116,15 @@ float cityBlock(vec3 q,vec2 id,float r){
   }else if(style>1.5){
     roof=min(roof,box(q-vec3(.36,h+.32,-.30),vec3(w.x*.58,.32,w.y*.60)));
   }
+  // Offset glazing bays and roof plant break up the repeated block outline.
+  if(style>.5&&style<1.5){
+    float stair=roundBox(q-vec3(w.x*.58,h*.45,-w.y*.63),vec3(w.x*.53,h*.45,w.y*.27),.09);
+    body=min(body,stair);
+  }
+  if(style>1.5){
+    float blade=box(q-vec3(0.,h*.53,-w.y),vec3(.13,h*.48,.13));
+    body=min(body,blade);
+  }
   return min(min(hall,body),roof);
 }
 
@@ -117,28 +137,65 @@ vec3 carAxes(vec3 p,float lane){
 vec2 cityCar(vec3 q,float taxi){
   float bound=box(q-vec3(0.,.40,0.),vec3(.69,.43,1.36));
   if(bound>.42)return vec2(bound,7.+taxi);
-  float shell=box(q-vec3(0.,.33,0.),vec3(.49,.135,1.18))-.065;
-  float hood=box(q-vec3(0.,.47,.66),vec3(.48,.064,.40))-.04;
-  shell=min(shell,hood);
-  // A raked windshield and backlight, bevelled side glass and a less boxy roof.
-  float cabin=max(max(abs(q.x)+max(0.,q.y-.51)*.42-.465,(q.z-.13)+(q.y-.49)*1.04-.55)*.70,
-    max((-.13-q.z)+(q.y-.49)*.71-.60,abs(q.y-.585)-.185)*.79);
-  float wheel=max(abs(abs(q.x)-.49)-.093,length(vec2(abs(q.z)-.78,q.y-.20))-.196);
-  float signBox=box(q-vec3(0.,.80,-.06),vec3(.20,.035,.088));
+  float shell=roundBox(q-vec3(0.,.32,-.03),vec3(.555,.188,1.243),.11);
+  float hood=roundBox(q-vec3(0.,.465,.72),vec3(.524,.105,.48),.085);
+  float boot=roundBox(q-vec3(0.,.437,-.87),vec3(.516,.105,.32),.075);
+  shell=min(shell,min(hood,boot));
+  float cabin=max(max(abs(q.x)+max(0.,q.y-.52)*.47-.475,(q.z-.08)+(q.y-.49)*1.34-.58)*.59,
+    max((-.09-q.z)+(q.y-.49)*1.11-.66,abs(q.y-.584)-.198)*.65)-.022;
+  // The tyres sit in cut arches, separate from the wheel wells and the body shell.
+  float axle=length(vec2(abs(q.z)-.78,q.y-.198));
+  shell=max(shell,-max(axle-.248,.392-abs(q.x)));
+  float wheel=max(abs(abs(q.x)-.490)-.091,axle-.192);
+  float mirrors=roundBox(vec3(abs(q.x),q.y,q.z)-vec3(.529,.635,.44),vec3(.097,.047,.081),.025);
+  float signBox=roundBox(q-vec3(0.,.815,-.06),vec3(.20,.035,.088),.015);
   if(taxi>0.)shell=min(shell,signBox);
-  float d=min(cabin,shell);
+  float d=min(mirrors,min(cabin,shell));
   return wheel<d?vec2(wheel,12.+taxi):vec2(d,7.+taxi);
 }
 
+// Broken, embedded rock profiles give sand, lava and meadow their own real foreground depth.
+float outcrop(vec3 q,vec3 scale,float seed){
+  q/=scale;
+  float rounded=(length(q)-1.)*.74;
+  float face=max(abs(q.y+q.x*.22)-.78,abs(q.x-q.z*.24)-.94);
+  return (max(rounded,face)+.09*sin(q.x*4.+seed)*sin(q.z*3.8-q.y))*
+    min(scale.x,min(scale.y,scale.z));
+}
+vec2 terrainProp(vec3 p){
+  float cell=mode(2.)?6.6:5.8;
+  vec2 id=floor((p.xz+cell*.5)/cell);
+  float seed=hash(id+19.);
+  vec2 center=id*cell+vec2(seed-.5,hash(id+3.)-.5)*1.3;
+  vec2 local=p.xz-center;
+  float radius=mix(.62,1.55,seed);
+  if(mode(0.))radius*=1.27;
+  if(mode(6.))radius*=.88;
+  float limit=max(abs(local.x),abs(local.y))-(radius+.61);
+  if(limit>.42)return vec2(limit,14.);
+  float clearance=mode(2.)?abs(center.x-2.5*sin(center.y*.16)-1.3*sin(center.y*.36)):abs(center.x);
+  if(clearance<(mode(2.)?2.5:2.9)||seed<.28)return vec2(100.,14.);
+  float base=ground(center);
+  vec3 q=vec3(local.x,p.y-base-.11,local.y);
+  float d=outcrop(q,vec3(radius,radius*.68,radius*.80),seed*7.);
+  float stone=outcrop(q-vec3(radius*.63,-.05,radius*.46),vec3(.66,.42,.52)*radius,seed*4.);
+  return vec2(min(d,stone)*.83,14.);
+}
+
+vec3 fishSpace(vec3 p,float school){
+  vec3 q=p-vec3(sin(uTime*.40+school*.72)*(school<1.5?3.3:6.),
+    4.65+school*.16+sin(uTime*.57+school)*.42,-school*6.-.5);
+  q.xz=mat2(.929,-.369,.369,.929)*q.xz;
+  return q/(school<1.5?1.22:1.);
+}
+
 vec2 scene(vec3 p){
-  if(mode(1.)){
-    vec3 rock=p-vec3(0.,0.,-31.);
-    float planet=length(rock)-10.5;
-    float moon=length(p-vec3(15.+sin(uTime*.2),7.,-37.))-2.7;
-    return planet<moon?vec2(planet,8.):vec2(moon,9.);
-  }
-  float d=(p.y-ground(p.xz))*.35;
+  float d=(p.y-ground(p.xz))*(mode(3.)?1.:mode(4.)?.65:.35);
   vec2 hit=vec2(d,1.);
+  if(mode(0.)||mode(2.)||mode(6.)){
+    vec2 rock=terrainProp(p);
+    if(rock.x<hit.x)hit=rock;
+  }
   if(mode(3.)){
     vec2 id=floor((p.xz+3.5)/7.);
     vec2 q=p.xz-id*7.;
@@ -152,6 +209,11 @@ vec2 scene(vec3 p){
       float building=cityBlock(vec3(q.x,p.y+.6,q.y),id,hash(id));
       if(building<hit.x)hit=vec2(building,2.);
     }
+    // In the foreground an empty lot must not skip the next block's facade.
+    if(p.z>-34.&&p.y<14.){
+      float blockEdge=max(.32,3.5-max(abs(q.x),abs(q.y))+.16);
+      hit.x=min(hit.x,blockEdge);
+    }
     // Cars move away on the right and toward the viewer on the left.
     vec2 car=cityCar(carAxes(p,1.),1.);
     if(car.x<hit.x)hit=car;
@@ -164,13 +226,26 @@ vec2 scene(vec3 p){
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
     float base=ground(id*cell);
-    if(abs(id.x)>.1 && rand>.36){
-      float h=1.6+rand;
-      float building=box(vec3(q.x,p.y-base-h*.5,q.y),vec3(cell*.31,h*.5,cell*.32));
-      vec3 r=vec3(q.x,p.y-base-h-.25,q.y);
-      building=min(building,max(abs(r.z)-3.4,max(abs(r.x)-3.3,(abs(r.x)*.35+abs(r.y+.4)-1.)*.75)));
+    bool nearby=id.y>=-5.;
+    if(abs(id.x)>.1 && rand>.39 && nearby){
+      float h=1.44+rand*.95;
+      vec2 halfSize=vec2(2.65+rand*.54,2.38+hash(id+3.)*.42);
+      vec3 house=vec3(q.x,p.y-base,q.y);
+      if(rand>.64)house.xz=house.zx;
+      float wall=box(house-vec3(0.,h*.5,0.),vec3(halfSize.x,h*.5,halfSize.y));
+      float gable=house.y-h+abs(house.x)*.38-halfSize.x*.38;
+      wall=min(wall,max(max(abs(house.z)-halfSize.y,abs(house.x)-halfSize.x),max(gable,h-house.y))*.91);
+      float roof=max(max(abs(house.z)-halfSize.y-.22,abs(house.x)-halfSize.x-.24),abs(gable)*.92-.085);
+      float ridgeCap=max(abs(house.z)-halfSize.y-.31,length(vec2(house.x,house.y-h-halfSize.x*.38))-.13);
+      float sill=box(house-vec3(0.,.10,0.),vec3(halfSize.x+.13,.14,halfSize.y+.09));
+      float building=min(wall,sill);
+      float tiles=min(roof,ridgeCap);
       if(building<hit.x)hit=vec2(building,2.);
+      if(tiles<hit.x)hit=vec2(tiles,15.);
     }
+    // Without a cell guard a ray can jump from an empty plot past the side of the next house.
+    float lot=max(.32,5.-max(abs(q.x),abs(q.y))+.16);
+    if(p.z>-58.&&p.y<7.)hit.x=min(hit.x,lot);
   }
   if(mode(5.)){
     vec2 id=floor((p.xz+3.5)/7.);
@@ -179,11 +254,25 @@ vec2 scene(vec3 p){
     float y=p.y-ground(id*7.);
     float trunkRadius=.16+r*.14;
     float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
-    float trunk=max(length(q)-trunkRadius-roots,abs(y-h*.48)-h*.5);
+    vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
+    vec2 axis=q-bend*smoothstep(0.,h,y);
+    float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,abs(y-h*.48)-h*.5);
+    if(y>h*.41 && y<h+.55 && length(q)<2.9){
+      vec3 limb=vec3(q.x,y,q.y);
+      float phi=r*6.2831853;
+      vec2 direction=vec2(sin(phi),cos(phi));
+      vec3 joint=vec3(bend.x*.6,h*.56,bend.y*.6);
+      float forkA=segment(limb,joint,vec3(direction.x*2.06,h*.94,direction.y*2.06))-.104;
+      float forkB=segment(limb,joint+vec3(0.,h*.07,0.),vec3(-direction.y*1.76,h*1.01,direction.x*1.76))-.082;
+      trunk=min(trunk,min(forkA,forkB)*.89);
+    }
     vec3 canopy=vec3(q.x+.28*sin(uTime*.55+id.x),(y-h)*1.5,q.y);
     float side=id.x+id.y;
     vec2 spread=vec2(cos(side*1.7),sin(side*1.7));
-    float leaf=length(canopy)-(1.75+r*.7)+.23*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    float leaf=length(canopy*vec3(.91,1.22,1.03))-(1.49+r*.64)+.23*sin(canopy.x*2.1)*sin(canopy.z*2.);
+    vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
+    leaf=min(leaf,length(canopy-vec3(branchSide.x*1.78,-.30,branchSide.y*1.78))-(.86+r*.46));
+    leaf=min(leaf,length(canopy-vec3(-branchSide.y*1.36,.62,branchSide.x*1.36))-(.79+r*.43));
     leaf=min(leaf,length(canopy-vec3(spread.x*1.65,.24,spread.y*1.65))-(1.03+r*.55));
     leaf=min(leaf,length(canopy+vec3(spread.x*1.28,.63,spread.y*1.28))-(1.08+r*.35));
     if(trunk<hit.x)hit=vec2(trunk,4.);
@@ -200,23 +289,25 @@ vec2 scene(vec3 p){
   if(mode(0.)){
     float school=floor((-p.z+2.)/6.);
     if(school>=1.&&school<6.){
-      vec3 f=p-vec3(sin(uTime*.48+school*.72)*6.,2.4+school*.28+sin(uTime*.66+school),-school*6.-.5);
+      vec3 f=fishSpace(p,school);
       // Let the rear of the body follow the tail instead of translating a rigid oval.
       f.z+=smoothstep(-.28,1.2,f.x)*.15*sin(uTime*4.+school-f.x*2.);
       float fish=(length(f*vec3(.91,2.65+max(f.x,0.)*.5,3.9))-.95)*.25;
       vec3 fin=f-vec3(.95,0.,.19*sin(uTime*4.+school));
       float tail=max(abs(fin.z)-.06,abs(fin.y)*1.65+abs(fin.x)*.92-.30);
-      float dorsal=max(abs(f.z)-.045,abs(f.x-.15)*.95+abs(f.y-.30)*1.45-.22);
-      float silhouette=min(fish,min(tail,dorsal));
-      if(silhouette<hit.x)hit=vec2(silhouette,6.);
+      float dorsal=max(abs(f.z)-.038,abs(f.x-.15)*.95+abs(f.y-.30)*1.45-.22);
+      float tailTips=max(abs(fin.z)-.045,abs(fin.x-.16)*1.27+abs(abs(fin.y)-.21)*1.65-.27);
+      float pectoral=max(abs(abs(f.z)-.13-f.x*.14)-.036,
+        abs(f.x-.25)*1.29+abs(f.y+.15)*1.75-.22);
+      float silhouette=min(fish,min(min(tail,tailTips),min(dorsal,pectoral)));
+      if(silhouette<hit.x)hit=vec2(silhouette*.92,6.);
     }
   }
   if(mode(4.)){
-    vec3 car=p;
-    car.x-=1.6;
-    car.z=mod(car.z+uTime*2.,15.)-7.5;
-    float c=box(car-vec3(0.,.15,0.),vec3(.55,.29,1.05));
-    if(c<hit.x)hit=vec2(c,7.);
+    float z=mod(p.z+uTime*2.+2.,27.)-13.5;
+    float center=p.z-z;
+    vec2 car=cityCar(vec3(p.x-.63,p.y-ground(vec2(.63,center)),-z),0.);
+    if(car.x<hit.x)hit=vec2(car.x,car.y>11.5?12.:7.);
   }
   return hit;
 }
@@ -236,7 +327,11 @@ vec3 atmosphere(vec3 ray){
   if(mode(5.)){a=vec3(.51,.67,.52);b=vec3(.21,.40,.42);}
   vec3 col=mix(a,b,up);
   vec2 uv=ray.xz/max(.13,ray.y+.24);
-  float cloud=smoothstep(.44,.70,fbm(uv*2.2+vec2(uTime*.047,0.)));
+  vec2 cloudUV=uv*vec2(2.8,1.7)+vec2(uTime*.035,0.);
+  float broad=fbm(cloudUV);
+  float cloudField=broad*.77+noise(cloudUV*5.5)*.15+noise(cloudUV*13.)*.08;
+  float cloud=smoothstep(.48,.69,cloudField)*smoothstep(-.07,.12,ray.y);
+  float silver=max(0.,cloudField-fbm(cloudUV+vec2(.18,.31)));
   vec3 sun=normalize(vec3(-.45,.32,-.9));
   float glare=max(0.,dot(ray,sun));
   if(mode(0.)){
@@ -247,9 +342,17 @@ vec3 atmosphere(vec3 ray){
       +canopy*smoothstep(.28,.93,water)*vec3(.035,.12,.13);
   }
   if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
-  return mix(col,vec3(.91,.88,.78),cloud*(mode(3.)?.25:.62))+pow(glare,35.)*vec3(.6,.37,.16);
+  vec3 cloudColor=mix(vec3(.43,.49,.55),vec3(.96,.89,.77),clamp(silver*3.+glare*.40,0.,1.));
+  return mix(col,cloudColor,cloud*(mode(3.)?.37:.71))+pow(glare,35.)*vec3(.6,.37,.16);
 }
 
+// Preserve the apparent average of fine seams, instead of widening them to fill a distant pane.
+float seamLine(float coord,float halfWidth,float filterWidth){
+  float dist=abs(fract(coord+.5)-.5);
+  float w=max(.005,filterWidth);
+  return mix(min(1.,halfWidth/w)*(1.-smoothstep(max(0.,halfWidth-w),halfWidth+w,dist)),
+    2.*halfWidth,smoothstep(.30,.62,w));
+}
 vec3 towerGlass(vec3 p,vec3 n,vec3 ray,float depth){
   vec3 q=towerAxes(p-Taipei101);
   n=towerAxes(n);
@@ -261,18 +364,21 @@ vec3 towerGlass(vec3 p,vec3 n,vec3 ray,float depth){
   vec2 grid=vec2(side/.38,level*8.);
   vec2 seam=abs(fract(grid+.5)-.5);
   // Soften window divisions at distance rather than letting them shimmer as the camera moves.
-  float aa=min(.28,pixel*1.7);
-  float ribs=1.-smoothstep(.04,.05+aa,seam.x);
-  float floors=1.-smoothstep(.028,.045+aa,seam.y);
+  float foreshortening=1./max(.40,abs(dot(n,ray)));
+  float aa=pixel*1.32*foreshortening;
+  float ribs=seamLine(grid.x,.055,aa);
+  float floors=seamLine(grid.y,.046,aa);
   float edge=1.-smoothstep(.04,.12+pixel,abs(abs(side)-1.70));
-  float pane=hash(floor(grid)+face);
+  float pane=mix(hash(floor(grid)+face),.5,smoothstep(.20,.46,aa));
   vec3 glass=mix(vec3(.10,.29,.32),vec3(.26,.49,.50),.20+.52*pane);
   vec3 reflected=reflect(ray,n);
   float reflectedSky=smoothstep(-.55,.28,reflected.y);
   glass+=mix(vec3(.14,.11,.065),vec3(.045,.23,.23),reflectedSky)*(.67+.26*pane);
   vec2 mirror=vec2(reflected.x/max(.24,abs(reflected.z)),reflected.y);
   float horizon=1.-smoothstep(-.06,.15,mirror.y+.035*sin(mirror.x*5.));
-  float silhouettes=smoothstep(.27,.69,noise(vec2(mirror.x*11.+.13*pane,face)));
+  float skyline=fbm(vec2(mirror.x*6.,face))*.29-.105;
+  float silhouettes=(1.-smoothstep(skyline-.025,skyline+.021,mirror.y))*
+    smoothstep(.22,.56,noise(vec2(floor(mirror.x*14.),face)));
   float skyVeil=fbm(mirror*3.5+vec2(.015*uTime,0.));
   float fresnel=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
   glass+=mix(vec3(.11,.082,.056)*silhouettes,vec3(.12,.18,.22)*skyVeil,1.-horizon)*(.26+.52*fresnel);
@@ -302,7 +408,8 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   vec2 q=p.xz-id*7.;
   float r=hash(id),h=cityHeight(r),style=cityStyle(id),y=p.y+.6;
   float side=abs(n.x)>.5?q.y:q.x;
-  float fade=1.-smoothstep(28.,72.,depth);
+  float fade=1.-smoothstep(24.,76.,depth);
+  float aa=clamp(depth/uSize.y/max(.46,abs(dot(n,ray)))*1.55,.018,.22);
   float brick=noise(vec2(side*8.,y*13.));
   vec2 grid=vec2(side*mix(1.55,2.1,step(1.5,style)),(y-1.32)/.92);
   vec2 f=abs(fract(grid)-.5);
@@ -310,7 +417,7 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   if(style>1.5)wall=vec3(.20,.31,.35);
   if(style>.5&&style<1.5)wall=mix(vec3(.34,.23,.19),vec3(.47,.36,.29),r);
   wall*=.86+brick*.23;
-  float floorLine=smoothstep(.42,.49,f.y)*fade;
+  float floorLine=seamLine(grid.y,.045,aa)*fade;
   wall=mix(wall,wall*.53,floorLine*.64);
   float frame=(1.-smoothstep(.37,.46,f.x))*(1.-smoothstep(.28,.39,f.y));
   float pane=(1.-smoothstep(.28,.38,f.x))*(1.-smoothstep(.20,.29,f.y));
@@ -321,7 +428,11 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   float shade=step(.11,fract(grid.y*2.));
   glass=mix(glass,mix(vec3(.39,.28,.18),vec3(.85,.65,.39),shade),lit*.78);
   vec3 upper=mix(wall,wall*.49,frame*.72);
-  upper=mix(upper,glass,pane*.87);
+  float reveals=seamLine(grid.x+.5,.028,aa)*step(.5,style);
+  glass*=1.-reveals*.48;
+  float sill=seamLine(grid.y+.27,.034,aa)*frame*fade;
+  upper=mix(upper,glass,pane*.87*fade);
+  upper=mix(upper,wall*1.23,sill*.71);
   // Shopfronts have wider bays and one muted sign band, not an array of glowing pixels.
   float bay=abs(fract(side*.93)-.5);
   vec3 shop=mix(vec3(.17,.185,.185),vec3(.72,.51,.30),step(.37,r)*.68);
@@ -334,17 +445,26 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   return mix(lower,upper,smoothstep(1.28,1.38,y));
 }
 
-vec3 cityVehicle(vec3 p,float id,vec3 n,vec3 ray){
-  float lane=sign(p.x);
-  vec3 q=carAxes(p,lane);
+vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray){
   if(id>11.5){
     float ring=length(vec2(abs(q.z)-.78,q.y-.20));
-    return mix(vec3(.45,.48,.49),vec3(.080,.084,.086),smoothstep(.09,.14,ring));
+    vec2 wheelUV=vec2(abs(q.z)-.78,q.y-.198);
+    float spoke=pow(abs(cos(atan(wheelUV.y,wheelUV.x)*3.)),3.);
+    float rim=(1.-smoothstep(.122,.142,ring))*smoothstep(.034,.051,ring);
+    vec3 hub=mix(vec3(.135,.145,.156),vec3(.61,.64,.66),spoke);
+    return mix(vec3(.047,.050,.053)+.035*smoothstep(.148,.18,ring),hub,rim);
   }
   float tax=step(7.5,id);
   vec3 paint=mix(vec3(.43,.59,.67),vec3(.89,.60,.13),tax);
-  float gleam=smoothstep(-.48,.4,reflect(ray,n).y);
-  paint*=.71+.38*gleam;
+  vec3 reflected=reflect(ray,n);
+  float gleam=smoothstep(-.40,.38,reflected.y);
+  float skyStripe=exp(-16.*abs(reflected.y-.11))*pow(max(0.,dot(n,-ray)),.35);
+  paint=paint*(.62+.42*gleam)+vec3(.33,.39,.44)*skyStripe*.35;
+  float door=1.-smoothstep(.012,.037,abs(q.z+.047));
+  float handle=(1.-smoothstep(.056,.109,abs(abs(q.z+.12)-.31)))*
+    (1.-smoothstep(.010,.034,abs(q.y-.453)));
+  paint*=1.-door*.26*smoothstep(.60,.91,abs(n.x));
+  paint=mix(paint,vec3(.48,.53,.56),handle*smoothstep(.68,.90,abs(n.x))*.68);
   float window=smoothstep(.483,.524,q.y)*(1.-smoothstep(.73,.766,q.y));
   float pillar=1.-smoothstep(.035,.080,abs(q.z-.02));
   window*=1.-pillar*smoothstep(.58,.88,abs(n.x));
@@ -354,21 +474,44 @@ vec3 cityVehicle(vec3 p,float id,vec3 n,vec3 ray){
   if(q.z< -1.16)paint=mix(paint,vec3(1.36,.12,.069),lamp*.91);
   float plate=(1.-smoothstep(.13,.18,abs(q.x)))*(1.-smoothstep(.037,.059,abs(q.y-.33)));
   if(abs(q.z)>1.18)paint=mix(paint,vec3(.69,.70,.65),plate);
-  if(q.y>.78)paint=vec3(.93,.73,.35);
+  if(tax>.5&&q.y>.793)paint=vec3(.93,.73,.35);
   return paint;
 }
 
+vec3 mapRelief(vec3 n,vec2 uv,float height){
+  vec3 tangent=abs(n.y)<.985?normalize(cross(vec3(0.,1.,0.),n)):vec3(0.,0.,1.);
+  vec3 bitangent=cross(n,tangent);
+  // Estimate surface slope from the existing, locally hosted photos. No additional maps.
+  vec3 luma=vec3(.29,.57,.14);
+  float h=dot(texture2D(uTerrain,uv).rgb,luma);
+  float dx=dot(texture2D(uTerrain,uv+vec2(.0039,0.)).rgb,luma)-h;
+  float dy=dot(texture2D(uTerrain,uv+vec2(0.,.0039)).rgb,luma)-h;
+  return normalize(n-height*(bitangent*dx+tangent*dy));
+}
 vec3 surface(vec3 p,float id,vec3 n){
   vec2 footprint=p.xz;
   float texture=fbm(footprint*.8);
   float grain=noise(footprint*9.1)+.32*noise(footprint*23.4);
   texture=mix(texture,grain,.21);
-  if(id>8.5){
+  if(id==14.){
+    float strata=materialBands(vec2(p.y*9.+p.x*1.3,p.z*2.5),0.);
+    vec3 rock=mode(0.)?vec3(.19,.28,.24):mode(2.)?vec3(.18,.128,.106):vec3(.34,.35,.32);
+    if(mode(2.)&&uTerrainReady){
+      vec2 uv=p.xz*.24+vec2(.13,.30)*p.y;
+      rock=mix(rock,texture2D(uTerrain,uv).rgb*vec3(.75,.61,.50),.83);
+    }
+    if(mode(0.)){
+      float algae=smoothstep(.45,.76,fbm(p.xz*2.8+p.y*1.2))*smoothstep(.08,.81,n.y);
+      rock=mix(rock,vec3(.17,.26,.13),algae*.48);
+    }
+    return rock*(.79+.24*texture+.13*strata);
+  }
+  if(mode(1.)&&id>8.5){
     vec3 moon=normalize(p-vec3(15.+sin(uTime*.2),7.,-37.));
     if(mode(1.)&&uMoonReady)return texture2D(uMoon,globeUV(moon,.12)).rgb;
     return mix(vec3(.20,.19,.19),vec3(.65,.62,.56),texture);
   }
-  if(id>7.5){
+  if(mode(1.)&&id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
     vec2 v=q.xy*5.+q.z*3.;
     float longitude=atan(q.z,q.x)+uTime*.045;
@@ -384,15 +527,27 @@ vec3 surface(vec3 p,float id,vec3 n){
     vec2 cloudUV=globe*vec2(3.0,5.2);
     cloudUV.x+=sin(q.y*12.)*.35+uTime*.022;
     float cloud=fbm(cloudUV)+.10*noise(v*9.);
-    return mix(col,vec3(.79,.88,.95),smoothstep(.50,.80,cloud)*.82);
+    // Denser cloud systems cast a small offset shadow before their own bright tops.
+    float deck=smoothstep(.51,.77,cloud);
+    float cloudShadow=smoothstep(.51,.73,fbm(cloudUV+vec2(.12,-.055)));
+    col*=1.-cloudShadow*.19*(1.-deck);
+    vec3 white=mix(vec3(.55,.65,.75),vec3(.94,.95,.97),smoothstep(.48,.76,cloud));
+    return mix(col,white,deck*.87);
   }
-  if(id>6.5)return vec3(.68,.16,.075)+.37*step(.85,fract(p.z*.3+uTime*.6));
-  if(id>5.5){
-    float flank=smoothstep(-.25,.65,n.y);
-    float scales=materialBands(vec2(p.x*18.,p.y*23.),p.z*9.);
-    return mix(vec3(.43,.63,.60),vec3(.10,.26,.35),flank)*(.90+.13*scales);
+
+  if(id==6.){
+    vec3 f=fishSpace(p,floor((-p.z+2.)/6.));
+    float flank=smoothstep(-.36,.39,f.y);
+    float scalePattern=materialBands(vec2(f.x*17.,f.y*29.),f.z*9.);
+    float lateral=1.-smoothstep(.018,.075,abs(f.y+.01+f.x*.038));
+    vec3 skin=mix(vec3(.51,.66,.56),vec3(.12,.32,.40),flank)*(.92+.09*scalePattern);
+    skin*=1.-.17*lateral;
+    float eye=length(vec2(f.x+.76,(f.y-.060)*1.31));
+    skin=mix(skin,vec3(.59,.58,.35),1.-smoothstep(.050,.082,eye));
+    skin=mix(skin,vec3(.016,.026,.025),1.-smoothstep(.027,.055,eye));
+    return skin;
   }
-  if(id>4.5){
+  if(id==5.){
     float clusters=fbm(p.xz*2.+p.y*.8);
     float leaf= noise(p.xz*17.+p.y*7.);
     vec3 shaded=vec3(.025,.087,.041);
@@ -404,7 +559,7 @@ vec3 surface(vec3 p,float id,vec3 n){
     return mix(shaded,crown,clusters*.58+leaf*.18+max(n.y,0.)*.16)
       +smoothstep(.25,.90,veins)*pow(max(n.y,0.),2.)*vec3(.034,.063,.017);
   }
-  if(id>3.5){
+  if(id==4.){
     vec3 wood=vec3(.23,.15,.083);
     if(mode(5.)&&uBarkReady){
       vec2 center=floor((p.xz+3.5)/7.)*7.;
@@ -417,17 +572,32 @@ vec3 surface(vec3 p,float id,vec3 n){
   }
   if(id>1.5){
     if(mode(4.)){
-      float tile= smoothstep(.12,.28,fract(p.z*3.9))*.75+.25;
-      float grout=smoothstep(.05,.14,fract(p.y*5.))*.08;
-      if(n.y>.29){
-        vec3 roof=vec3(.49,.19,.13)*tile;
-        if(uTerrainReady){
-          vec3 clay=texture2D(uTerrain,vec2(p.z,p.y)*.72).rgb;
-          roof=mix(roof,clay*vec3(1.,.78,.67),.76);
-        }
-        return roof;
+      vec2 cell=floor((p.xz+5.)/10.);
+      vec2 q=p.xz-cell*10.;
+      float rnd=hash(cell);
+      if(rnd>.64){q=q.yx;n.xz=n.zx;}
+      float y=p.y-ground(cell*10.);
+      float h=1.44+rnd*.95;
+      if(id==15.){
+        // Rows of overlapping clay tiles follow the pitch of the gable.
+        vec2 tr=vec2(q.y*.64,abs(q.x)*.58);
+        float strip=seamLine(q.x*3.8+.03*sin(q.y*14.),.08,.055);
+        vec3 clay=vec3(.45,.18,.125)*(1.-.28*strip);
+        if(uTerrainReady)clay=mix(clay,texture2D(uTerrain,tr).rgb*vec3(1.08,.82,.72),.84);
+        return clay*(.86+.18*fbm(q*.95));
       }
-      return vec3(.72,.64,.48)*(.91+grout+texture*.13);
+      vec3 plaster=mix(vec3(.59,.53,.42),vec3(.79,.74,.59),rnd);
+      float weather=fbm(vec2(q.x+q.y,y)*3.8);
+      plaster*=.81+.26*weather;
+      float side=abs(n.x)>.63?q.y:q.x;
+      vec2 panel=vec2(side,y);
+      float window=(1.-smoothstep(.29,.43,abs(abs(side)-1.37)))*(1.-smoothstep(.22,.34,abs(y-h*.61)));
+      float glass=window*(1.-seamLine(panel.x*2.,.036,.065)*.59);
+      float door=(1.-smoothstep(.31,.38,abs(side)))*(1.-smoothstep(1.12,1.20,y));
+      vec3 trims=mix(vec3(.25,.22,.16),vec3(.25,.30,.22),rnd);
+      vec3 facade=mix(plaster,vec3(.32,.225,.167)*(1.-.16*seamLine(y*5.,.055,.055)),1.-smoothstep(.39,.56,y));
+      facade=mix(facade,trims,max(door*.88,window));
+      return mix(facade,vec3(.12,.20,.22),glass*.79);
     }
     vec2 window=vec2(abs(n.x)>.5?p.z:p.x,p.y);
     vec2 grid=fract(window*vec2(1.6,1.4));
@@ -462,9 +632,11 @@ vec3 surface(vec3 p,float id,vec3 n){
       rock=mix(rock,stone*vec3(.66,.51,.41),.76);
     }
     float slag=smoothstep(.51,.72,fbm(stream*2.1+vec2(sin(stream.y)*.8,0.)));
-    float heat=lava*(1.-.84*slag);
-    vec3 molten=mix(vec3(.56,.047,.008),vec3(2.1,.80,.11),flow);
-    return mix(rock+lava*vec3(.13,.024,.003),molten,heat);
+    float fissure=1.-smoothstep(.028,.112,abs(fbm(stream*vec2(3.4,.83)+flow*.78)-.55));
+    float lip=(1.-smoothstep(.025,.53,abs(channel-.95)))*lava;
+    float heat=lava*(.85-.70*slag+.14*fissure);
+    vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
+    return mix(rock+lip*vec3(.29,.060,.008),molten,heat);
   }
   if(mode(3.)){
     float lane=abs(p.x);
@@ -534,7 +706,8 @@ void main(){
   }else{
     // Open the lens equally on both axes instead of stretching trees and buildings.
     uv*=max(1.,.83/aspect);
-    uv.y+=.16*(1.-smoothstep(.55,1.05,aspect));
+    // Give visible ground and silhouettes room inside the portrait viewfinder.
+    uv.y+=(mode(3.)?.16:mode(5.)?.035:mode(0.)?-.31:-.15)*(1.-smoothstep(.55,1.05,aspect));
   }
   float t=uTime;
   vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
@@ -553,8 +726,10 @@ void main(){
     uv.x-=mix(.038,.32,wide);
     uv.y-=mix(.27,-.115,wide);
   }
-  if(mode(2.))target=vec3(3.5,6.,-36.);
+  if(mode(2.))target=vec3(1.4,8.7,-41.);
+  if(mode(4.))target=vec3(1.4,1.7,-19.);
   if(mode(5.))target=vec3(4.2,4.1,-27.);
+  if(mode(6.))target=vec3(0.,8.2,-30.);
   vec3 forward=normalize(target-origin);
   vec3 right=normalize(cross(forward,vec3(0,1,0)));
   vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
@@ -564,7 +739,30 @@ void main(){
     float scatter=exp(-abs(ray.y-.075)*9.)*pow(max(0.,dot(ray,normalize(vec3(-.60,.08,-.8)))),8.);
     sky+=scatter*(mode(2.)?vec3(.24,.085,.03):vec3(.22,.16,.095));
   }
-  float depth=.3,id=0.;
+  float depth=.3,id=0.,coverage=1.;
+  if(mode(1.)){
+    // The exact sphere intersection keeps the outer half of the anti-aliased rim.
+    for(int j=0;j<2;j++){
+      bool lunar=j==1;
+      vec3 center=lunar?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
+      vec3 offset=center-origin;
+      float along=dot(offset,ray);
+      float radius=lunar?2.7:10.5;
+      float rim=length(offset-along*ray)-radius;
+      float pixel=max(.01,along/uSize.y*max(1.,1.05/aspect));
+      float alpha=1.-smoothstep(-.5*pixel,.5*pixel,rim);
+      float entry=along-sqrt(max(0.,-rim*(2.*radius+rim)));
+      if(alpha>0.&&(id==0.||entry<depth)){
+        depth=entry;
+        id=lunar?9.:8.;
+        coverage=alpha;
+      }
+      if(!lunar && rim>=0.){
+        float glow=exp(-max(0.,rim)*7.0)*(1.-smoothstep(.06,.73,rim));
+        sky+=glow*vec3(.065,.24,.57)*(.43+.57*max(0.,ray.x*.5+.4));
+      }
+    }
+  }else{
   for(int i=0;i<70;i++){
     vec2 probe=scene(origin+ray*depth);
     if(probe.x<.035+depth*.00065){
@@ -578,18 +776,42 @@ void main(){
     depth+=max(.045,probe.x*.83);
     if(depth>103.)break;
   }
+    // Keep the ground continuous at grazing angles beyond the finite march budget.
+    if(id==0. && (mode(3.)||mode(4.)) && ray.y<-.012){
+      float plane=((mode(3.)?-.6:-.18)-origin.y)/ray.y;
+      if(plane<246.){
+        depth=plane;
+        id=1.;
+      }
+    }
+  }
   vec3 col=sky;
   if(id>0.){
     vec3 p=origin+ray*depth;
     bool landmark=mode(3.)&&id==3.;
-    vec2 e=vec2(landmark?.028:.08,0);
-    vec3 n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
-    vec3 sun=normalize(mode(1.)?vec3(-.66,.40,.57):vec3(-.45,.62,-.64));
+    vec2 e=vec2(landmark?.021:mode(3.)?.043:.062,0);
+    vec3 n;
+    if(mode(1.)){
+      vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
+      n=normalize(p-center);
+    }else{
+      n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
+    }
+    vec3 sun=normalize(mode(1.)?vec3(-.77,.42,.36):mode(3.)?vec3(-.63,.32,-.70):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
-    bool vehicle=mode(3.)&&(id==7.||id==8.||id>=12.);
+    bool vehicle=(mode(3.)||mode(4.))&&(id==7.||id==8.||id==12.||id==13.);
     vec3 mat;
     if(landmark)mat=towerGlass(p,n,ray,depth);
-    else if(vehicle)mat=cityVehicle(p,id,n,ray);
+    else if(vehicle){
+      vec3 vehicleP;
+      if(mode(3.)) vehicleP=carAxes(p,sign(p.x));
+      else{
+        float z=mod(p.z+uTime*2.+2.,27.)-13.5;
+        vehicleP=vec3(p.x-.63,p.y-ground(vec2(.63,p.z-z)),-z);
+      }
+      float direction=mode(3.)?-sign(p.x):-1.;
+      mat=carPaint(vehicleP,id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
+    }
     else if(mode(3.)&&id==2.)mat=cityFacade(p,n,ray,depth);
     else if(mode(3.)&&id==11.){
       vec2 tiles=abs(fract(p.xz*vec2(2.1,1.43))-.5);
@@ -598,7 +820,16 @@ void main(){
       mat=mix(vec3(.29,.276,.248)*(1.-.24*seam),vec3(.45,.43,.36),curb*.62);
     }
     else mat=surface(p,id,n);
-    float ambient=mode(1.)?.09:landmark?.76:vehicle?.70:mode(3.)?.54:.41;
+    // Use the finer surface normal only for lighting; contact and silhouette keep the geometric normal.
+    vec3 shadingNormal=n;
+    if(uTerrainReady&&depth<27.){
+      float strength=(1.-smoothstep(7.,27.,depth))*1.8;
+      if(mode(2.) && (id==14.||id==1.))shadingNormal=mapRelief(n,p.xz*(id==14.?.24:.15)+p.y*(id==14.?vec2(.13,.30):vec2(.06)),strength);
+      if(id==1.&&mode(0.))shadingNormal=mapRelief(n,p.xz*.22,strength*.68);
+      if(id==1.&&mode(6.))shadingNormal=mapRelief(n,p.xz*.115,strength*.85);
+    }
+    float lit=max(0.,dot(shadingNormal,sun));
+    float ambient=mode(1.)?.053:landmark?.73:vehicle?.61:mode(3.)?.52:.39;
     vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
     vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
     float shade=1.;
@@ -608,8 +839,8 @@ void main(){
         shade=min(shade,clamp(scene(p+n*.09+sun*d).x*6./d,.22,1.));
       }
     }
-    float glint=pow(max(0.,dot(reflect(-sun,n),-ray)),28.);
-    col=mat*(ambient*bounce+.80*diffuse*shade*light);
+    float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);
+    col=mat*(ambient*bounce+.82*lit*shade*light);
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
     if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
       float damp=smoothstep(.43,.70,fbm(p.xz*.42));
@@ -626,20 +857,28 @@ void main(){
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
-    if(mode(1.)){
-      // Analytic coverage at the spherical limb; WebGL MSAA only sees the fullscreen triangle.
-      vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
-      vec3 offset=center-origin;
-      float along=dot(offset,ray);
-      float rim=length(offset-along*ray)-(id>8.5?2.7:10.5);
-      float pixel=along/uSize.y*max(1.,1.05/aspect);
-      col=mix(sky,col,1.-smoothstep(-pixel*.75,pixel*.35,rim));
+    if(mode(1.)) col=mix(sky,col,coverage);
+  }
+  if(mode(2.) && ray.z<-.1){
+    // Crater-anchored smoke, in front of the far sky but behind foreground objects.
+    float plane=(-42.-origin.z)/ray.z;
+    if(id==0.||plane<depth){
+      vec3 at=origin+ray*plane;
+      float rise=at.y-13.8;
+      float drift=rise*.54+1.22*sin(rise*.21+t*.19);
+      float band=1.-smoothstep(.42,1.,abs(at.x-drift)/(2.1+max(0.,rise)*.19));
+      float smoke=band*smoothstep(-.5,3.2,rise)*(1.-smoothstep(14.,32.,rise));
+      float folds=fbm(vec2((at.x-drift)*.51,rise*.28-t*.22));
+      float billow=smoke*smoothstep(.25,.69,folds);
+      vec3 ash=mix(vec3(.13,.094,.10),vec3(.40,.22,.15),folds);
+      col=mix(col,ash,billow*.80);
     }
   }
   if(mode(0.)||mode(2.)||mode(5.)){
     vec2 particle=uv*vec2(87.,67.)+vec2(t*.7,-t*1.7);
     float mote=step(.92,hash(floor(particle)))*(1.-smoothstep(.07,.21,length(fract(particle)-.5)));
-    col+=mote*(mode(2.)?vec3(.52,.16,.034):vec3(.11,.19,.17));
+    float depthFade=mode(0.)?.40:smoothstep(-.31,.02,ray.y)*.58;
+    col+=mote*depthFade*(mode(2.)?vec3(.53,.16,.034):vec3(.12,.19,.18));
   }
   col*=1.-min(.38,dot(uv,uv)*.16);
   col=max(col,0.);

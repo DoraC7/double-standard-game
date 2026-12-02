@@ -37,9 +37,21 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 .world-rendered .feature-poster>svg>g:not([class]),
 .world-rendered .feature-poster>svg>path:not(.poster-jet),
 .world-rendered .feature-poster>svg>ellipse{display:none}
-.world-rendered .poster-jet{opacity:.25}
-/* Keep the opening animation, but do not stripe the city landmark. */
-.world-rendered[data-world="3"] .poster-jet{opacity:.095}
+/* Reserve the water streaks for the opening; keep a small playable cast in the resting view. */
+.world-rendered .feature-poster:not([data-opening]) .poster-jet{opacity:0}
+.world-rendered .feature-poster[data-opening] .poster-jet{opacity:.30}
+.world-rendered .feature-poster:not([data-opening]) :is(.poster-melon,.poster-rival){
+ transform-box:fill-box;
+ transform-origin:center;
+ scale:.74;
+}
+/* Nudge the winter melon off the landmark's crown after it lands. */
+.world-rendered .feature-poster:not([data-opening]) .poster-rival{translate:clamp(16px,4vw,48px) 13px}
+.world-rendered .feature-poster:not([data-opening]) .poster-ballots{opacity:.34}
+@media(prefers-reduced-motion:no-preference){
+ .world-rendered:not(.arcade-still) .feature-poster:not([data-opening]) :is(.poster-melon,.poster-rival){transition:scale .22s ease-out,translate .22s ease-out}
+ .world-rendered:not(.arcade-still) .feature-poster:not([data-opening]) :is(.poster-jet,.poster-ballots){transition:opacity .22s ease-out}
+}
 .world-rendered .poster-label,.world-rendered .poster-caption{position:relative}
 .world-rendered .poster-label,.world-rendered .poster-caption{color:#f4faff;background:transparent;border-color:transparent}
 .world-rendered .poster-caption p{color:#e5edf5}
