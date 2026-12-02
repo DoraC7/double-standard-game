@@ -206,7 +206,11 @@ vec2 terrainProp(vec3 p){
   vec2 local=p.xz-center;
   float radius=mix(.62,1.55,seed);
   if(mode(0.))radius*=1.27;
-  if(mode(6.))radius*=.88;
+  if(mode(6.)){
+    radius*=.88;
+    // Talus is anchored to the lower meadow, not repeated across steep distant ridges.
+    if(center.y<-26.)return vec2(100.,14.);
+  }
   float limit=max(abs(local.x),abs(local.y))-(radius+.61);
   if(limit>.42)return vec2(limit,14.);
   float clearance=mode(2.)?abs(center.x-2.5*sin(center.y*.16)-1.3*sin(center.y*.36)):abs(center.x);
@@ -323,7 +327,7 @@ vec2 scene(vec3 p){
       float angle=float(k)*2.39996+side*1.7;
       vec2 branch=vec2(cos(angle),sin(angle));
       float variation=hash(id+vec2(float(k),17.));
-      vec2 tip=branch*(1.20+variation*.72)+branchSide*.18;
+      vec2 tip=branch*(1.14+variation*.66)+branchSide*.16;
       vec3 spray=canopy-vec3(tip.x,(variation-.43)*1.36,tip.y);
       leaf=min(leaf,length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18));
     }
@@ -334,9 +338,13 @@ vec2 scene(vec3 p){
       vec2 crownUV=vec2(canopy.x+canopy.y*.49,canopy.z-canopy.y*.66);
       float clusters=fbm(crownUV*2.8+id);
       float fringe=noise(crownUV*11.5+roughness*3.);
-      leaf+=.40*(clusters-.57)+.14*(fringe-.52);
+      leaf+=.29*(clusters-.57)+.067*(fringe-.52);
     }
-    if(leaf<hit.x)hit=vec2(leaf*.57,5.);
+    leaf*=.57;
+    if(leaf<hit.x)hit=vec2(leaf,5.);
+    // The next lot can contain a new crown even when this lot's SDF is large.
+    // Stay near the boundary while in the tree layer, but never hit the guard itself.
+    if(y>.65&&y<12.5&&p.z>-75.)hit.x=min(hit.x,max(.15,3.55-max(abs(q.x),abs(q.y))));
   }
   if(mode(0.)){
     float school=floor((-p.z+2.)/6.);
@@ -925,7 +933,7 @@ void main(){
   }else{
   for(int i=0;i<104;i++){
     if(mode(3.)&&i>=90)break;
-    if(!mode(3.)&&!mode(4.)&&i>=70)break;
+    if(!mode(3.)&&!mode(4.)&&!mode(5.)&&!mode(6.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
     // Thin fins need a tighter hit than the terrain, which can tolerate a wider shell.
@@ -941,6 +949,28 @@ void main(){
     depth+=max(fishProbe?.016:.045,probe.x*.83);
     if(depth>103.)break;
   }
+    if(id==0.&&mode(5.)&&ray.y<-.035){
+      // If dense foliage used the march budget, finish against the forest floor.
+      // Do not use a flat plane here: the relief must meet the roots.
+      float nearDepth=depth;
+      for(int j=0;j<24;j++){
+        vec3 samplePos=origin+ray*depth;
+        if(samplePos.y<=ground(samplePos.xz)){
+          float farDepth=depth;
+          for(int k=0;k<5;k++){
+            float mid=(nearDepth+farDepth)*.5;
+            vec3 q=origin+ray*mid;
+            if(q.y>ground(q.xz))nearDepth=mid;else farDepth=mid;
+          }
+          depth=farDepth;
+          id=1.;
+          break;
+        }
+        nearDepth=depth;
+        depth+=2.4;
+        if(depth>131.)break;
+      }
+    }
     // Keep the ground continuous at grazing angles beyond the finite march budget.
     if(id==0. && (mode(3.)||mode(4.)) && ray.y<-.012){
       float plane=((mode(3.)?-.6:-.18)-origin.y)/ray.y;
