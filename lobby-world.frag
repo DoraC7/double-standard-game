@@ -309,16 +309,8 @@ vec2 scene(vec3 p){
     vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
     vec2 axis=q-bend*smoothstep(0.,h,y);
     float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,abs(y-h*.48)-h*.5);
-    if(y>h*.41 && y<h+.55 && length(q)<2.9){
-      vec3 limb=vec3(q.x,y,q.y);
-      float phi=r*6.2831853;
-      vec2 direction=vec2(sin(phi),cos(phi));
-      vec3 joint=vec3(bend.x*.6,h*.56,bend.y*.6);
-      float forkA=segment(limb,joint,vec3(direction.x*2.06,h*.94,direction.y*2.06))-.104;
-      float forkB=segment(limb,joint+vec3(0.,h*.07,0.),vec3(-direction.y*1.76,h*1.01,direction.x*1.76))-.082;
-      trunk=min(trunk,min(forkA,forkB)*.89);
-    }
-    vec3 canopy=vec3(q.x+.28*sin(uTime*.55+id.x),(y-h)*1.5,q.y);
+    float sway=.28*sin(uTime*.55+id.x);
+    vec3 canopy=vec3(q.x+sway,(y-h)*1.5,q.y);
     float side=id.x+id.y;
     // Layer the crown around separated branch tips, leaving gaps between outer lobes.
     vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
@@ -330,6 +322,24 @@ vec2 scene(vec3 p){
       vec2 tip=branch*(1.14+variation*.66)+branchSide*.16;
       vec3 spray=canopy-vec3(tip.x,(variation-.43)*1.36,tip.y);
       leaf=min(leaf,length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18));
+      if(k<3&&y>h*.48&&y<h+.85&&length(q)<2.9){
+        // Branch tips and leaf lobes use the same position and wind displacement.
+        vec3 limb=vec3(q.x,y,q.y);
+        vec3 end=vec3(tip.x-sway,h+(variation-.43)*.9067,tip.y);
+        float startY=h*(.53+variation*.09);
+        vec2 start=bend*smoothstep(0.,h,startY);
+        vec3 joint=vec3(start.x,startY,start.y);
+        vec3 elbow=mix(joint,end,.51)+vec3(branch.y*.16,-.26,-branch.x*.16);
+        vec3 a=elbow-joint,b=end-elbow;
+        float u=clamp(dot(limb-joint,a)/dot(a,a),0.,1.);
+        float v=clamp(dot(limb-elbow,b)/dot(b,b),0.,1.);
+        float branchWidth=trunkRadius*(.53-.14*float(k)/2.);
+        float lower=length(limb-joint-a*u)-mix(branchWidth,branchWidth*.66,u);
+        float upper=length(limb-elbow-b*v)-mix(branchWidth*.66,.021,v);
+        float fork=min(lower,upper);
+        float join=max(.105-abs(trunk-fork),0.)/.105;
+        trunk=min(trunk,fork)-join*join*.02625;
+      }
     }
     if(trunk<hit.x)hit=vec2(trunk,4.);
     // Break the outline into dense irregular foliage clusters, including at grazing angles.
