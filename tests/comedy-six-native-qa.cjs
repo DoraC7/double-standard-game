@@ -18,12 +18,21 @@ const{chromium}=require('/home/openclaw/.local/lib/node_modules/openclaw/node_mo
    });
   });
   if(!await checkViewport())throw Error('棋盤和操作未同時顯示 '+width+'×'+height);
+  const checkContrast=()=>p.locator('.goose-console button').evaluateAll(buttons=>{
+   const luminance=color=>color.match(/\d+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((total,x,i)=>total+x*[.2126,.7152,.0722][i],0);
+   return buttons.length===8&&buttons.every(b=>{
+    const style=getComputedStyle(b),a=luminance(style.color),c=luminance(style.backgroundColor);
+    return style.opacity==='1'&&(Math.max(a,c)+.05)/(Math.min(a,c)+.05)>=4.5;
+   });
+  });
+  if(!await checkContrast())throw Error('鵝的按鍵文字對比不足');
   for(const action of plan){
    if(!await checkViewport())throw Error('操作中棋盤或按鈕離開畫面');
    await tap(action);
   }
   if(!(await state()).pass||!await p.locator('#round-end').isVisible()||!await p.locator('#next').isHidden())throw Error('單局出口結算');
   if(!await p.locator('#round-end').evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<visualViewport.height))throw Error('結算未帶入畫面');
+  if(!await checkContrast())throw Error('結算後鵝的停用按鍵文字對比不足');
   await p.locator('#retry').tap();if((await state()).tick!==0||!await checkViewport())throw Error('重玩未回到棋盤');
   console.log('office-goose full emulated touch, map/controls, ending and retry:',width,height);
  }

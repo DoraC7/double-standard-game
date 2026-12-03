@@ -15,3 +15,6 @@ main{max-width:1080px}.hero img{max-width:280px}.comedy-nav{display:flex;flex-wr
   .goose-field{grid-template-columns:minmax(0,300px) minmax(0,1fr);align-items:center}
 }
 @media(max-width:320px){.goose-console{gap:4px}.goose-actions button{font-size:12px}}
+.goose-console button{color:#17352a}
+.goose-console button:disabled{color:#506658;background:#e2e8d8;opacity:1}
+.goose-console button:focus-visible{outline-color:#ffd581;outline-offset:1px}
