@@ -20,6 +20,15 @@ body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
 .world-rendered #lobby-world{visibility:visible}
 .arcade-lobby::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#050e18ed 0%,#08121cc9 34%,#09152239 74%),linear-gradient(0deg,#0a1422e6,transparent 45%);}
 .arcade-lobby main{position:relative}
+/* Keep the desktop title and controls in their own compositor layers.
+   Some Chromium GPU paths drop the top tile of the shared foreground. */
+@media(min-width:1000px){
+  .world-rendered main > header,.world-rendered .feature-copy{
+    position:relative;
+    z-index:2;
+    transform:translateZ(0);
+  }
+}
 .arcade-lobby header{border-color:#e2edf34a}
 .arcade-lobby header .lobby-brand,.arcade-lobby .feature-browse,.arcade-lobby #opening-replay,.arcade-lobby #lobby-motion{color:var(--ink)}
 #lobby-world-name{display:inline-flex;align-self:flex-start;color:var(--world-accent);font-size:1rem;font-weight:750;margin:0 0 12px}
