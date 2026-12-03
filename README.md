@@ -82,7 +82,7 @@ GitHub Pages：<https://dorac7.github.io/double-standard-game/>。同一份遊�
 
 [GitHub Pages](https://dorac7.github.io/double-standard-game/office-goose.html) · [現有伺服器](http://bigmac.dorac7.com:5487/office-goose.html)
 
-回合制格子潛行：每次有效走路／行動，主管巡邏一步。叼走雷射筆放回巢、把文件放到紙鵝桌，再到出口裝沒事。
+回合制格子潛行：每次有效走路／行動，主管巡邏一步。叼走雷射筆放回巢、把文件放到紙鵝桌，再到出口按「裝沒事離場」直接結算（只有一局）。方向鍵和動作按鈕就在棋盤旁，也可以點相鄰格移動。
 
 ### 包裝比商品大
 

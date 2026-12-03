@@ -48,10 +48,15 @@
       if(here)cell.innerHTML=gooseSVG;
       cell.onclick=()=>dispatch(x>state.x?'right':x<state.x?'left':y>state.y?'down':'up');grid.append(cell);
     }
-    stage.append(grid,node('p','主管巡邏路線：'+[[4,2],[4,3],[3,3],[3,2]].map(([x,y])=>`(${x+1},${y+1})`).join(' → ')),node('p','同格或相鄰會增加疑心。HONK本身+1疑心，但讓主管分心；裝資料夾時嘴巴要空。'));
-    controls.append(node('p',(state.done[0]?'✓ ':'□ ')+'雷射筆帶回鵝巢'),node('p',(state.done[1]?'✓ ':'□ ')+'文件排到紙鵝桌'),node('p','最後到出口「裝沒事離場」。'),node('p','嘴裡：'+(state.carry===null?'空':state.carry===0?'雷射筆':'文件')));
-    const pad=node('div');pad.className='dpad';for(const[a,label]of[['up','↑'],['left','←'],['down','↓'],['right','→']]){const b=btn(label,a);b.dataset.move=a;b.setAttribute('aria-label',a==='up'?'向上':a==='down'?'向下':a==='left'?'向左':'向右');pad.append(b);}controls.append(pad);
-    for(const[a,label]of[['pickup','叼起任務物品'],['drop','放到任務位置'],['honk','HONK！讓主管分心'],['blend','裝資料夾／在出口裝沒事離場']])controls.append(btn(label,a));
+    const consolePanel=node('div');consolePanel.className='goose-console';
+    const pad=node('div');pad.className='dpad';for(const[a,label]of[['up','↑'],['left','←'],['down','↓'],['right','→']]){const b=btn(label,a);b.id='goose-'+a;b.dataset.move=a;b.setAttribute('aria-label',a==='up'?'向上':a==='down'?'向下':a==='left'?'向左':'向右');pad.append(b);}
+    const actions=node('div');actions.className='goose-actions';
+    const exitReady=state.done.every(Boolean)&&state.x===0&&state.y===4;
+    for(const[a,label]of[['pickup','叼起'],['drop','放下'],['honk','HONK！'],['blend',exitReady?'裝沒事離場':'裝資料夾']]){const b=btn(label,a);b.id='goose-'+a;actions.append(b);}
+    consolePanel.append(pad,actions);
+    const field=node('div');field.className='goose-field';field.append(grid,consolePanel);stage.append(field);
+    controls.append(node('p',(state.done[0]?'✓ ':'□ ')+'雷射筆帶回鵝巢'),node('p',(state.done[1]?'✓ ':'□ ')+'文件排到紙鵝桌'),node('p','嘴裡：'+(state.carry===null?'空':state.carry===0?'雷射筆':'文件')));
+    controls.append(node('p','兩項任務完成後，走到出口，按「裝沒事離場」就會結算；這款只有一局。'),node('p','主管巡邏路線：(5,3) → (5,4) → (4,4) → (4,3)。同格或相鄰會增加疑心，HONK 會加 1 點疑心並讓主管分心；嘴巴空著才能裝資料夾。'));
   }
   function renderPackage(stage,controls){
     const obj=E.objects[round];stage.append(node('h3','今日商品：'+obj.name),node('p',`商品 ${obj.w}×${obj.d}×${obj.h} 公分；目標體積至少50倍。`));
@@ -127,11 +132,13 @@
   function record(){if(state.status==='playing')return;const r={pass:state.pass,ending:state.ending,text:summary(state)};if(first[round]===null)first[round]={...r};latest[round]=r;}
   function render(rebuildControls=true){
     const focus=document.activeElement?.id;
-    const stage=$('stage'),controls=$('controls');stage.replaceChildren();
+    const stage=$('stage'),controls=$('controls');
+    const scene=$('goose-scene')||stage;scene.replaceChildren();
     // A range input stays mounted while dragging; all other actions rebuild controls with focus restoration.
     const target=rebuildControls?controls:node('div');if(rebuildControls)controls.replaceChildren();
-    ({button:renderButton,goose:renderGoose,package:renderPackage,elevator:renderElevator,noodle:renderNoodle,press:renderPress})[M.kind](stage,target);
+    ({button:renderButton,goose:renderGoose,package:renderPackage,elevator:renderElevator,noodle:renderNoodle,press:renderPress})[M.kind](scene,target);
     $('round').textContent=`${M.title} · 第 ${round+1} / ${M.rounds} 局`;
+    if(M.kind==='goose'&&$('status').parentNode!==stage)stage.append($('status'));
     $('status').textContent=state.note;$('pause').disabled=!started||state.status!=='playing';
     $('round-end').hidden=state.status==='playing';$('next').hidden=round+1>=M.rounds;
     $('ending-title').textContent=state.status==='ending'?'電梯到站，演出完成':state.pass?'這局有收場！':'這局鬧出另一種收場';$('ending').textContent=state.ending;
@@ -141,10 +148,11 @@
     if($('drama-value'))$('drama-value').textContent=String(state.drama);
     if(rebuildControls&&focus&&$(focus)&&!$(focus).disabled)$(focus).focus({preventScroll:true});
   }
-  function dispatch(action,value,rebuild=true){if(!active())return;state=E.act(state,action,value);record();render(rebuild);}
-  function start(){started=true;paused=false;round=0;first.fill(null);latest.fill(null);state=E.create(id);$('overlay').hidden=true;$('game').hidden=false;$('start').hidden=true;render();$('stage').focus({preventScroll:true});}
+  function showGoose(id){if(M.kind!=='goose')return;const target=$(id);target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+  function dispatch(action,value,rebuild=true){if(!active())return;state=E.act(state,action,value);record();render(rebuild);if(state.status!=='playing')showGoose('round-end');}
+  function start(){started=true;paused=false;round=0;first.fill(null);latest.fill(null);state=E.create(id);$('overlay').hidden=true;$('game').hidden=false;$('start').hidden=true;render();$('stage').focus({preventScroll:true});showGoose('stage');}
   $('stage').tabIndex=0;$('start').onclick=start;$('restart').onclick=start;
-  $('retry').onclick=()=>{if(paused)return;state=E.create(id,round);render();$('stage').focus({preventScroll:true});};
+  $('retry').onclick=()=>{if(paused)return;state=E.create(id,round);render();$('stage').focus({preventScroll:true});showGoose('stage');};
   $('next').onclick=()=>{if(paused||state.status==='playing'||round+1>=M.rounds)return;round++;state=E.create(id,round);render();$('stage').focus({preventScroll:true});};
   function pause(){if(!started||paused||state.status!=='playing')return;paused=true;$('overlay').hidden=false;render();$('resume').focus();}
   function resume(){if(!paused)return;paused=false;$('overlay').hidden=true;render();$('stage').focus({preventScroll:true});}
