@@ -402,6 +402,27 @@ vec2 scene(vec3 p){
   return hit;
 }
 
+// Two independent winds: pale high streaks above a thicker, warm cloud bank.
+vec3 cityClouds(vec3 col,vec3 ray,float glare){
+  float elevation=max(ray.y,0.);
+  vec2 nearUV=ray.xz*vec2(1.55,2.35)/(.34+elevation)
+    +vec2(.012,.0017)*uTime+vec2(1.6,-.9);
+  vec2 highUV=ray.xz*vec2(1.15,4.2)/(.61+elevation)
+    +vec2(.005,-.0023)*uTime+vec2(-5.1,2.7);
+  float pixel=max(1.,.83*uSize.y/uSize.x)/uSize.y;
+  float high=filteredFbm(highUV,7.*pixel);
+  col=mix(col,vec3(.41,.46,.59),smoothstep(.49,.77,high)*smoothstep(.11,.59,ray.y)*.27);
+
+  float footprint=pixel*2.35*(1./(.34+elevation)+1./pow(.34+elevation,2.));
+  float density=filteredFbm(nearUV,footprint);
+  float upwind=filteredFbm(nearUV+vec2(-.22,-.13),footprint);
+  // Both the lit rim and the dark core use the same advected coordinates.
+  float transmission=1.-smoothstep(.39,.74,density);
+  float rim=smoothstep(.01,.24,density-upwind);
+  vec3 bank=mix(vec3(.32,.30,.38),vec3(.96,.66,.44),.48*rim+.36*glare);
+  return mix(col,bank,(1.-transmission)*smoothstep(-.035,.16,ray.y)*.72);
+}
+
 vec3 atmosphere(vec3 ray){
   float up=clamp(ray.y*1.65+.16,0.,1.);
   if(mode(1.)){
@@ -426,6 +447,7 @@ vec3 atmosphere(vec3 ray){
     return col+shafts*smoothstep(-.12,.50,ray.y)*vec3(.05,.14,.17)
       +canopy*smoothstep(.28,.93,water)*vec3(.035,.12,.13);
   }
+  if(mode(3.))return cityClouds(col,ray,glare)+pow(glare,35.)*vec3(.6,.37,.16);
   // Advect the whole deck in world space, including its shaded side. A
   // smooth projection avoids the kink and compressed streaks at the horizon.
   float elevation=ray.y+.25;
@@ -438,7 +460,7 @@ vec3 atmosphere(vec3 ray){
   float silver=max(0.,cloudField-filteredFbm(cloudUV+vec2(.19,.34),footprint*1.35));
   if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
   vec3 cloudColor=mix(vec3(.43,.49,.55),vec3(.96,.89,.77),clamp(silver*2.1+glare*.40,0.,1.));
-  return mix(col,cloudColor,cloud*(mode(3.)?.37:.71))+pow(glare,35.)*vec3(.6,.37,.16);
+  return mix(col,cloudColor,cloud*.71)+pow(glare,35.)*vec3(.6,.37,.16);
 }
 
 // Preserve the apparent average of fine seams, instead of widening them to fill a distant pane.
@@ -925,7 +947,10 @@ void main(){
   if(mode(4.))target=vec3(1.4,1.7,-19.);
   if(mode(5.))target=vec3(4.2,4.1,-27.);
   if(mode(6.))target=vec3(0.,8.2,-30.);
-  vec3 forward=normalize(target-origin);
+  // Dolly without constantly steering at the landmark. Far clouds retain
+  // their direction while nearby facades still move with perspective.
+  vec3 eye=mode(3.)?vec3(2.2,3.1,12.):origin;
+  vec3 forward=normalize(target-eye);
   vec3 right=normalize(cross(forward,vec3(0,1,0)));
   vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
   vec3 sky=atmosphere(ray);
