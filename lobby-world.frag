@@ -817,21 +817,25 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     return sand+lightWeb*vec3(.18,.32,.27);
   }
   if(mode(2.)){
-    float channel=abs(p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36));
+    float bank=p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36);
+    float channel=abs(bank);
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
-    vec2 stream=vec2(p.x*1.8,p.z*.65+uTime*.85);
-    float flow=fbm(stream);
-    float crust=smoothstep(.54,.72,fbm(stream*2.5+vec2(flow*2.,0.)));
-    flow=mix(flow,flow*.30,crust);
+    // Positive z is downhill toward the camera. Advect in river coordinates
+    // so rafts follow the bends instead of slipping through the banks.
+    vec2 stream=vec2(bank*1.8,p.z*.65-uTime*.67);
+    float flow=filteredFbm(stream,pixel*2.);
     vec3 rock=vec3(.13,.095,.08)*(.38+texture*1.32);
     if(uTerrainReady){
       vec3 stone=texture2D(uTerrain,footprint*.15+p.y*.06).rgb;
       rock=mix(rock,stone*vec3(.66,.51,.41),.76);
     }
-    float slag=smoothstep(.51,.72,fbm(stream*2.1+vec2(sin(stream.y)*.8,0.)));
-    float fissure=1.-smoothstep(.028,.112,abs(fbm(stream*vec2(3.4,.83)+flow*.78)-.55));
+    // Edges cool in place; broken plates in midstream travel with the lava.
+    vec2 rafts=stream*vec2(1.48,.91);
+    float plates=filteredFbm(rafts+vec2(sin(stream.y)*.42,0.),pixel*3.);
+    float slag=smoothstep(.46,.67,plates);
+    float fissure=1.-smoothstep(.027,.10,abs(plates-.49));
     float lip=(1.-smoothstep(.025,.53,abs(channel-.95)))*lava;
-    float heat=lava*(.85-.70*slag+.14*fissure);
+    float heat=lava*(.86-.76*slag+.14*fissure);
     vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
     float crustEdge=1.-smoothstep(.15,1.05,channel);
     float radiance=exp(-channel*1.75)*(1.-exp(-lava*3.));
@@ -998,7 +1002,7 @@ void main(){
   // holes in the skyline. Hits and rays outside the scene still exit early.
   for(int i=0;i<168;i++){
     if(!mode(3.)&&i>=104)break;
-    if(!mode(3.)&&!mode(4.)&&!mode(5.)&&!mode(6.)&&i>=70)break;
+    if(mode(0.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
     // Thin fins need a tighter hit than the terrain, which can tolerate a wider shell.
@@ -1014,7 +1018,7 @@ void main(){
     depth+=max(fishProbe?.016:.045,probe.x*.83);
     if(depth>103.)break;
   }
-    if(id==0.&&((mode(5.)&&ray.y<-.035)||(mode(6.)&&ray.y<.48))){
+    if(id==0.&&((mode(2.)&&ray.y<.26)||(mode(5.)&&ray.y<-.035)||(mode(6.)&&ray.y<.48))){
       // After the main march, test the actual terrain so shallow rays do not
       // expose the sky through mountain folds or gaps in the forest floor.
       float nearDepth=depth;
@@ -1032,7 +1036,7 @@ void main(){
           break;
         }
         nearDepth=depth;
-        depth+=mode(6.)?1.65:2.4;
+        depth+=(mode(2.)||mode(6.))?1.65:2.4;
         if(depth>131.)break;
       }
     }
@@ -1151,18 +1155,35 @@ void main(){
     if(mode(1.)) col=mix(sky,col,coverage);
   }
   if(mode(2.) && ray.z<-.1){
-    // Crater-anchored smoke, in front of the far sky but behind foreground objects.
-    float plane=(-42.-origin.z)/ray.z;
-    if(id==0.||plane<depth){
-      vec3 at=origin+ray*plane;
-      float rise=at.y-13.8;
-      float drift=rise*.54+1.22*sin(rise*.21+t*.19);
-      float band=1.-smoothstep(.42,1.,abs(at.x-drift)/(2.1+max(0.,rise)*.19));
-      float smoke=band*smoothstep(-.5,3.2,rise)*(1.-smoothstep(14.,32.,rise));
-      float folds=fbm(vec2((at.x-drift)*.51,rise*.28-t*.22));
-      float billow=smoke*smoothstep(.25,.69,folds);
-      vec3 ash=mix(vec3(.13,.094,.10),vec3(.40,.22,.15),folds);
-      col=mix(col,ash,billow*.80);
+    // Composite three world-space slices back to front. Each rises from the
+    // same vent, spreading and bending downwind as it gains altitude.
+    for(int layer=0;layer<3;layer++){
+      float slice=float(layer)-1.;
+      float plane=(-42.+slice*1.65-origin.z)/ray.z;
+      if(id==0.||plane<depth+.2){
+        vec3 at=origin+ray*plane;
+        float rise=at.y-13.15;
+        float lift=max(0.,rise);
+        float spread=1.15+lift*.30;
+        float drift=lift*.58+.53*sin(lift*.41-t*.39)*smoothstep(0.,3.,lift);
+        float side=(at.x-drift)/spread;
+        float envelope=1.-smoothstep(.18,1.12,abs(side-slice*.12));
+        float fade=smoothstep(-.25,1.1,rise)*(1.-smoothstep(9.,20.,rise));
+        if(envelope*fade>.001){
+          vec2 uv=vec2((at.x-drift)*.64+slice*.73,rise*.48-t*.43);
+          float pixel=plane*max(1.,.83/aspect)/uSize.y;
+          float curl=bandNoise(uv*.64,pixel*.43);
+          uv.x+=(curl-.5)*1.36;
+          float density=filteredFbm(uv,pixel*.78);
+          float sunward=filteredFbm(uv-vec2(.28,-.16),pixel*.78);
+          float rim=smoothstep(-.04,.21,density-sunward);
+          vec3 ash=mix(vec3(.126,.087,.084),vec3(.50,.285,.188),rim*.66);
+          ash+=vec3(.13,.043,.01)*(1.-smoothstep(.0,3.8,lift));
+          float occlusion=id==0.?1.:smoothstep(-.2,.3,depth-plane);
+          float alpha=envelope*fade*smoothstep(.24,.67,density)*(.62-.11*abs(slice))*occlusion;
+          col=mix(col,ash,alpha);
+        }
+      }
     }
   }
   if((mode(0.)||mode(2.)||mode(5.))&&ray.z<-.14){
