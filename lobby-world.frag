@@ -993,8 +993,11 @@ void main(){
       }
     }
   }else{
-  for(int i=0;i<104;i++){
-    if(mode(3.)&&i>=90)break;
+  // Shallow city rays can cross several guarded lots before reaching a
+  // distant facade. Keep marching those rays; a premature sky return cuts
+  // holes in the skyline. Hits and rays outside the scene still exit early.
+  for(int i=0;i<168;i++){
+    if(!mode(3.)&&i>=104)break;
     if(!mode(3.)&&!mode(4.)&&!mode(5.)&&!mode(6.)&&i>=70)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
