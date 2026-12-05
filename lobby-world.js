@@ -64,21 +64,26 @@
     const time = gl.getUniformLocation(program, 'uTime');
 
     let request = 0;
-    let last = 0;
+    let anchor = null;
+    let frame = -1;
+    let sampledAt = null;
     let elapsed = 0;
     let lost = false;
-    const detailedDesktop = [1, 3, 5].includes(world) && matchMedia('(pointer: fine)').matches;
+    const detailWorld = [3, 4, 5, 6].includes(world);
+    const frameInterval = 1000 / 30;
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
     function draw() {
       if (lost || document.hidden) return;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      // Give the most conspicuous silhouettes more samples on wide pointer-driven displays.
-      // Keep touch devices and other scenes at the original pixel budget.
-      const detail = detailedDesktop && width >= 1000;
+      if (!width || !height) return;
+      // A portrait height cap alone shrinks a phone's entire scene below its CSS width.
+      const portrait = height > width;
       const still = !active();
-      const scale = Math.min(1, (still ? 1120 : detail ? 800 : 640) / width, (still ? 660 : detail ? 500 : 420) / height);
+      const maxWidth = still ? 1120 : detailWorld ? 960 : 800;
+      const maxHeight = portrait ? (still ? 1100 : 900) : still ? 660 : detailWorld ? 580 : 480;
+      const scale = Math.min(1, maxWidth / width, maxHeight / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -139,9 +144,14 @@
     function tick(now) {
       request = 0;
       if (!active()) return;
-      if (!last || now - last >= 40) {
-        elapsed += last ? Math.min(now-last,100)/1000 : 0;
-        last = now;
+      // Anchor to refresh timestamps, not to the previous draw. At 60 Hz this
+      // avoids turning a nominal 40 ms delay into three refreshes (20 fps).
+      if (anchor === null) anchor = now - elapsed * 1000;
+      const next = Math.floor((now - anchor + 1) / frameInterval);
+      if (next > frame) {
+        elapsed += sampledAt === null ? 0 : Math.min(now - sampledAt, 50) / 1000;
+        sampledAt = now;
+        frame = next;
         draw();
       }
       request = requestAnimationFrame(tick);
@@ -149,7 +159,9 @@
     function sync() {
       cancelAnimationFrame(request);
       request = 0;
-      last = 0;
+      anchor = null;
+      frame = -1;
+      sampledAt = null;
       if (active()) request = requestAnimationFrame(tick);
       else draw();
     }
@@ -172,7 +184,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=23', scriptURL))
+  fetch(new URL('lobby-world.frag?v=24', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

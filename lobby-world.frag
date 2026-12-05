@@ -404,10 +404,10 @@ vec3 atmosphere(vec3 ray){
   if(mode(5.)){a=vec3(.51,.67,.52);b=vec3(.21,.40,.42);}
   vec3 col=mix(a,b,up);
   vec2 uv=ray.xz/max(.13,ray.y+.24);
-  vec2 cloudUV=uv*vec2(2.8,1.7)+vec2(uTime*.035,0.);
+  vec2 cloudUV=uv*vec2(2.8,1.7)+vec2(uTime*.021,uTime*.003);
   float broad=fbm(cloudUV);
-  float cloudField=broad*.77+noise(cloudUV*5.5)*.15+noise(cloudUV*13.)*.08;
-  float cloud=smoothstep(.48,.69,cloudField)*smoothstep(-.07,.12,ray.y);
+  float cloudField=broad*.85+noise(cloudUV*5.5)*.12+noise(cloudUV*10.)*.03;
+  float cloud=smoothstep(.46,.69,cloudField)*smoothstep(-.07,.12,ray.y);
   float silver=max(0.,cloudField-fbm(cloudUV+vec2(.18,.31)));
   vec3 sun=normalize(vec3(-.45,.32,-.9));
   float glare=max(0.,dot(ray,sun));
@@ -873,7 +873,7 @@ void main(){
     uv.y+=(mode(3.)?.16:mode(5.)?.035:mode(0.)?-.31:mode(2.)?-.39:mode(4.)?-.36:-.15)*(1.-smoothstep(.55,1.05,aspect));
   }
   float t=uTime;
-  vec3 origin=vec3(sin(t*.22)*.8,5.,12.+sin(t*.16)*1.7);
+  vec3 origin=vec3(sin(t*.19)*.60,5.,12.+sin(t*.14)*1.25);
   if(mode(0.)){
     origin.y=4.8;
     // Place the shoal inside the desktop viewfinder rather than under the headline.
@@ -882,9 +882,9 @@ void main(){
   }
   if(mode(1.))origin=vec3(sin(t*.19)*3.,1.4+sin(t*.24),4.);
   if(mode(2.))origin.y=7.;
-  if(mode(3.))origin=vec3(2.2,3.1,12.+sin(t*.24)*2.);
+  if(mode(3.))origin=vec3(2.2,3.1,12.+sin(t*.19)*1.35);
   if(mode(4.))origin.y=3.6;
-  if(mode(5.))origin=vec3(3.4+sin(t*.19),5.,8.);
+  if(mode(5.))origin=vec3(3.4+sin(t*.16)*.72,5.,8.);
   if(mode(6.))origin.y=5.4;
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
   if(mode(3.)){
