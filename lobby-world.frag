@@ -25,6 +25,14 @@ float noise(vec2 p){
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 float fbm(vec2 p){return .57*noise(p)+.29*noise(p*2.03)+.14*noise(p*4.13);}
+// Fade each noise band toward its mean before detail becomes subpixel.
+float bandNoise(vec2 p,float footprint){
+  return mix(noise(p),.5,smoothstep(.34,.93,footprint));
+}
+float filteredFbm(vec2 p,float footprint){
+  return .57*bandNoise(p,footprint)+.29*bandNoise(p*2.03,footprint*2.03)
+    +.14*bandNoise(p*4.13,footprint*4.13);
+}
 float box(vec3 p,vec3 b){
   vec3 q=abs(p)-b;
   return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);
@@ -235,6 +243,11 @@ vec3 fishSpace(vec3 p,float school){
   return q/mix(.85+hash(vec2(school,3.))*.28,1.42,lead);
 }
 
+vec2 crownWind(vec2 id){
+  float phase=uTime*.55+id.x+id.y*.27;
+  return vec2(.28*sin(phase),.12*sin(phase*.86+1.1));
+}
+
 vec2 scene(vec3 p){
   float d=(p.y-ground(p.xz))*(mode(3.)?1.:mode(4.)?.65:.35);
   vec2 hit=vec2(d,1.);
@@ -309,8 +322,8 @@ vec2 scene(vec3 p){
     vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
     vec2 axis=q-bend*smoothstep(0.,h,y);
     float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,abs(y-h*.48)-h*.5);
-    float sway=.28*sin(uTime*.55+id.x);
-    vec3 canopy=vec3(q.x+sway,(y-h)*1.5,q.y);
+    vec2 sway=crownWind(id);
+    vec3 canopy=vec3(q.x+sway.x,(y-h)*1.5,q.y+sway.y);
     float side=id.x+id.y;
     // Layer the crown around separated branch tips, leaving gaps between outer lobes.
     vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
@@ -325,7 +338,7 @@ vec2 scene(vec3 p){
       if(k<3&&y>h*.48&&y<h+.85&&length(q)<2.9){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
-        vec3 end=vec3(tip.x-sway,h+(variation-.43)*.9067,tip.y);
+        vec3 end=vec3(tip.x-sway.x,h+(variation-.43)*.9067,tip.y-sway.y);
         float startY=h*(.53+variation*.09);
         vec2 start=bend*smoothstep(0.,h,startY);
         vec3 joint=vec3(start.x,startY,start.y);
@@ -343,12 +356,12 @@ vec2 scene(vec3 p){
     }
     if(trunk<hit.x)hit=vec2(trunk,4.);
     // Break the outline into dense irregular foliage clusters, including at grazing angles.
-    float roughness=length(canopy);
     if(abs(leaf)<.8){
       vec2 crownUV=vec2(canopy.x+canopy.y*.49,canopy.z-canopy.y*.66);
       float clusters=fbm(crownUV*2.8+id);
-      float fringe=noise(crownUV*11.5+roughness*3.);
-      leaf+=.29*(clusters-.57)+.067*(fringe-.52);
+      // Keep the broad lobes in the silhouette. Tiny surface detail belongs
+      // in filtered shading, not in a distance field that can drop hits.
+      leaf+=.32*(clusters-.57);
     }
     leaf*=.57;
     if(leaf<hit.x)hit=vec2(leaf,5.);
@@ -404,11 +417,6 @@ vec3 atmosphere(vec3 ray){
   if(mode(5.)){a=vec3(.51,.67,.52);b=vec3(.21,.40,.42);}
   vec3 col=mix(a,b,up);
   vec2 uv=ray.xz/max(.13,ray.y+.24);
-  vec2 cloudUV=uv*vec2(2.8,1.7)+vec2(uTime*.021,uTime*.003);
-  float broad=fbm(cloudUV);
-  float cloudField=broad*.85+noise(cloudUV*5.5)*.12+noise(cloudUV*10.)*.03;
-  float cloud=smoothstep(.46,.69,cloudField)*smoothstep(-.07,.12,ray.y);
-  float silver=max(0.,cloudField-fbm(cloudUV+vec2(.18,.31)));
   vec3 sun=normalize(vec3(-.45,.32,-.9));
   float glare=max(0.,dot(ray,sun));
   if(mode(0.)){
@@ -418,8 +426,18 @@ vec3 atmosphere(vec3 ray){
     return col+shafts*smoothstep(-.12,.50,ray.y)*vec3(.05,.14,.17)
       +canopy*smoothstep(.28,.93,water)*vec3(.035,.12,.13);
   }
+  // Advect the whole deck in world space, including its shaded side. A
+  // smooth projection avoids the kink and compressed streaks at the horizon.
+  float elevation=ray.y+.25;
+  float projection=sqrt(elevation*elevation+.029);
+  vec2 cloudUV=ray.xz/projection*vec2(2.8,1.7)+uTime*vec2(.021,.004);
+  float lens=max(1.,.83*uSize.y/uSize.x)/uSize.y;
+  float footprint=2.8*lens*(1./projection+abs(elevation)/(projection*projection*projection));
+  float cloudField=filteredFbm(cloudUV,footprint*1.35);
+  float cloud=smoothstep(.40,.73,cloudField)*smoothstep(-.06,.14,ray.y);
+  float silver=max(0.,cloudField-filteredFbm(cloudUV+vec2(.19,.34),footprint*1.35));
   if(mode(2.))return mix(col,vec3(.2,.11,.10),cloud*.8)+pow(glare,13.)*vec3(.43,.15,.05);
-  vec3 cloudColor=mix(vec3(.43,.49,.55),vec3(.96,.89,.77),clamp(silver*3.+glare*.40,0.,1.));
+  vec3 cloudColor=mix(vec3(.43,.49,.55),vec3(.96,.89,.77),clamp(silver*2.1+glare*.40,0.,1.));
   return mix(col,cloudColor,cloud*(mode(3.)?.37:.71))+pow(glare,35.)*vec3(.6,.37,.16);
 }
 
@@ -487,7 +505,7 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   float side=abs(n.x)>.5?q.y:q.x;
   float fade=1.-smoothstep(24.,76.,depth);
   float aa=clamp(depth/uSize.y/max(.46,abs(dot(n,ray)))*1.55,.018,.22);
-  float brick=noise(vec2(side*8.,y*13.));
+  float brick=bandNoise(vec2(side*8.,y*13.),aa*8.);
   vec2 grid=vec2(side*mix(1.55,2.1,step(1.5,style)),(y-1.32)/.92);
   vec2 f=abs(fract(grid)-.5);
   vec3 wall=mix(vec3(.30,.245,.197),vec3(.48,.47,.43),r);
@@ -499,10 +517,10 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   float frame=(1.-smoothstep(.37,.46,f.x))*(1.-smoothstep(.28,.39,f.y));
   float pane=(1.-smoothstep(.28,.38,f.x))*(1.-smoothstep(.20,.29,f.y));
   if(style>1.5){frame=1.;pane=(1.-smoothstep(.39,.49,f.x))*(1.-smoothstep(.38,.49,f.y));}
-  float lit=step(.80,hash(floor(grid)+id*1.7));
+  float lit=mix(step(.80,hash(floor(grid)+id*1.7)),.20,smoothstep(.09,.23,aa));
   float reflection=smoothstep(-.42,.26,reflect(ray,n).y);
   vec3 glass=mix(vec3(.13,.137,.151),vec3(.22,.36,.43),reflection);
-  float shade=step(.11,fract(grid.y*2.));
+  float shade=1.-seamLine(grid.y*2.-.055,.055,aa*2.);
   glass=mix(glass,mix(vec3(.39,.28,.18),vec3(.85,.65,.39),shade),lit*.78);
   vec3 upper=mix(wall,wall*.49,frame*.72);
   float reveals=seamLine(grid.x+.5,.028,aa)*step(.5,style);
@@ -522,7 +540,7 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   return mix(lower,upper,smoothstep(1.28,1.38,y));
 }
 
-vec3 shopMaterials(vec3 p,vec3 n,float id){
+vec3 shopMaterials(vec3 p,vec3 n,float id,float pixel){
   vec2 cell=floor((p.xz+3.5)/7.);
   vec2 q=p.xz-cell*7.;
   float side=abs(n.x)>.53?q.y:q.x;
@@ -530,8 +548,8 @@ vec3 shopMaterials(vec3 p,vec3 n,float id){
   float seed=hash(cell);
   vec3 plaster=mix(vec3(.54,.43,.32),vec3(.61,.64,.54),seed);
   if(id==17.)return y<1.75?mix(vec3(.72,.52,.30),vec3(.28,.39,.29),seed):vec3(.38,.40,.36);
-  float tiles=max(seamLine(side*3.,.048,.07),seamLine(y*5.,.05,.09));
-  plaster*=.84+.22*noise(vec2(side*12.,y*15.))-.20*tiles;
+  float tiles=max(seamLine(side*3.,.048,pixel*3.),seamLine(y*5.,.05,pixel*5.));
+  plaster*=.84+.22*bandNoise(vec2(side*12.,y*15.),pixel*15.)-.20*tiles;
   float street=q.x*-sign(cell.x);
   float f=fract(side*1.08+.5)-.5;
   float level=fract((y-1.86)/1.16);
@@ -610,7 +628,7 @@ vec3 mapRelief(vec3 n,vec2 uv,float height){
   float dy=dot(texture2D(uTerrain,uv+vec2(0.,.0039)).rgb,luma)-h;
   return normalize(n-height*(bitangent*dx+tangent*dy));
 }
-vec3 surface(vec3 p,float id,vec3 n){
+vec3 surface(vec3 p,float id,vec3 n,float pixel){
   vec2 footprint=p.xz;
   float texture=fbm(footprint*.8);
   float grain=noise(footprint*9.1)+.32*noise(footprint*23.4);
@@ -686,16 +704,20 @@ vec3 surface(vec3 p,float id,vec3 n){
     return skin;
   }
   if(id==5.){
-    float clusters=fbm(p.xz*2.+p.y*.8);
-    float leaf= noise(p.xz*17.+p.y*7.);
+    // The lighting pattern travels with the crown instead of sliding across
+    // it; fine clusters disappear progressively with the pixel footprint.
+    vec2 foliageP=p.xz+crownWind(floor((p.xz+3.5)/7.));
+    float clusters=fbm(foliageP*2.+p.y*.8);
+    float leaf=bandNoise(foliageP*17.+p.y*7.,pixel*17.);
     vec3 shaded=vec3(.025,.087,.041);
     vec3 crown=vec3(.24,.40,.128);
-    vec2 foliage=p.xz*5.4+p.y*vec2(3.1,-2.2);
-    float leafShade=smoothstep(.27,.72,fbm(foliage));
+    vec2 foliage=foliageP*5.4+p.y*vec2(3.1,-2.2);
+    float leafShade=smoothstep(.27,.72,filteredFbm(foliage,pixel*5.4));
     crown=mix(crown*.68,crown*1.28,leafShade);
-    float veins=materialBands(foliage*2.8,uTime*.48);
+    float veins=materialBands(foliage*2.8,.48);
+    float veinLight=mix(smoothstep(.25,.90,veins),.27,smoothstep(.07,.24,pixel));
     return mix(shaded,crown,clusters*.58+leaf*.18+max(n.y,0.)*.16)
-      +smoothstep(.25,.90,veins)*pow(max(n.y,0.),2.)*vec3(.034,.063,.017);
+      +veinLight*pow(max(n.y,0.),2.)*vec3(.034,.063,.017);
   }
   if(id==4.){
     vec3 wood=vec3(.23,.15,.083);
@@ -719,23 +741,28 @@ vec3 surface(vec3 p,float id,vec3 n){
       if(id==15.){
         // Rows of overlapping clay tiles follow the pitch of the gable.
         vec2 tr=vec2(q.y*.64,abs(q.x)*.58);
-        float strip=seamLine(q.x*3.8+.03*sin(q.y*14.),.08,.055);
+        float strip=seamLine(q.x*3.8+.03*sin(q.y*14.)*(1.-smoothstep(.08,.23,pixel)),.08,pixel*3.8);
         vec3 clay=vec3(.45,.18,.125)*(1.-.28*strip);
-        if(uTerrainReady)clay=mix(clay,texture2D(uTerrain,tr).rgb*vec3(1.08,.82,.72),.84);
+        if(uTerrainReady)clay=mix(clay,texture2D(uTerrain,tr).rgb*vec3(1.08,.82,.72),
+          .84*(1.-smoothstep(.08,.52,pixel)));
         return clay*(.86+.18*fbm(q*.95));
       }
       vec3 plaster=mix(vec3(.59,.53,.42),vec3(.79,.74,.59),rnd);
-      float weather=fbm(vec2(q.x+q.y,y)*3.8);
+      float weather=filteredFbm(vec2(q.x+q.y,y)*3.8,pixel*3.8);
       plaster*=.81+.26*weather;
       float side=abs(n.x)>.63?q.y:q.x;
       vec2 panel=vec2(side,y);
-      float window=(1.-smoothstep(.29,.43,abs(abs(side)-1.37)))*(1.-smoothstep(.22,.34,abs(y-h*.61)));
-      float glass=window*(1.-seamLine(panel.x*2.,.036,.065)*.59);
+      float trimAA=min(.18,pixel*.65);
+      float window=(1.-smoothstep(.29-trimAA,.43+trimAA,abs(abs(side)-1.37)))*
+        (1.-smoothstep(.22-trimAA,.34+trimAA,abs(y-h*.61)));
+      float glass=window*(1.-seamLine(panel.x*2.,.036,pixel*2.)*.59);
       float door=(1.-smoothstep(.31,.38,abs(side)))*(1.-smoothstep(1.12,1.20,y));
       vec3 trims=mix(vec3(.25,.22,.16),vec3(.25,.30,.22),rnd);
-      float courses=seamLine(y*7.,.06,.075);
-      float bond=seamLine(side*3.2+mod(floor(y*7.),2.)*.5,.05,.067);
-      float brickTone=hash(floor(vec2(side*3.2+mod(floor(y*7.),2.)*.5,y*7.))+cell);
+      float row=floor(y*7.);
+      float brickX=side*3.2+mod(row,2.)*.5;
+      float courses=seamLine(y*7.,.06,pixel*7.);
+      float bond=mix(seamLine(brickX,.05,pixel*3.2),.10,smoothstep(.21,.63,pixel*7.));
+      float brickTone=mix(hash(vec2(floor(brickX),row)+cell),.5,smoothstep(.024,.11,pixel));
       vec3 brick=mix(vec3(.38,.19,.12),vec3(.56,.32,.22),brickTone);
       brick=mix(brick,vec3(.58,.50,.40),max(courses,bond)*.64);
       float damp=smoothstep(.45,.72,fbm(vec2(side*4.2,y*2.9)))*(1.-smoothstep(.13,.83,y));
@@ -822,8 +849,8 @@ vec3 surface(vec3 p,float id,vec3 n){
     float fresnel=pow(1.-max(0.,dot(breeze,view)),3.);
     vec3 reflection=atmosphere(reflect(-view,breeze));
     water=mix(water,reflection,.23+.43*fresnel);
-    water+=vec3(.051,.083,.094)*smoothstep(.28,.87,ripple);
-    float shoots=smoothstep(.25,.72,noise(p.xz*vec2(18.,8.)));
+    water+=vec3(.051,.083,.094)*mix(smoothstep(.28,.87,ripple),.23,smoothstep(.085,.28,pixel));
+    float shoots=smoothstep(.25,.72,bandNoise(p.xz*vec2(18.,8.),pixel*18.));
     vec3 field=mix(water,rice*(.66+.52*shoots),rows);
     field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund);
     return mix(gravel,field,smoothstep(1.38,1.65,road));
@@ -1006,6 +1033,7 @@ void main(){
     vec3 sun=normalize(mode(1.)?vec3(-.77,.42,.36):mode(3.)?vec3(-.63,.32,-.70):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
     bool vehicle=(mode(3.)||mode(4.))&&(id==7.||id==8.||id==12.||id==13.);
+    float pixel=depth*max(1.,.83/aspect)/uSize.y/max(.30,abs(dot(n,ray)));
     vec3 mat;
     if(landmark)mat=towerGlass(p,n,ray,depth);
     else if(vehicle){
@@ -1019,7 +1047,7 @@ void main(){
       mat=carPaint(vehicleP,id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
     }
     else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id);
-    else if(mode(3.)&&(id==16.||id==17.))mat=shopMaterials(p,n,id);
+    else if(mode(3.)&&(id==16.||id==17.))mat=shopMaterials(p,n,id,pixel);
     else if(mode(3.)&&id==2.)mat=cityFacade(p,n,ray,depth);
     else if(mode(3.)&&id==11.){
       vec2 tiles=abs(fract(p.xz*vec2(2.1,1.43))-.5);
@@ -1027,7 +1055,7 @@ void main(){
       float curb=1.-smoothstep(.01,.085,abs(abs(p.x)-2.94));
       mat=mix(vec3(.29,.276,.248)*(1.-.24*seam),vec3(.45,.43,.36),curb*.62);
     }
-    else mat=surface(p,id,n);
+    else mat=surface(p,id,n,pixel);
     // Use the finer surface normal only for lighting; contact and silhouette keep the geometric normal.
     vec3 shadingNormal=n;
     if(uTerrainReady&&depth<27.){
@@ -1076,7 +1104,7 @@ void main(){
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     if(mode(5.)&&id==5.){
       float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
-      float fronds=smoothstep(.35,.70,fbm(p.xz*4.6+p.y*2.1));
+      float fronds=smoothstep(.35,.70,filteredFbm((p.xz+crownWind(floor((p.xz+3.5)/7.)))*4.6+p.y*2.1,pixel*4.6));
       col+=backlight*fronds*vec3(.10,.135,.026);
     }
     if(mode(1.) && id>7.5 && id<8.5){

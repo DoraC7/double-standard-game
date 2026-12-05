@@ -63,6 +63,77 @@
     const size = gl.getUniformLocation(program, 'uSize');
     const time = gl.getUniformLocation(program, 'uTime');
 
+    // The scene is a full-screen ray march: MSAA on the WebGL context would
+    // only smooth the outer triangle, not the buildings or trees it shades.
+    // Resolve contrast edges from a single scene sample per pixel.
+    const edgeBuffer = gl.createFramebuffer();
+    const edgeTexture = gl.createTexture();
+    const edgeProgram = gl.createProgram();
+    const edgeVertex = compile(gl.VERTEX_SHADER,
+      'attribute vec2 P; varying vec2 uv; void main(){uv=P*.5+.5;gl_Position=vec4(P,0.,1.);}');
+    const edgeFragment = compile(gl.FRAGMENT_SHADER, `
+      precision highp float;
+      uniform sampler2D image;
+      uniform vec2 pixel;
+      varying vec2 uv;
+      float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+      void main(){
+        vec3 center=texture2D(image,uv).rgb;
+        float m=luma(center);
+        float a=luma(texture2D(image,uv+pixel*vec2(-1., 1.)).rgb);
+        float b=luma(texture2D(image,uv+pixel*vec2( 1., 1.)).rgb);
+        float c=luma(texture2D(image,uv+pixel*vec2(-1.,-1.)).rgb);
+        float d=luma(texture2D(image,uv+pixel*vec2( 1.,-1.)).rgb);
+        float lo=min(m,min(min(a,b),min(c,d)));
+        float hi=max(m,max(max(a,b),max(c,d)));
+        if(hi-lo<max(.025,hi*.12)){gl_FragColor=vec4(center,1.);return;}
+        vec2 edge=vec2(c+d-a-b,a+c-b-d);
+        // Restrict the filter to the direction of the edge. Broad blur
+        // would hide the stairs at the cost of roof tiles and windows.
+        float pad=max(.012,(a+b+c+d)*.029);
+        vec2 stepUV=clamp(edge/(min(abs(edge.x),abs(edge.y))+pad),-4.,4.)*pixel;
+        vec3 inner=.5*(texture2D(image,uv-stepUV/6.).rgb+texture2D(image,uv+stepUV/6.).rgb);
+        vec3 outer=.5*inner+.25*(texture2D(image,uv-stepUV*.5).rgb+texture2D(image,uv+stepUV*.5).rgb);
+        float value=luma(outer);
+        gl_FragColor=vec4(mix(center,value<lo||value>hi?inner:outer,.82),1.);
+      }`);
+    gl.attachShader(edgeProgram,edgeVertex);
+    gl.attachShader(edgeProgram,edgeFragment);
+    gl.bindAttribLocation(edgeProgram,position,'P');
+    gl.linkProgram(edgeProgram);
+    gl.deleteShader(edgeVertex);
+    gl.deleteShader(edgeFragment);
+    const edgeLinked=gl.getProgramParameter(edgeProgram,gl.LINK_STATUS);
+    const edgePixel=edgeLinked?gl.getUniformLocation(edgeProgram,'pixel'):null;
+    const edgeUnit=gl.TEXTURE0+2;
+    if(edgeLinked){
+      gl.useProgram(edgeProgram);
+      gl.uniform1i(gl.getUniformLocation(edgeProgram,'image'),2);
+    }
+    // Material maps occupy units 0 and 1. Keep their bindings intact.
+    let edgeReady=false;
+    let renderWidth=0,renderHeight=0;
+    function resize(w,h){
+      canvas.width=w;
+      canvas.height=h;
+      gl.viewport(0,0,w,h);
+      renderWidth=w;
+      renderHeight=h;
+      if(!edgeLinked||!edgeBuffer||!edgeTexture)return;
+      gl.activeTexture(edgeUnit);
+      gl.bindTexture(gl.TEXTURE_2D,edgeTexture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,edgeBuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,edgeTexture,0);
+      edgeReady=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+    }
+
     let request = 0;
     let anchor = null;
     let frame = -1;
@@ -86,17 +157,24 @@
       const scale = Math.min(1, maxWidth / width, maxHeight / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-        gl.viewport(0, 0, w, h);
-      }
+      if(renderWidth!==w||renderHeight!==h)resize(w,h);
+      gl.useProgram(program);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
       gl.uniform1f(time, elapsed);
       // Keep the decorative light in sync with the scene; controls never move.
       body.style.setProperty('--world-light-x', (Math.sin(elapsed * .85) * 29).toFixed(2) + 'px');
       body.style.setProperty('--world-light-y', (Math.cos(elapsed * .63) * 13).toFixed(2) + 'px');
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if(edgeReady){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        gl.useProgram(edgeProgram);
+        gl.activeTexture(edgeUnit);
+        gl.bindTexture(gl.TEXTURE_2D,edgeTexture);
+        gl.uniform2f(edgePixel,1/w,1/h);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        gl.bindTexture(gl.TEXTURE_2D,null);
+      }
       body.classList.add('world-rendered');
     }
     // Only load maps used by this world. Procedural materials are the fallback
@@ -110,6 +188,7 @@
       5: [[0, 'Terrain', 'forest_floor.webp'], [1, 'Bark', 'bark_brown_02.webp']],
       6: [[0, 'Terrain', 'aerial_grass_rock.webp', 'aerial_grass_rock.jpg']]
     }[world] || [];
+    gl.useProgram(program);
     if (textures.length) {
       for (const [unit, key, file, fallback] of textures) {
         const texture = gl.createTexture();
@@ -127,6 +206,7 @@
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
           gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.useProgram(program);
           gl.uniform1i(ready, 1);
           canvas.dataset[key.toLowerCase() + 'Texture'] = 'ready';
           if (world === 1) document.querySelector('#world-attribution').hidden = false;
@@ -184,7 +264,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=24', scriptURL))
+  fetch(new URL('lobby-world.frag?v=25', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
