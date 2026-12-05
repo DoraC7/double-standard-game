@@ -903,12 +903,63 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     float nearGround=1.-smoothstep(1.5,9.,p.y);
     meadow=mix(meadow,field*vec3(.87,1.06,.76),nearGround*.76);
   }
-  if(mode(6.)){
-    float sway=materialBands(vec2(p.x*.6+p.z*.9,p.z*.42),-uTime*1.15);
-    float grassy=smoothstep(.63,.90,n.y)*(1.-smoothstep(7.,13.,p.y));
-    meadow*=1.+grassy*.16*sway;
-  }
   return meadow;
+}
+
+// A short shell above the ground tests only nearby rooted clumps. The
+// vertical cards intersect the viewing ray before it reaches the terrain.
+vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3 light){
+  float reach=(1.-smoothstep(24.,40.,depth))*smoothstep(.65,.91,n.y);
+  if(reach<.01||hit.y>5.5)return col;
+  const float spacing=.93;
+  vec2 along=normalize(ray.xz);
+  vec2 across=vec2(-along.y,along.x);
+  float slope=max(.14,-dot(n,ray));
+  float horizon=max(.2,length(ray.xz));
+  float nearest=depth;
+  vec3 result=col;
+  for(int j=0;j<3;j++){
+    vec3 samplePos=hit-ray*((float(j)*.20+.04)/slope);
+    vec2 cell=floor(samplePos.xz/spacing);
+    float seed=hash(cell+34.);
+    if(seed<.31)continue;
+    vec2 root=(cell+.27+.46*vec2(hash(cell+2.),hash(cell+12.)))*spacing;
+    float shift=dot(root-hit.xz,along)/horizon;
+    float distance=depth+shift;
+    if(distance<=0.||distance>=nearest)continue;
+    vec3 plane=hit+ray*shift;
+    float height=plane.y-ground(root)+.065;
+    float width=dot(plane.xz-root,across);
+    if(abs(width)>.49||height<0.||height>.67)continue;
+    // Pockets of wind pass through fixed clumps. Bend grows toward each tip.
+    vec2 wind=vec2(.77,-.64);
+    float gust=smoothstep(.26,.73,noise(root*.22-wind*uTime*.89));
+    float flutter=.5+.5*sin(uTime*2.7+seed*11.);
+    float bend=dot(wind,across)*(.12+.34*gust+.065*flutter);
+    float cover=0.,tips=0.;
+    for(int k=0;k<4;k++){
+      float blade=float(k);
+      float lengthY=(.27+.32*hash(cell+vec2(blade,5.)))*(.76+.24*seed);
+      float y=height/lengthY;
+      float fan=(blade-1.5)*.16;
+      float axis=fan*(.12+.74*y)+bend*y*y;
+      float halfWidth=mix(.038,.008,clamp(y,0.,1.));
+      float aa=clamp(pixel*.55,.008,.077);
+      float mask=(1.-smoothstep(max(0.,halfWidth-aa),halfWidth+aa,abs(width-axis)))*
+        (1.-smoothstep(.88,1.,y))*smoothstep(.01,.16,y);
+      mask*=halfWidth/(halfWidth+aa*.45);
+      cover=max(cover,mask);
+      tips=max(tips,mask*clamp(y,0.,1.));
+    }
+    if(cover>.045){
+      vec3 base=mix(vec3(.10,.16,.045),vec3(.23,.26,.093),seed);
+      vec3 tip=mix(vec3(.26,.36,.103),vec3(.47,.43,.19),seed*seed);
+      vec3 blade=mix(base,tip,clamp(tips/max(cover,.001),0.,1.))*light;
+      result=mix(col,blade,cover*reach);
+      nearest=distance;
+    }
+  }
+  return result;
 }
 
 void main(){
@@ -1109,6 +1160,7 @@ void main(){
     }
     float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);
     col=mat*(ambient*bounce+.82*lit*shade*light);
+    if(mode(6.)&&id==1.)col=meadowBlades(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
     if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
       float damp=smoothstep(.43,.70,fbm(p.xz*.42));
