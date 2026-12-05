@@ -1165,11 +1165,33 @@ void main(){
       col=mix(col,ash,billow*.80);
     }
   }
-  if(mode(0.)||mode(2.)||mode(5.)){
-    vec2 particle=uv*vec2(87.,67.)+vec2(t*.7,-t*1.7);
-    float mote=step(.92,hash(floor(particle)))*(1.-smoothstep(.07,.21,length(fract(particle)-.5)));
-    float depthFade=mode(0.)?.40:smoothstep(-.31,.02,ray.y)*.58;
-    col+=mote*depthFade*(mode(2.)?vec3(.53,.16,.034):vec3(.12,.19,.18));
+  if((mode(0.)||mode(2.)||mode(5.))&&ray.z<-.14){
+    // Project particles onto two world-space layers. Depth lets a nearby
+    // trunk or reef hide distant motes instead of painting them on the lens.
+    vec3 tint=mode(2.)?vec3(.58,.21,.061):mode(0.)?vec3(.15,.23,.22):vec3(.17,.20,.12);
+    vec2 wind=mode(2.)?vec2(.32,.48):mode(0.)?vec2(.10,.11):vec2(.14,-.075);
+    float lens=max(1.,.83/aspect)/uSize.y;
+    for(int layer=0;layer<2;layer++){
+      float distance=float(layer);
+      float plane=(-2.-distance*15.-origin.z)/ray.z;
+      float visible=id==0.?1.:smoothstep(-.35,.35,depth-plane);
+      if(visible>.001){
+        vec3 point=origin+ray*plane;
+        float spacing=mix(2.85,1.94,distance);
+        vec2 field=(point.xy-wind*t*(1.+distance*.57))/spacing+distance*29.;
+        vec2 cell=floor(field);
+        float seed=hash(cell+17.);
+        vec2 center=.27+.46*vec2(hash(cell+4.),hash(cell+9.));
+        float radius=mix(.014,.035,seed);
+        float pixel=clamp(plane*lens/spacing,.005,.12);
+        float widen=radius+.58*pixel;
+        float falloff=1.-smoothstep(max(0.,radius-.55*pixel),widen,length(fract(field)-center));
+        // Keep approximate coverage as a particle shrinks below one pixel.
+        float opacity=radius*radius/(widen*widen);
+        float heightFade=mode(0.)?.59:smoothstep(.75,4.8,point.y)*.67;
+        col+=tint*falloff*opacity*heightFade*visible*step(.38,seed)*mix(1.,.66,distance);
+      }
+    }
   }
   col*=1.-min(.38,dot(uv,uv)*.16);
   col=max(col,0.);
