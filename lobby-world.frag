@@ -397,7 +397,10 @@ vec2 scene(vec3 p){
       float variation=hash(id+vec2(float(k),17.));
       vec2 tip=branch*(1.14+variation*.66)+branchSide*.16;
       vec3 spray=canopy-vec3(tip.x,(variation-.43)*1.36,tip.y);
-      leaf=min(leaf,length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18));
+      float lobe=length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18);
+      // Blend the foliage at the join instead of leaving isolated sharp lips.
+      float join=max(.33-abs(leaf-lobe),0.)/.33;
+      leaf=min(leaf,lobe)-join*join*.0825;
       if(k<3&&y>h*.48&&y<h+.85&&length(q)<2.9){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
@@ -413,8 +416,8 @@ vec2 scene(vec3 p){
         float lower=length(limb-joint-a*u)-mix(branchWidth,branchWidth*.66,u);
         float upper=length(limb-elbow-b*v)-mix(branchWidth*.66,.021,v);
         float fork=min(lower,upper);
-        float join=max(.105-abs(trunk-fork),0.)/.105;
-        trunk=min(trunk,fork)-join*join*.02625;
+        float forkJoin=max(.105-abs(trunk-fork),0.)/.105;
+        trunk=min(trunk,fork)-forkJoin*forkJoin*.02625;
       }
     }
     if(trunk<hit.x)hit=vec2(trunk,4.);
@@ -424,7 +427,8 @@ vec2 scene(vec3 p){
       float clusters=fbm(crownUV*2.8+id);
       // Keep the broad lobes in the silhouette. Tiny surface detail belongs
       // in filtered shading, not in a distance field that can drop hits.
-      leaf+=.32*(clusters-.57);
+      float fine=1.-smoothstep(22.,52.,-p.z);
+      leaf+=mix(.08,.25,fine)*(clusters-.57);
     }
     leaf*=.57;
     if(leaf<hit.x)hit=vec2(leaf,5.);
@@ -1174,7 +1178,7 @@ void main(){
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
   for(int i=0;i<168;i++){
-    if(!mode(3.)&&i>=(mode(4.)?132:104))break;
+    if(!mode(3.)&&i>=((mode(4.)||mode(5.))?132:104))break;
     if(mode(0.)&&i>=70)break;
     if(mode(6.)&&depth>=alpineFar)break;
     vec2 probe=scene(origin+ray*depth);
