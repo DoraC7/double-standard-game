@@ -527,9 +527,21 @@ vec3 atmosphere(vec3 ray){
   float up=clamp(ray.y*1.65+.16,0.,1.);
   if(mode(1.)){
     vec2 s=ray.xy/(1.2-ray.z)*420.;
-    float star=step(.993,hash(floor(s)))*(1.-smoothstep(.05,.43,length(fract(s)-.5)));
+    vec2 cell=floor(s);
+    float seed=hash(cell);
+    vec2 center=.35+.30*vec2(hash(cell+11.),hash(cell-7.));
+    float magnitude=hash(cell+23.);
+    float radius=mix(.08,.24,pow(magnitude,2.));
+    float footprint=max(420./uSize.y,420./uSize.x)*.65;
+    float widen=min(.32,radius+footprint);
+    // Integrate the footprint instead of switching faint stars on and off
+    // as camera motion moves them between screen pixels.
+    float star=step(.993,seed)*(1.-smoothstep(0.,widen,length(fract(s)-center)));
+    star*=radius*radius/(widen*widen);
+    vec3 starlight=mix(vec3(.66,.80,1.),vec3(1.,.85,.69),hash(cell+37.));
     float dust=pow(fbm(s*.024),4.)*exp(-abs(ray.y+.18+ray.x*.3)*5.);
-    return vec3(.011,.019,.051)+dust*vec3(.35,.44,.72)+star*(.55+.35*sin(uTime*1.6+hash(floor(s))*60.));
+    return vec3(.011,.019,.051)+dust*vec3(.35,.44,.72)
+      +star*starlight*mix(.45,2.3,pow(magnitude,3.));
   }
   vec3 a=vec3(.72,.79,.79),b=vec3(.19,.38,.59);
   if(mode(0.)){a=vec3(.025,.18,.24);b=vec3(.13,.53,.6);}
