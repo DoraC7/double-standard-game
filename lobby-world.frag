@@ -60,7 +60,16 @@ float ground(vec2 p){
   if(mode(5.))return fbm(p*.072)*4.-1.;
   float background=smoothstep(10.,58.,-p.y);
   vec2 slope=vec2(p.x*.055+p.y*.013,p.y*.038);
-  float folds=pow(ridge(slope),3.)*(.58+.42*ridge(slope*2.7));
+  // The near slopes keep their rock folds. In the distance gradually
+  // remove the narrow secondary peaks and round the primary crests.
+  float detail=1.-smoothstep(26.,58.,-p.y);
+  float broad=2.*fbm(slope)-1.;
+  float rounded=1.-(sqrt(broad*broad+.012)-.109545);
+  float crest=mix(rounded,1.-abs(broad),detail);
+  // Alternate high summits and broad saddles at valley scale.
+  float secondary=mix(.77,1.,noise(vec2(p.x*.044,p.y*.027)+18.));
+  if(detail>0.)secondary=mix(secondary,.58+.42*ridge(slope*2.7),detail);
+  float folds=crest*crest*crest*secondary;
   return fbm(p*.04)*3.+background*(4.+24.*folds);
 }
 
@@ -1048,12 +1057,17 @@ void main(){
       }
     }
   }else{
+  // Beyond this plane the alpine terrain has no rocks. Give the far
+  // heightfield its own fixed starting point, independent of the near
+  // march's step budget, so adjacent rays cannot leave isolated sky holes.
+  float alpineFar=mode(6.)?(-30.-origin.z)/ray.z:104.;
   // Shallow city rays can cross several guarded lots before reaching a
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
   for(int i=0;i<168;i++){
     if(!mode(3.)&&i>=104)break;
     if(mode(0.)&&i>=70)break;
+    if(mode(6.)&&depth>=alpineFar)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
     // Thin fins need a tighter hit than the terrain, which can tolerate a wider shell.
@@ -1069,7 +1083,49 @@ void main(){
     depth+=max(fishProbe?.016:.045,probe.x*.83);
     if(depth>103.)break;
   }
-    if(id==0.&&((mode(2.)&&ray.y<.26)||(mode(5.)&&ray.y<-.035)||(mode(6.)&&ray.y<.48))){
+    if(id==0.&&mode(6.)){
+      float nearDepth=alpineFar;
+      // If the near march ran out just before the handoff, overlap its
+      // tail. A missed near-ground crossing must still occlude the sky.
+      if(depth<alpineFar)nearDepth=max(.3,depth-2.);
+      float closest=1e3,closestDepth=0.;
+      for(int j=0;j<96;j++){
+        if(nearDepth>158.)break;
+        vec3 at=origin+ray*nearDepth;
+        // Height never exceeds this envelope; ascending rays above the
+        // final 31-unit ceiling cannot meet a crest later on.
+        if(ray.y>0.&&at.y>31.)break;
+        float envelope=3.+28.*smoothstep(10.,58.,-at.z);
+        if(at.y<=envelope+.3){
+          float gap=at.y-ground(at.xz);
+          if(gap<closest){
+            closest=gap;
+            closestDepth=nearDepth;
+          }
+          if(gap<=0.){
+            float lo=max(.3,nearDepth-1.45),hi=nearDepth;
+            for(int k=0;k<6;k++){
+              float mid=(lo+hi)*.5;
+              vec3 q=origin+ray*mid;
+              if(q.y>ground(q.xz))lo=mid;else hi=mid;
+            }
+            depth=hi;
+            id=1.;
+            break;
+          }
+        }
+        nearDepth+=1.45;
+      }
+      // Approximate partial pixel coverage where the ray just grazes the
+      // skyline. Preserve the edge, not a bright one-pixel halo.
+      float footprint=closestDepth*max(1.,.83/aspect)/uSize.y;
+      if(id==0.&&closest<footprint*.78){
+        id=1.;
+        depth=closestDepth;
+        coverage=.5*(1.-smoothstep(0.,footprint*.78,closest));
+      }
+    }
+    if(id==0.&&((mode(2.)&&ray.y<.26)||(mode(5.)&&ray.y<-.035))){
       // After the main march, test the actual terrain so shallow rays do not
       // expose the sky through mountain folds or gaps in the forest floor.
       float nearDepth=depth;
@@ -1087,7 +1143,7 @@ void main(){
           break;
         }
         nearDepth=depth;
-        depth+=(mode(2.)||mode(6.))?1.65:2.4;
+        depth+=mode(2.)?1.65:2.4;
         if(depth>131.)break;
       }
     }
@@ -1204,7 +1260,7 @@ void main(){
     }
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
-    if(mode(1.)) col=mix(sky,col,coverage);
+    if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
   }
   if(mode(2.) && ray.z<-.1){
     // Composite three world-space slices back to front. Each rises from the
