@@ -1234,6 +1234,28 @@ void main(){
     depth+=max(fishProbe?.016:preciseRural?.012:.045,probe.x*.83);
     if(depth>103.)break;
   }
+    if(id==0.&&mode(0.)&&ray.y<-.025){
+      // Grazing rays can exhaust the near march while descending between
+      // reefs. Trace just the heightfield from its conservative upper bound
+      // so the solid seabed does not disappear behind otherwise intact rocks.
+      float lo=max(.3,(1.45-origin.y)/ray.y);
+      for(int j=0;j<72;j++){
+        float hi=lo+1.5;
+        if(hi>113.)break;
+        vec3 at=origin+ray*hi;
+        if(at.y<=ground(at.xz)){
+          for(int k=0;k<6;k++){
+            float mid=(lo+hi)*.5;
+            vec3 q=origin+ray*mid;
+            if(q.y>ground(q.xz))lo=mid;else hi=mid;
+          }
+          depth=hi;
+          id=1.;
+          break;
+        }
+        lo=hi;
+      }
+    }
     if(id==0.&&mode(6.)){
       float nearDepth=alpineFar;
       // If the near march ran out just before the handoff, overlap its
@@ -1441,6 +1463,9 @@ void main(){
     }
     vec3 haze=mode(1.)?sky:mix(sky,atmosphere(normalize(vec3(ray.x,.08,ray.z))),.48);
     col=mix(col,haze,fog);
+    // At the finite seabed range, converge to the *same* open-water
+    // color a missed ray uses, rather than drawing a dark cutoff line.
+    if(mode(0.)&&(id==1.||id==14.))col=mix(col,sky,smoothstep(67.,110.,depth));
     if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
   }
   if(mode(2.) && ray.z<-.1){
