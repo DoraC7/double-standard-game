@@ -791,6 +791,15 @@ vec3 mapRelief(vec3 n,vec2 uv,float height){
   float dy=dot(texture2D(uTerrain,uv+vec2(0.,.0039)).rgb,luma)-h;
   return normalize(n-height*(bitangent*dx+tangent*dy));
 }
+// Sample clouds on the sphere itself; longitude does not wrap through
+// the noise and the pole does not pinch a rectangular cloud texture.
+float orbitalCloud(vec3 q){
+  vec3 weights=pow(abs(q),vec3(2.));
+  vec3 p=q*vec3(6.2,10.5,6.2);
+  return dot(weights,vec3(fbm(p.zy+vec2(3.2,7.6)),
+                           fbm(p.xz+vec2(8.1,2.9)),
+                           fbm(p.xy+vec2(5.5,9.8))));
+}
 // One projected light field for all submerged surfaces. The slight
 // height offset projects the same ribbons over rock ledges and nearby sand.
 float seabedCaustic(vec3 p,float pixel){
@@ -848,7 +857,6 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
   }
   if(mode(1.)&&id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
-    vec2 v=q.xy*5.+q.z*3.;
     float longitude=atan(q.z,q.x)+uTime*.045;
     vec2 globe=vec2(longitude,asin(q.y));
     float land=fbm(globe*3.)+.13*noise(globe*19.);
@@ -858,16 +866,19 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     col+=shore*vec3(.018,.15,.16);
     col=mix(col,vec3(.81,.86,.91),smoothstep(.84,.99,abs(q.y)+noise(globe*8.)*.12));
     if(mode(1.)&&uEarthReady) col=texture2D(uEarth,globeUV(q,uTime*.006)).rgb;
-    // Cloud bands shear gently with latitude; only the underlying globe uses the Earth map.
-    vec2 cloudUV=globe*vec2(3.0,5.2);
-    cloudUV.x+=sin(q.y*12.)*.35+uTime*.022;
-    float cloud=fbm(cloudUV)+.10*noise(v*9.);
-    // Denser cloud systems cast a small offset shadow before their own bright tops.
-    float deck=smoothstep(.51,.77,cloud);
-    float cloudShadow=smoothstep(.51,.73,fbm(cloudUV+vec2(.12,-.055)));
-    col*=1.-cloudShadow*.19*(1.-deck);
-    vec3 white=mix(vec3(.55,.65,.75),vec3(.94,.95,.97),smoothstep(.48,.76,cloud));
-    return mix(col,white,deck*.87);
+    // Rotate with the planet, then let clouds drift at different rates
+    // by latitude. The shadow samples the same field, offset toward the sun.
+    float spin=uTime*(.041+.018*(1.-q.y*q.y))+.29*sin(q.y*8.);
+    vec3 wind=q;
+    wind.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*q.xz;
+    float cloud=orbitalCloud(wind);
+    vec3 lightOffset=normalize(q+vec3(-.046,.024,.022));
+    lightOffset.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*lightOffset.xz;
+    float deck=smoothstep(.47,.69,cloud);
+    float cloudShadow=smoothstep(.49,.68,orbitalCloud(lightOffset));
+    col*=1.-cloudShadow*.21*(1.-deck);
+    vec3 white=mix(vec3(.55,.65,.75),vec3(.94,.95,.97),smoothstep(.46,.73,cloud));
+    return mix(col,white,deck*.88);
   }
 
   if(id==6.){
