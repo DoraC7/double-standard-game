@@ -791,6 +791,20 @@ vec3 mapRelief(vec3 n,vec2 uv,float height){
   float dy=dot(texture2D(uTerrain,uv+vec2(0.,.0039)).rgb,luma)-h;
   return normalize(n-height*(bitangent*dx+tangent*dy));
 }
+// One projected light field for all submerged surfaces. The slight
+// height offset projects the same ribbons over rock ledges and nearby sand.
+float seabedCaustic(vec3 p,float pixel){
+  vec2 q=(p.xz+p.y*vec2(.52,-.29))*.63;
+  q+=vec2(uTime*.21,-uTime*.13);
+  vec2 wave=q+vec2(.48*sin(q.y*1.31+uTime*.28),
+                    .34*sin(q.x*.91-uTime*.19));
+  float a=abs(sin(wave.x+cos(wave.y*1.38))+sin(wave.y));
+  float b=abs(sin(wave.x*1.61-wave.y*.83)+cos(wave.y*1.19+uTime*.34));
+  float width=clamp(pixel*.72,.015,.34);
+  float primary=(1.-smoothstep(max(0.,.054-width),.14+width,a))*.14/(.14+width);
+  float secondary=(1.-smoothstep(max(0.,.037-width),.105+width,b))*.105/(.105+width);
+  return (.75*primary+.38*secondary)*mix(.86,1.12,noise(q*.66));
+}
 vec3 surface(vec3 p,float id,vec3 n,float pixel){
   vec2 footprint=p.xz;
   float texture=fbm(footprint*.8);
@@ -808,9 +822,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
       float fissure=1.-smoothstep(.035,.27,abs(strata+.18*texture));
       vec3 basalt=mix(vec3(.13,.21,.21),vec3(.26,.37,.35),texture);
       rock=mix(basalt,vec3(.28,.38,.21),algae*.56)*(1.-.20*fissure);
-      vec2 wave=p.xz*.53+vec2(p.y*.46+uTime*.31,p.y*.22);
-      float refracted=1.-smoothstep(.02,.31,abs(sin(wave.x+cos(wave.y*1.42))+sin(wave.y)));
-      rock+=vec3(.088,.17,.16)*refracted*smoothstep(-.05,.85,n.y);
+
     }
     if(mode(6.)){
       vec2 face=p.xz+vec2(.61,.38)*p.y;
@@ -962,13 +974,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
       vec3 grains=texture2D(uTerrain,footprint*.22).rgb;
       sand=mix(sand,grains*vec3(.60,.72,.69),.78);
     }
-    vec2 current=footprint*.50+vec2(sin(uTime*.5),cos(uTime*.38));
-    float caustics=1.-smoothstep(.03,.20,abs(sin(current.x+cos(current.y*1.4))+sin(current.y)));
-    // A second moving wavefront crosses the first; ripples bend the light rather than slide a stripe.
-    float interference=1.-smoothstep(.020,.15,abs(sin(current.x*1.63-current.y*.83)+cos(current.y*1.17+uTime*.43)));
-    float rippleFade=smoothstep(.1,.94,n.y);
-    float lightWeb=(.58*caustics*caustics+.44*interference)*rippleFade;
-    return sand+lightWeb*vec3(.18,.32,.27);
+    return sand;
   }
   if(mode(2.)){
     float bank=p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36);
@@ -1429,6 +1435,11 @@ void main(){
       col+=glint*light*damp*.17;
     }
     if(mode(0.)){
+      if(id==1.||id==14.){
+        float incidence=max(0.,dot(n,normalize(vec3(.33,.89,-.20))));
+        float caustic=seabedCaustic(p,pixel)*incidence*sqrt(shade)*exp(-depth*.012);
+        col+=vec3(.129,.28,.25)*caustic;
+      }
       // Water filters red preferentially as the distance to the object grows.
       col*=exp(-depth*vec3(.042,.014,.009))*vec3(.75,.98,1.);
       if(fish){
