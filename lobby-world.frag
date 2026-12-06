@@ -214,6 +214,43 @@ vec2 cityCar(vec3 q,float taxi){
   return wheel<d?vec2(wheel,12.+taxi):vec2(d,7.+taxi);
 }
 
+// The foreground hatchback follows the road grade, rather than sliding
+// through it with its wheelbase fixed parallel to the horizon.
+vec3 ruralCarAxes(vec3 p,float center,out mat2 roadRotation){
+  float front=ground(vec2(.63,center-.85));
+  float rear=ground(vec2(.63,center+.85));
+  float pitch=atan((front-rear)/1.7);
+  vec3 q=vec3(p.x-.63,p.y-(front+rear)*.5,center-p.z);
+  roadRotation=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch));
+  q.yz=roadRotation*q.yz;
+  return q;
+}
+
+vec2 ruralCar(vec3 q){
+  float bound=box(q-vec3(0.,.45,0.),vec3(.66,.45,1.33));
+  if(bound>.27)return vec2(bound,7.);
+  // Taper both bumpers in plan, then round the rear shoulder at the hatch.
+  float taper=.095*smoothstep(.66,1.28,abs(q.z));
+  vec3 panel=vec3(abs(q.x)+taper,q.y,q.z);
+  float body=roundBox(panel-vec3(0.,.352,.02),vec3(.573,.215,1.25),.123);
+  float bumper=roundBox(panel-vec3(0.,.247,-1.10),vec3(.563,.105,.19),.082);
+  float shoulder=roundBox(panel-vec3(0.,.480,-.29),vec3(.532,.107,.83),.088);
+  body=min(min(body,bumper),shoulder);
+  float apron=max(abs(q.x)+max(0.,q.y-.54)*.55-.480,abs(q.y-.65)-.238);
+  float screen=q.z+.96*(q.y-.49)-.55;
+  float hatch=-q.z+.66*(q.y-.49)-1.12;
+  float cabin=max(max(apron,screen*.72),hatch*.83)*.82-.023;
+  // Cut wheel openings through the outer panel; keep a visible sidewall
+  // and a narrow air gap between the rubber and the painted arch.
+  float axle=length(vec2(abs(q.z-.015)-.81,q.y-.215));
+  float arch=max(axle-.262,.38-abs(q.x));
+  float shell=max(min(body,cabin),-arch);
+  float tire=roundBox(vec3(abs(q.x)-.507,axle,0.),vec3(.087,.212,.05),.03);
+  float mirror=roundBox(vec3(abs(q.x),q.y,q.z)-vec3(.55,.60,.35),vec3(.079,.042,.065),.032);
+  float d=min(shell,mirror);
+  return tire<d?vec2(tire,12.):vec2(d,7.);
+}
+
 // Broken, embedded rock profiles give sand, lava and meadow their own real foreground depth.
 float outcrop(vec3 q,vec3 scale,float seed){
   q/=scale;
@@ -420,10 +457,16 @@ vec2 scene(vec3 p){
   if(mode(4.)){
     float z=mod(p.z+uTime*2.+2.,27.)-13.5;
     float center=p.z-z;
-    vec2 car=cityCar(vec3(p.x-.63,p.y-ground(vec2(.63,center)),-z),0.);
-    // Keep the traffic in the visible valley; distant repeated copies otherwise
-    // intersect the ray-march horizon after the terrain has fallen back to a plane.
-    if(center>-42.&&car.x<hit.x)hit=vec2(car.x,car.y>11.5?12.:7.);
+    // Keep repeated traffic in the visible valley. Reject points outside
+    // its lane before sampling the road grade under both axles.
+    if(center>-42.){
+      float lane=box(vec3(p.x-.63,p.y-1.95,z),vec3(.68,2.60,1.39));
+      if(lane<min(hit.x,.31)){
+        mat2 roadRotation;
+        vec2 car=ruralCar(ruralCarAxes(p,center,roadRotation));
+        if(car.x<hit.x)hit=car;
+      }else if(lane>0.)hit.x=min(hit.x,lane);
+    }
   }
   return hit;
 }
@@ -664,6 +707,47 @@ vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray){
   if(abs(q.z)>1.18)paint=mix(paint,vec3(.69,.70,.65),plate);
   if(tax>.5&&q.y>.793)paint=vec3(.93,.73,.35);
   return paint;
+}
+
+vec3 ruralCarPaint(vec3 q,float id,vec3 n,vec3 ray,float pixel){
+  if(id==12.){
+    vec2 wheel=vec2(abs(q.z-.015)-.81,q.y-.215);
+    float r=length(wheel);
+    float spin=atan(wheel.y,wheel.x)+sign(q.z-.015)*uTime*(2./.212);
+    float spokes=mix(pow(abs(cos(spin*2.5)),4.),.42,smoothstep(.012,.045,pixel));
+    float side=smoothstep(.58,.88,abs(n.x));
+    float hub=(1.-smoothstep(.130,.151,r))*side;
+    float ring=smoothstep(.116,.132,r);
+    vec3 alloy=mix(vec3(.16,.18,.19),vec3(.54,.58,.60),max(ring,spokes));
+    return mix(vec3(.043,.048,.051),alloy,hub);
+  }
+  float view=clamp(dot(n,-ray),0.,1.);
+  vec3 reflection=reflect(ray,n);
+  float sky=smoothstep(-.32,.43,reflection.y);
+  vec3 paint=mix(vec3(.19,.32,.37),vec3(.39,.55,.59),sky);
+  paint+=vec3(.27,.34,.36)*exp(-12.*abs(reflection.y-.15))*pow(1.-view,.8)*.55;
+
+  float rear=smoothstep(.48,.79,-q.z)*smoothstep(.29,.76,-n.z);
+  float side=smoothstep(.54,.88,abs(n.x));
+  float trim=max(.012,min(.06,pixel*.52));
+  float belt=smoothstep(.535-trim,.535+trim,q.y);
+  float roof=1.-smoothstep(.79-trim,.83+trim,q.y);
+  float pillar=1.-smoothstep(.03,.072+trim,abs(q.z+.08));
+  float glass=belt*roof*(1.-side*pillar);
+  float rearGlass=1.-smoothstep(.335,.393,abs(q.x));
+  glass*=mix(1.,rearGlass,rear);
+  paint=mix(paint,mix(vec3(.056,.092,.117),vec3(.23,.38,.44),sky),glass*.96);
+
+  // Lamps curve around the rear corner, with a narrow clear centre section.
+  float lamp=(1.-smoothstep(.060,.083+trim,abs(q.y-.430)))*
+    smoothstep(.258,.332,abs(q.x))*smoothstep(.96,1.07,-q.z);
+  float lensStripe=1.-smoothstep(.009,.023+trim,abs(q.y-.423));
+  paint=mix(paint,mix(vec3(.77,.070,.057),vec3(.92,.36,.18),lensStripe*.66),lamp);
+  float plate=(1.-smoothstep(.139,.161+trim,abs(q.x)))*
+    (1.-smoothstep(.036,.052+trim,abs(q.y-.347)))*smoothstep(1.18,1.23,-q.z);
+  float lower=(1.-smoothstep(.24,.295,q.y))*smoothstep(1.09,1.21,-q.z);
+  paint=mix(paint,vec3(.084,.100,.105),lower*.77);
+  return mix(paint,vec3(.68,.70,.64),plate*.88);
 }
 
 vec3 mapRelief(vec3 n,vec2 uv,float height){
@@ -1095,10 +1179,10 @@ void main(){
     if(mode(6.)&&depth>=alpineFar)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
-    bool roofProbe=mode(4.)&&(probe.y==15.||probe.y==2.);
+    bool preciseRural=mode(4.)&&(probe.y==15.||probe.y==2.||probe.y==7.||probe.y==12.);
     // Keep the distance shell on thin silhouettes smaller than their bevels.
     float hitWidth=fishProbe?.012+depth*.00026:
-      roofProbe?.009+depth*.00016:.035+depth*.00065;
+      preciseRural?.009+depth*.00016:.035+depth*.00065;
     if(probe.x<hitWidth){
       id=probe.y;
       if(mode(3.)&&id==3.){
@@ -1107,7 +1191,7 @@ void main(){
       }
       break;
     }
-    depth+=max(fishProbe?.016:roofProbe?.012:.045,probe.x*.83);
+    depth+=max(fishProbe?.016:preciseRural?.012:.045,probe.x*.83);
     if(depth>103.)break;
   }
     if(id==0.&&mode(6.)){
@@ -1210,8 +1294,8 @@ void main(){
     vec3 p=origin+ray*depth;
     bool landmark=mode(3.)&&id==3.;
     bool fish=mode(0.)&&id==6.;
-    bool ruralRoof=mode(4.)&&id==15.;
-    vec2 e=vec2(fish?.024:landmark?.021:ruralRoof?.018:mode(3.)?.043:.062,0);
+    bool ruralFine=mode(4.)&&(id==15.||id==7.||id==12.);
+    vec2 e=vec2(fish?.024:landmark?.021:ruralFine?.018:mode(3.)?.043:.062,0);
     vec3 n;
     if(mode(1.)){
       vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
@@ -1226,14 +1310,18 @@ void main(){
     vec3 mat;
     if(landmark)mat=towerGlass(p,n,ray,depth);
     else if(vehicle){
-      vec3 vehicleP;
-      if(mode(3.)) vehicleP=carAxes(p,sign(p.x));
-      else{
+      if(mode(3.)){
+        float direction=-sign(p.x);
+        mat=carPaint(carAxes(p,sign(p.x)),id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
+      }else{
         float z=mod(p.z+uTime*2.+2.,27.)-13.5;
-        vehicleP=vec3(p.x-.63,p.y-ground(vec2(.63,p.z-z)),-z);
+        float center=p.z-z;
+        mat2 roadRotation;
+        vec3 local=ruralCarAxes(p,center,roadRotation);
+        vec2 localNormal=roadRotation*vec2(n.y,-n.z);
+        vec2 localRay=roadRotation*vec2(ray.y,-ray.z);
+        mat=ruralCarPaint(local,id,vec3(n.x,localNormal),vec3(ray.x,localRay),pixel);
       }
-      float direction=mode(3.)?-sign(p.x):-1.;
-      mat=carPaint(vehicleP,id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
     }
     else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id);
     else if(mode(3.)&&(id==16.||id==17.))mat=shopMaterials(p,n,id,pixel);
