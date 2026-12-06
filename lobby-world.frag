@@ -56,7 +56,14 @@ float ground(vec2 p){
     return fbm(p*.065)*2.1-.9+max(0.,17.-r*.59+flutes*smoothstep(2.,11.,r))-4.1*exp(-r*r*.054);
   }
   if(mode(3.))return -.6;
-  if(mode(4.))return -.45+fbm(p*.06)*1.4+max(0.,-p.y-24.)*.075*ridge(p*.043);
+  if(mode(4.)){
+    float far=smoothstep(35.,76.,-p.y);
+    float valley=-.45+fbm(p*.06)*1.4+clamp(-p.y-24.,0.,26.)*.075*ridge(p*.043);
+    vec2 hills=vec2(p.x*.034,p.y*.027);
+    float shoulders=smoothstep(4.,42.,abs(p.x));
+    float rise=(.95+4.6*shoulders)*(.4+.6*noise(hills));
+    return mix(valley,rise,far);
+  }
   if(mode(5.))return fbm(p*.072)*4.-1.;
   float background=smoothstep(10.,58.,-p.y);
   vec2 slope=vec2(p.x*.055+p.y*.013,p.y*.038);
@@ -309,8 +316,18 @@ vec2 scene(vec3 p){
       float wall=box(house-vec3(0.,(h-.48)*.5,0.),vec3(halfSize.x,(h+.48)*.5,halfSize.y));
       float gable=house.y-h+abs(house.x)*.38-halfSize.x*.38;
       wall=min(wall,max(max(abs(house.z)-halfSize.y,abs(house.x)-halfSize.x),max(gable,h-house.y))*.91);
-      float roof=max(max(abs(house.z)-halfSize.y-.22,abs(house.x)-halfSize.x-.24),abs(gable)*.92-.085);
-      float ridgeCap=max(abs(house.z)-halfSize.y-.31,length(vec2(house.x,house.y-h-halfSize.x*.38))-.13);
+      // Measure the roof in pitch space: the clay slab has an actual fascia
+      // and a small bevel, not the squared-off ends of an infinite plane.
+      vec2 slope=vec2(abs(house.x),house.y-h-halfSize.x*.38);
+      vec2 pitch=mat2(.9348,.3552,-.3552,.9348)*slope;
+      float run=(halfSize.x+.24)/.9348;
+      float roof=roundBox(vec3(pitch.x-run*.44,pitch.y,house.z),
+        vec3(run*.56,.093,halfSize.y+.22),.035);
+      // Keep the ridge tile seated inside the slab with recessed, rounded ends.
+      float ridgeY=h+halfSize.x*.38;
+      float ridgeEnd=halfSize.y+.14;
+      float ridgeCap=segment(house,vec3(0.,ridgeY-.005,-ridgeEnd),
+        vec3(0.,ridgeY-.005,ridgeEnd))-.103;
       float sill=box(house-vec3(0.,.10,0.),vec3(halfSize.x+.13,.14,halfSize.y+.09));
       float building=min(wall,sill);
       float tiles=min(roof,ridgeCap);
@@ -776,7 +793,11 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
         vec3 clay=vec3(.45,.18,.125)*(1.-.28*strip);
         if(uTerrainReady)clay=mix(clay,texture2D(uTerrain,tr).rgb*vec3(1.08,.82,.72),
           .84*(1.-smoothstep(.08,.52,pixel)));
-        return clay*(.86+.18*fbm(q*.95));
+        // Tile texture stays on the pitched surface, not on the shaded
+        // vertical trim or soffit. Preserve low-frequency color at distance.
+        float face=smoothstep(.36,.76,n.y);
+        float variation=filteredFbm(q*.95,pixel*.95);
+        return mix(vec3(.175,.108,.077)*(1.+variation*.3),clay*(.86+.18*variation),face);
       }
       vec3 plaster=mix(vec3(.59,.53,.42),vec3(.79,.74,.59),rnd);
       float weather=filteredFbm(vec2(q.x+q.y,y)*3.8,pixel*3.8);
@@ -874,6 +895,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     float road=abs(p.x);
     vec3 gravel=vec3(.28,.285,.25)*(.81+grain*.39);
     float rows=smoothstep(.36,.64,abs(sin(p.x*4.7+p.z*.23)));
+    rows=mix(rows,.65,smoothstep(.16,.67,pixel));
     float bund=max(1.-smoothstep(.04,.12,abs(fract(p.x*.17)-.5)),
                    1.-smoothstep(.012,.046,abs(fract(p.z*.088)-.5)));
     vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
@@ -887,8 +909,11 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     water+=vec3(.051,.083,.094)*mix(smoothstep(.28,.87,ripple),.23,smoothstep(.085,.28,pixel));
     float shoots=smoothstep(.25,.72,bandNoise(p.xz*vec2(18.,8.),pixel*18.));
     vec3 field=mix(water,rice*(.66+.52*shoots),rows);
-    field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund);
-    return mix(gravel,field,smoothstep(1.38,1.65,road));
+    field=mix(field,vec3(.34,.31,.19)*(1.+texture*.25),bund*(1.-smoothstep(.15,.54,pixel)));
+    vec3 cultivated=mix(gravel,field,smoothstep(1.38,1.65,road));
+    // Crop rows give way to foothills instead of wrapping up the skyline.
+    vec3 hillside=mix(vec3(.25,.32,.22),vec3(.38,.42,.27),filteredFbm(p.xz*.09,pixel*.09));
+    return mix(cultivated,hillside,smoothstep(37.,70.,-p.z));
   }
   vec3 grass=mix(vec3(.10,.23,.087),vec3(.43,.50,.19),texture);
   if(mode(6.)){
@@ -1065,13 +1090,15 @@ void main(){
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
   for(int i=0;i<168;i++){
-    if(!mode(3.)&&i>=104)break;
+    if(!mode(3.)&&i>=(mode(4.)?132:104))break;
     if(mode(0.)&&i>=70)break;
     if(mode(6.)&&depth>=alpineFar)break;
     vec2 probe=scene(origin+ray*depth);
     bool fishProbe=mode(0.)&&probe.y==6.;
-    // Thin fins need a tighter hit than the terrain, which can tolerate a wider shell.
-    float hitWidth=fishProbe?.012+depth*.00026:.035+depth*.00065;
+    bool roofProbe=mode(4.)&&(probe.y==15.||probe.y==2.);
+    // Keep the distance shell on thin silhouettes smaller than their bevels.
+    float hitWidth=fishProbe?.012+depth*.00026:
+      roofProbe?.009+depth*.00016:.035+depth*.00065;
     if(probe.x<hitWidth){
       id=probe.y;
       if(mode(3.)&&id==3.){
@@ -1080,7 +1107,7 @@ void main(){
       }
       break;
     }
-    depth+=max(fishProbe?.016:.045,probe.x*.83);
+    depth+=max(fishProbe?.016:roofProbe?.012:.045,probe.x*.83);
     if(depth>103.)break;
   }
     if(id==0.&&mode(6.)){
@@ -1147,9 +1174,31 @@ void main(){
         if(depth>131.)break;
       }
     }
-    // Keep the ground continuous at grazing angles beyond the finite march budget.
-    if(id==0. && (mode(3.)||mode(4.)) && ray.y<-.012){
-      float plane=((mode(3.)?-.6:-.18)-origin.y)/ray.y;
+    // Cross the real valley surface beyond the house lots. A flat-plane
+    // substitute leaves small foreground hill crests floating above it.
+    if(id==0.&&mode(4.)&&ray.z<-.12&&ray.y<.07){
+      float start=(-42.-origin.z)/ray.z;
+      float lo=max(.3,min(start,depth)-1.5);
+      for(int j=0;j<65;j++){
+        float hi=lo+2.1;
+        vec3 q=origin+ray*hi;
+        if(hi>150.||(ray.y>0.&&q.y>5.7))break;
+        if(q.y<=ground(q.xz)){
+          for(int k=0;k<6;k++){
+            float mid=(lo+hi)*.5;
+            vec3 at=origin+ray*mid;
+            if(at.y>ground(at.xz))lo=mid;else hi=mid;
+          }
+          depth=hi;
+          id=1.;
+          break;
+        }
+        lo=hi;
+      }
+    }
+    // The city is flat beyond the finite block geometry.
+    if(id==0.&&mode(3.)&&ray.y<-.012){
+      float plane=(-.6-origin.y)/ray.y;
       if(plane<246.){
         depth=plane;
         id=1.;
@@ -1161,7 +1210,8 @@ void main(){
     vec3 p=origin+ray*depth;
     bool landmark=mode(3.)&&id==3.;
     bool fish=mode(0.)&&id==6.;
-    vec2 e=vec2(fish?.024:landmark?.021:mode(3.)?.043:.062,0);
+    bool ruralRoof=mode(4.)&&id==15.;
+    vec2 e=vec2(fish?.024:landmark?.021:ruralRoof?.018:mode(3.)?.043:.062,0);
     vec3 n;
     if(mode(1.)){
       vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
