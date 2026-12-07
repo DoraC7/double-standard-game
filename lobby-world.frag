@@ -305,23 +305,30 @@ vec2 terrainProp(vec3 p){
 }
 
 vec3 fishSpace(vec3 p,float school){
-  // Stagger the shoal in screen space as well as depth; the closest fish stays in its cell.
+  // Each fish steers along its own loop rather than sliding sideways.
   float side=mod(school,2.)*2.-1.;
-  float phase=uTime*.36+school*.91;
   float lead=1.-step(1.5,school);
-  float lane=mix(side*(2.8+school*.72),-1.,lead);
-  // Stay in the depth cell while banking into the current. Offset the
-  // vertical and depth phases so the shoal does not move like one sheet.
-  vec3 q=p-vec3(lane+sin(phase)*mix(1.72,1.3,lead),
-    4.1+school*.28+side*.78+sin(phase+.75)*.43,
-    -school*6.-.5+.51*sin(phase-.95));
-  float yaw=.24+.24*cos(phase-.75);
-  q.xz=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw))*q.xz;
-  float bank=.18*sin(phase-.8);
+  float pace=.53+school*.042;
+  float beat=uTime*(4.4+school*.36)+school*1.72;
+  // A short surge follows each stroke; the phase stays monotonic.
+  float phase=uTime*pace+school*.96+.042*sin(beat-.72);
+  float span=mix(1.78,2.34,lead);
+  float arc=mix(.61,.68,lead)*side;
+  float lane=mix(side*(2.25+school*.63),-1.,lead);
+  vec3 q=p-vec3(lane+span*sin(phase),
+    4.25+school*.23+side*.62+.47*sin(phase+.55)+.035*sin(beat),
+    -school*6.-1.+arc*cos(phase));
+  vec2 heading=normalize(vec2(span*cos(phase),-arc*sin(phase)));
+  q.xz=vec2(-dot(q.xz,heading),dot(q.xz,vec2(heading.y,-heading.x)));
+  float pitch=.23*cos(phase+.55);
+  q.xy=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch))*q.xy;
+  float bank=side*(.24*abs(sin(phase))+.061*sin(beat));
   q.yz=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*q.yz;
-  q/=mix(.90+hash(vec2(school,3.))*.29,1.42,lead);
-  // Bend geometry and skin together, including the forked tail.
-  q.z+=smoothstep(-.28,1.35,q.x)*.16*sin(uTime*(3.65+school*.11)+school-q.x*2.4);
+  q/=mix(.94+hash(vec2(school,3.))*.25,1.43,lead);
+  // The wave runs down the body and opens out into the forked tail.
+  float flex=smoothstep(-.67,1.43,q.x);
+  q.z+=mix(.023,.36,flex)*sin(beat-q.x*2.65);
+  q.y+=.044*flex*sin(beat-q.x*2.65+1.4);
   return q;
 }
 
@@ -485,8 +492,10 @@ vec2 scene(vec3 p){
       float tail=max(abs(fin.z)-mix(.045,.021,smoothstep(0.,.36,fin.x)),fork)*.79;
       float dorsal=max(abs(f.z+f.y*.14)-.035,
         max(abs(f.x-.14)*.87+abs(f.y-.31)*1.24-.25,f.y-.49+f.x*.21));
-      float pectoral=max(abs(abs(f.z)-.13-f.x*.14)-.036,
-        abs(f.x-.25)*1.29+abs(f.y+.15)*1.75-.22);
+      float finStroke=.49*sin(uTime*4.6+school*1.72);
+      float finSpan=max(0.,abs(f.z)-.13);
+      float pectoral=max(abs(f.y+.13+finSpan*(.38+finStroke))-.038,
+        abs(f.x-.17-finSpan*.78)*1.34+abs(finSpan-.10)*1.23-.19);
       float silhouette=min(fish,min(min(stem,tail),min(dorsal,pectoral)));
       if(silhouette<hit.x)hit=vec2(silhouette*.92,6.);
     }

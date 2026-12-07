@@ -5,7 +5,7 @@
   if (!button || !Audio) return;
   // Low/high cut, bed volume, tone, accent interval and pitch.
   const profiles = [
-    [55,340,.27,45,7,120], [35,240,.16,55,8,360],
+    [68,690,.42,61,5,365], [35,240,.16,55,8,360],
     [40,780,.32,34,3,82], [140,920,.23,58,4,220],
     [350,2300,.12,0,4,1550], [640,3600,.14,0,2,2300],
     [120,1100,.22,0,6,630],
@@ -13,7 +13,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let ctx, master, timer, enabled = false;
+  let ctx, master, timer, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -35,7 +35,10 @@
   function build() {
     const [low, high, amount, tone, interval, pitch] = profiles[Number(document.body.dataset.world)] || profiles[0];
     master = ctx.createGain();
-    master.gain.value = .19;
+    const world = Number(document.body.dataset.world);
+    const underwater = world === 0;
+    master.gain.setValueAtTime(0, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(underwater ? .31 : .19, ctx.currentTime + .48);
     master.connect(ctx.destination);
     const noise = ctx.createBufferSource();
     const data = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
@@ -63,17 +66,22 @@
       const hum = ctx.createOscillator();
       const level = ctx.createGain();
       hum.frequency.value = tone;
-      level.gain.value = .045;
+      level.gain.value = underwater ? .023 : .045;
       hum.connect(level).connect(master);
       hum.start();
     }
-    const world = Number(document.body.dataset.world);
     function accent() {
       if (!enabled || document.hidden) return;
       const base = pitch * (.83 + Math.random() * .34);
       const birds = world === 4 || world === 5;
-      voice(birds ? 'sine' : 'triangle', base, base * (birds ? 1.38 : .61),
-        birds ? .023 : .044, birds ? .18 : world === 0 ? 1.8 : .8, master);
+      if (underwater) {
+        // Soft ascending bubbles over the continuous filtered water bed.
+        voice('sine', base * .76, base * 1.19, .052, .23, master);
+        voice('sine', base * 1.21, base * 1.56, .025, .36, master);
+      } else {
+        voice(birds ? 'sine' : 'triangle', base, base * (birds ? 1.38 : .61),
+          birds ? .023 : .044, birds ? .18 : .8, master);
+      }
       timer = setTimeout(accent, interval * (720 + Math.random() * 680));
     }
     timer = setTimeout(accent, 500);
@@ -81,14 +89,17 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
-    if (master) master.gain.value = 0;
+    if (master) {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(0, ctx.currentTime);
+    }
     if (ctx) ctx.close().catch(() => {});
     ctx = master = null;
     button.setAttribute('aria-pressed', 'false');
   }
 
   function play() {
-    if (muted || enabled || document.hidden) return;
+    if (!interacted || muted || enabled || document.hidden) return;
     try {
       const audio = ctx ||= new Audio();
       audio.resume().then(() => {
@@ -101,8 +112,10 @@
   }
 
   button.hidden = false;
-  button.addEventListener('click', () => {
-    if (enabled) {
+  button.addEventListener('click', event => {
+    if (!event.isTrusted) return;
+    interacted = true;
+    if (ctx) {
       setMuted(true);
       stop();
     } else {
@@ -110,20 +123,28 @@
       play();
     }
   });
-  // On browsers that block autoplay, a real user gesture can resume the same context.
+  // Match browser activation events: mouse press, touch/pen release,
+  // keyboard input and assistive-technology click.
   function unlock(event) {
     if (!event.isTrusted || button.contains(event.target)) return;
+    interacted = true;
     play();
   }
-  document.addEventListener('click', unlock);
+  document.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.pointerType === 'mouse' && event.button === 0) unlock(event);
+  }, true);
+  document.addEventListener('pointerup', event => {
+    if (event.isPrimary && event.pointerType !== 'mouse' && event.button === 0) unlock(event);
+  }, true);
+  document.addEventListener('click', unlock, true);
   document.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') unlock(event);
-  });
+    if (!event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.key.length === 1 || ['Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key))) unlock(event);
+  }, true);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop();
     else play();
   });
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', play);
-  play();
 })();
