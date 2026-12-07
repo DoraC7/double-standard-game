@@ -331,7 +331,8 @@ vec2 crownWind(vec2 id){
 }
 
 vec2 scene(vec3 p){
-  float d=(p.y-ground(p.xz))*(mode(3.)?1.:mode(4.)?.65:.35);
+  float groundGap=p.y-ground(p.xz);
+  float d=groundGap*(mode(3.)?1.:(mode(4.)||mode(5.))?.65:.35);
   vec2 hit=vec2(d,1.);
   if(mode(0.)||mode(2.)||mode(6.)){
     vec2 rock=terrainProp(p);
@@ -404,7 +405,9 @@ vec2 scene(vec3 p){
     float lot=max(.22,5.-max(abs(q.x),abs(q.y))+.05);
     if(p.z>-58.&&p.y<7.)hit.x=min(hit.x,lot);
   }
-  if(mode(5.)){
+  // End the forest at a complete row, not at the ray's distance cap.
+  // A ray clipped through the last tree can otherwise leave a floating sliver.
+  if(mode(5.)&&p.z>=-73.5){
     vec2 id=floor((p.xz+3.5)/7.);
     vec2 q=mod(p.xz+3.5,7.)-3.5;
     float r=hash(id),h=4.+r*6.;
@@ -413,7 +416,10 @@ vec2 scene(vec3 p){
     float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
     vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
     vec2 axis=q-bend*smoothstep(0.,h,y);
-    float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,abs(y-h*.48)-h*.5);
+    // Seat the roots below the sloping terrain at each sample, not at
+    // the elevation of the cell centre, which can leave a planar gap.
+    float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,
+      max(-groundGap-.30,y-h*.98));
     vec2 sway=crownWind(id);
     vec3 canopy=vec3(q.x+sway.x,(y-h)*1.5,q.y+sway.y);
     float side=id.x+id.y;
@@ -463,7 +469,7 @@ vec2 scene(vec3 p){
     if(leaf<hit.x)hit=vec2(leaf,5.);
     // The next lot can contain a new crown even when this lot's SDF is large.
     // Stay near the boundary while in the tree layer, but never hit the guard itself.
-    if(y>.65&&y<12.5&&p.z>-75.)hit.x=min(hit.x,max(.15,3.55-max(abs(q.x),abs(q.y))));
+    if(y>.65&&y<12.5&&p.z>=-73.5)hit.x=min(hit.x,max(.15,3.55-max(abs(q.x),abs(q.y))));
   }
   if(mode(0.)){
     float school=floor((-p.z+2.)/6.);
@@ -1243,7 +1249,7 @@ void main(){
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
   for(int i=0;i<168;i++){
-    if(!mode(3.)&&i>=((mode(4.)||mode(5.))?132:104))break;
+    if(!mode(3.)&&i>=(mode(5.)?168:mode(4.)?132:104))break;
     if(mode(0.)&&i>=70)break;
     if(mode(6.)&&depth>=alpineFar)break;
     vec2 probe=scene(origin+ray*depth);
