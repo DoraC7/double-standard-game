@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,7 +28,7 @@
     return next;
   }
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台'];
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗'];
   const world = chooseWorld();
   body.dataset.world = String(world);
   label.textContent = worlds[world];
@@ -46,7 +46,7 @@
     }
     const program = gl.createProgram();
     const vertex = compile(gl.VERTEX_SHADER, 'attribute vec2 P;void main(){gl_Position=vec4(P,0.,1.);}');
-    const fragment = compile(gl.FRAGMENT_SHADER, source.replace(/mode\(([0-6])\.\)/g, (_, index) => String(Number(index) === world)));
+    const fragment = compile(gl.FRAGMENT_SHADER, source.replace(/mode\(([0-7])\.\)/g, (_, index) => String(Number(index) === world)));
     gl.attachShader(program, vertex);
     gl.attachShader(program, fragment);
     gl.linkProgram(program);
@@ -264,7 +264,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=41', scriptURL))
+  fetch(new URL('lobby-world.frag?v=42', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

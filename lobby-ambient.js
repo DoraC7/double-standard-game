@@ -8,7 +8,7 @@
     [68,690,.42,61,5,365], [35,240,.16,55,8,360],
     [40,780,.32,34,3,82], [140,920,.23,58,4,220],
     [350,2300,.12,0,4,1550], [640,3600,.14,0,2,2300],
-    [120,1100,.22,0,6,630],
+    [120,1100,.22,0,6,630], [65,1150,.22,48,5,255],
   ];
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
@@ -78,6 +78,9 @@
         // Soft ascending bubbles over the continuous filtered water bed.
         voice('sine', base * .76, base * 1.19, .052, .23, master);
         voice('sine', base * 1.21, base * 1.56, .025, .36, master);
+      } else if (world === 7) {
+        voice('triangle', base*.42, base*.65, .038, 1.25, master);
+        voice('sine', base*.81, base*.51, .026, .87, master);
       } else {
         voice(birds ? 'sine' : 'triangle', base, base * (birds ? 1.38 : .61),
           birds ? .023 : .044, birds ? .18 : .8, master);

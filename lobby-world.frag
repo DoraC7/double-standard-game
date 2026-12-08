@@ -47,7 +47,27 @@ float segment(vec3 p,vec3 a,vec3 b){
   return length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.));
 }
 float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
+// Rectangular coastal fishpond, bordered by a low earthen bund.
+float pondEdge(vec2 p){
+  return max(abs(p.x-13.)-6.3,abs(p.y+24.5)-14.);
+}
+float workRuts(vec2 p){
+  float course=p.x-2.1+1.2*sin(p.y*.115);
+  return min(abs(course-1.12),abs(course+1.12));
+}
+float workGround(vec2 p){
+  float edge=pondEdge(p);
+  float grit=fbm(p*.37);
+  float mud=.13+noise(p*.15)*.47+grit*.32;
+  mud-=(.10+.15*noise(p*.88))*(1.-smoothstep(.09,.56,workRuts(p)))*(1.-smoothstep(12.,25.,abs(p.y+2.)));
+  float bund=.52*(1.-smoothstep(.06,1.05,abs(edge-.40)));
+  float spoil=.43*(1.-smoothstep(.05,1.48,length((p-vec2(4.05,-12.3))*vec2(.76,1.))));
+  float far=smoothstep(32.,60.,-p.y);
+  float flats=.87+.15*noise(p*vec2(.09,.028));
+  return mix(.11,mix(mud+bund+spoil,flats,far),smoothstep(-.35,.24,edge));
+}
 float ground(vec2 p){
+  if(mode(7.))return workGround(p);
   if(mode(0.))return fbm(p*.085)*3.-2.+sin(p.x*.29+p.y*.2)*.45;
   if(mode(2.)){
     float r=length((p-vec2(0,-42))*vec2(.72,1.));
@@ -337,8 +357,121 @@ vec2 crownWind(vec2 id){
   return vec2(.28*sin(phase),.12*sin(phase*.86+1.1));
 }
 
+const vec3 WorkMachine=vec3(.4,.58,-10.8);
+const vec3 WorkOffice=vec3(-4.45,1.72,-14.5);
+const vec3 WorkStore=vec3(-10.,1.46,-19.);
+
+vec2 workPick(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
+
+vec2 workMachine(vec3 p){
+  vec3 q=p-WorkMachine;
+  float outer=box(q-vec3(1.36,1.68,0.),vec3(4.4,2.45,2.43));
+  if(outer>.55)return vec2(outer,24.);
+  vec3 track=vec3(q.x,q.y-.18,abs(q.z)-.81);
+  vec2 hit=vec2(roundBox(track,vec3(1.43,.43,.30),.20),24.);
+  hit=workPick(hit,roundBox(q-vec3(0.,.58,0.),vec3(1.35,.18,1.04),.10),24.);
+  float phase=uTime*.68;
+  float swivel=.15+.25*cos(phase-.5);
+  float c=cos(swivel),s=sin(swivel);
+  q.xz=mat2(c,s,-s,c)*q.xz;
+  hit=workPick(hit,roundBox(q-vec3(-.63,.96,-.08),vec3(.86,.44,.91),.18),25.);
+  vec3 cab=q-vec3(.30,1.65,.58);
+  hit=workPick(hit,roundBox(cab,vec3(.55,.64,.38),.095),26.);
+  hit=workPick(hit,roundBox(cab-vec3(0.,.62,0.),vec3(.62,.075,.44),.045),25.);
+  hit=workPick(hit,box(q-vec3(-.94,1.50,-.38),vec3(.066,.26,.066)),24.);
+
+  // A steady dig–lift–return loop. Cylinders follow their mounting points.
+  float lift=.5-.5*cos(phase);
+  vec3 pivot=vec3(.73,1.06,-.26);
+  vec3 elbow=vec3(1.98,2.05+lift*.82,-.26);
+  vec3 wrist=vec3(3.22-lift*.44,.18+lift*1.65,-.26);
+  hit=workPick(hit,segment(q,pivot,elbow)-.18,25.);
+  hit=workPick(hit,segment(q,elbow,wrist)-.128,25.);
+  vec3 rodA=pivot+vec3(-.35,.21,.19), rodB=mix(pivot,elbow,.79)+vec3(0.,.09,.19);
+  hit=workPick(hit,segment(q,rodA,mix(rodA,rodB,.57))-.082,24.);
+  hit=workPick(hit,segment(q,mix(rodA,rodB,.49),rodB)-.045,27.);
+  vec3 rodC=elbow+vec3(-.32,-.10,.18), rodD=mix(elbow,wrist,.66)+vec3(.13,.01,.18);
+  hit=workPick(hit,segment(q,rodC,mix(rodC,rodD,.53))-.069,24.);
+  hit=workPick(hit,segment(q,mix(rodC,rodD,.48),rodD)-.037,27.);
+  float curl=-.32+.82*lift;
+  vec3 bucket=q-wrist;
+  bucket.xy=mat2(cos(curl),sin(curl),-sin(curl),cos(curl))*bucket.xy;
+  float shell=roundBox(bucket-vec3(.08,-.25,0.),vec3(.34,.29,.39),.12);
+  float scoop=max(shell,-box(bucket-vec3(.24,-.13,0.),vec3(.23,.24,.31)));
+  hit=workPick(hit,scoop,24.);
+  for(int j=0;j<3;j++){
+    hit=workPick(hit,box(bucket-vec3(.38,-.43,float(j-1)*.23),vec3(.14,.046,.057)),27.);
+  }
+  return hit;
+}
+
+vec2 workSite(vec3 p,float gap){
+  vec2 hit=vec2(gap*.68,1.);
+  float office=roundBox(p-WorkOffice,vec3(2.85,1.22,1.16),.06);
+  float store=roundBox(p-WorkStore,vec3(2.28,.98,1.08),.06);
+  hit=workPick(hit,office,20.);
+  hit=workPick(hit,store,21.);
+  if(office<1.0){
+    vec3 q=p-WorkOffice;
+    hit=workPick(hit,box(q-vec3(.84,-.16,1.20),vec3(.41,.93,.045)),22.);
+    hit=workPick(hit,box(q-vec3(-1.15,.18,1.21),vec3(.71,.38,.067)),23.);
+    hit=workPick(hit,box(q-vec3(-1.15,.60,1.32),vec3(.83,.056,.29)),20.);
+  }
+  vec2 machine=workMachine(p);
+  if(machine.x<hit.x)hit=machine;
+  // Pond poles and a simple aerator platform on the water.
+  float edge=pondEdge(p.xz);
+  if(abs(edge)<1.6 && p.y<2.4){
+    vec3 pole=vec3(abs(p.x-13.)-6.75,p.y-.92,mod(p.z+2.4,4.8)-2.4);
+    hit=workPick(hit,box(pole,vec3(.055,.72,.055)),27.);
+  }
+  vec3 paddle=p-vec3(10.1,.24,-22.5);
+  hit=workPick(hit,box(paddle,vec3(1.0,.115,.58)),28.);
+  if(length(paddle.xz)<1.6){
+    vec3 wheel=paddle-vec3(0.,.17,0.);
+    float a=uTime*3.6;
+    wheel.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*wheel.yz;
+    float blades=min(box(wheel,vec3(.78,.05,.27)),box(wheel,vec3(.78,.27,.05)));
+    hit=workPick(hit,blades,27.);
+  }
+  return hit;
+}
+
+vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
+  if(id==1.){
+    float dirt=filteredFbm(p.xz*2.8,pixel*2.8);
+    float rut=1.-smoothstep(.14,.48,workRuts(p.xz));
+    float track=(.5+.5*cos(p.z*28.+p.x*5.))*rut*(1.-smoothstep(.013,.052,pixel));
+    return mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
+  }
+  if(id==20.||id==21.){
+    vec3 q=p-(id==20.?WorkOffice:WorkStore);
+    float axis=abs(n.z)>abs(n.x)?q.x:q.z;
+    float ribs=sin(axis*36.)*(1.-smoothstep(.018,.074,pixel));
+    float rust=smoothstep(.54,.83,filteredFbm(vec2(axis*3.7,q.y*1.5),pixel*3.7));
+    float base=1.-smoothstep(.86,1.20,abs(q.x));
+    vec3 paint=id==20.?mix(vec3(.30,.52,.56),vec3(.57,.67,.62),base*.58):vec3(.56,.27,.15);
+    return mix(paint,vec3(.35,.17,.084),rust*.76)*(.91+.13*ribs);
+  }
+  if(id==22.)return vec3(.37,.42,.40)*(.88+.12*sin(p.y*39.));
+  if(id==23.||id==26.){
+    vec3 q=p-(id==23.?WorkOffice:WorkMachine);
+    float frame=id==23.?max(abs(q.y-.18)/.38,abs(q.x+1.15)/.71):max(abs(q.y-1.65)/.59,abs(q.x-.25)/.66);
+    return mix(vec3(.075,.20,.25)+.13*pow(max(0.,n.y+.2),2.),vec3(.12,.14,.13),smoothstep(.82,.98,frame));
+  }
+  if(id==24.){
+    vec3 q=p-WorkMachine;
+    float tread=(.5+.5*cos(q.x*27.))*(1.-smoothstep(.022,.062,pixel))*step(.70,abs(q.z));
+    return vec3(.115,.102,.083)*(.75+.45*tread)+vec3(.05,.024,.008)*noise(p.xz*3.);
+  }
+  if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
+  if(id==28.)return vec3(.55,.66,.50);
+  return vec3(.36,.40,.39);
+}
+
 vec2 scene(vec3 p){
   float groundGap=p.y-ground(p.xz);
+  if(mode(7.))return workSite(p,groundGap);
   float d=groundGap*(mode(3.)?1.:(mode(4.)||mode(5.))?.65:.35);
   vec2 hit=vec2(d,1.);
   if(mode(0.)||mode(2.)||mode(6.)){
@@ -563,6 +696,7 @@ vec3 atmosphere(vec3 ray){
   if(mode(2.)){a=vec3(.42,.16,.10);b=vec3(.12,.067,.085);}
   if(mode(3.)){a=vec3(.55,.32,.29);b=vec3(.055,.10,.22);}
   if(mode(5.)){a=vec3(.51,.67,.52);b=vec3(.21,.40,.42);}
+  if(mode(7.)){a=vec3(.80,.77,.66);b=vec3(.27,.48,.60);}
   vec3 col=mix(a,b,up);
   vec2 uv=ray.xz/max(.13,ray.y+.24);
   vec3 sun=normalize(vec3(-.45,.32,-.9));
@@ -1192,6 +1326,7 @@ void main(){
   if(mode(4.))origin.y=3.6;
   if(mode(5.))origin=vec3(3.4+sin(t*.16)*.72,5.,8.);
   if(mode(6.))origin.y=5.4;
+  if(mode(7.))origin=vec3(4.6+sin(t*.19)*.52,4.9,6.2);
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
   if(mode(3.)){
     // Keep the crown in the upper part of the viewfinder and away from the title.
@@ -1204,6 +1339,7 @@ void main(){
   if(mode(4.))target=vec3(1.4,1.7,-19.);
   if(mode(5.))target=vec3(4.2,4.1,-27.);
   if(mode(6.))target=vec3(0.,8.2,-30.);
+  if(mode(7.))target=vec3(1.70,1.68,-15.);
   // Dolly without constantly steering at the landmark. Far clouds retain
   // their direction while nearby facades still move with perspective.
   vec3 eye=mode(3.)?vec3(2.2,3.1,12.):origin;
@@ -1225,6 +1361,14 @@ void main(){
     float silhouette=(1.-smoothstep(top-.16,top+.17,distant.y))*
       (1.-smoothstep(.39,.50,abs(fract(unit)-.5)))*smoothstep(-.65,.19,distant.y);
     sky=mix(sky,vec3(.29,.255,.30),silhouette*.51*smoothstep(3.,8.,abs(distant.x)));
+  }
+  if(mode(7.)&&ray.z<-.14){
+    // Low coastal windbreak, not a city skyline. Its connected base also
+    // meets the back of the terrain without a sky seam at grazing angles.
+    vec3 far=origin+ray*((-66.-origin.z)/ray.z);
+    float crown=.88+2.25*noise(vec2(far.x*.21,5.))+.72*noise(vec2(far.x*.68,19.));
+    float windbreak=1.-smoothstep(crown-.18,crown+.22,far.y);
+    sky=mix(sky,vec3(.42,.46,.37),windbreak*.82);
   }
   float depth=.3,id=0.,coverage=1.;
   if(mode(1.)){
@@ -1364,6 +1508,26 @@ void main(){
         if(depth>131.)break;
       }
     }
+    if(id==0.&&mode(7.)&&ray.z<-.14&&ray.y<0.){
+      // Anchor the shallow ray at the far flats, independent of how many
+      // steps it spent in the muddy foreground. Trace only actual ground.
+      float lo=max(.3,min((-42.-origin.z)/ray.z,depth)-2.);
+      float span=max(3.,.15/max(.004,-ray.y));
+      for(int j=0;j<42;j++){
+        float hi=lo+span;
+        if(hi>238.)break;
+        vec3 at=origin+ray*hi;
+        if(at.y<workGround(at.xz)){
+          for(int k=0;k<5;k++){
+            float mid=(lo+hi)*.5;
+            vec3 q=origin+ray*mid;
+            if(q.y>workGround(q.xz))lo=mid;else hi=mid;
+          }
+          depth=hi;id=1.;break;
+        }
+        lo=hi;
+      }
+    }
     // Cross the real valley surface beyond the house lots. A flat-plane
     // substitute leaves small foreground hill crests floating above it.
     if(id==0.&&mode(4.)&&ray.z<-.12&&ray.y<.07){
@@ -1438,6 +1602,7 @@ void main(){
       float curb=1.-smoothstep(.01,.085,abs(abs(p.x)-2.94));
       mat=mix(vec3(.29,.276,.248)*(1.-.24*seam),vec3(.45,.43,.36),curb*.62);
     }
+    else if(mode(7.))mat=workPaint(p,n,id,pixel);
     else mat=surface(p,id,n,pixel);
     // Use the finer surface normal only for lighting; contact and silhouette keep the geometric normal.
     vec3 shadingNormal=n;
@@ -1460,6 +1625,21 @@ void main(){
     }
     float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);
     col=mat*(ambient*bounce+.82*lit*shade*light);
+    if(mode(7.)&&id==1.){
+      float pond=1.-smoothstep(-.38,-.12,pondEdge(p.xz));
+      float puddles=smoothstep(.46,.54,fbm(p.xz*vec2(.7,1.22)))*smoothstep(.42,.70,1.-workRuts(p.xz));
+      puddles*=1.-smoothstep(.38,.55,p.y);
+      float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
+        +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
+      float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
+      vec3 ripple=normalize(vec3(.021*wave,1.,.014*small-.033*wave));
+      vec3 skyWater=atmosphere(reflect(ray,ripple));
+      float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
+      float splash=1.-smoothstep(.08,1.2,length((p.xz-vec2(10.1,-22.5))*vec2(.7,1.)));
+      vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)+splash*.06*(.5+.5*small);
+      col=mix(col,water,pond);
+      col=mix(col,skyWater,puddles*(1.-pond)*(.20+.42*fresnel));
+    }
     if(mode(6.)&&id==1.)col=meadowBlades(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
     if(mode(3.)&&id<1.5&&abs(p.x)<3.02){
@@ -1515,6 +1695,7 @@ void main(){
     // At the finite seabed range, converge to the *same* open-water
     // color a missed ray uses, rather than drawing a dark cutoff line.
     if(mode(0.)&&(id==1.||id==14.))col=mix(col,sky,smoothstep(67.,110.,depth));
+    if(mode(7.)&&id==1.)col=mix(col,sky,smoothstep(48.,77.,depth));
     if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
   }
   if(mode(2.) && ray.z<-.1){
