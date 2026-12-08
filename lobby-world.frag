@@ -87,10 +87,20 @@ float pileShape(vec2 near,vec2 axis){
   float d=length(vec2(dot(near,axis),dot(near,vec2(-axis.y,axis.x))*1.14));
   return 1.-smoothstep(.12,1.24,d);
 }
+vec4 workPhase;
+float workBankHeight;
+float workDigHeight;
+float workLoad;
+void prepareEarthWork(){
+  workPhase=earthCycle();
+  workBankHeight=bankHeight(workPhase);
+  workDigHeight=workBase(workPile(WorkYaws.x))+workBankHeight-WorkMachine.y;
+  workLoad=truckLoad(workPhase);
+}
 float workGround(vec2 p){
   float height=workBase(p);
   if(p.x<1.6||p.x>5.2||abs(p.y-WorkMachine.z)>3.28)return height;
-  return height+bankHeight(earthCycle())*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x));
+  return height+workBankHeight*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x));
 }
 float ground(vec2 p){
   if(mode(7.))return workGround(p);
@@ -405,7 +415,7 @@ vec2 workMachine(vec3 p){
     hit=workPick(hit,wheel,30.);
     hit=workPick(hit,hub,27.);
   }
-  vec4 cycle=earthCycle();
+  vec4 cycle=workPhase;
   float f=cycle.x;
   float from=WorkYaws.x,to=WorkYaws.y;
   float swing=smoothstep(.395,.585,f);
@@ -426,10 +436,9 @@ vec2 workMachine(vec3 p){
   float press=smoothstep(0.,.145,f);
   float raised=smoothstep(.285,.395,f);
   float settle=smoothstep(.79,1.,f);
-  float source=bankHeight(cycle);
   // Mount heights are in world units, relative to the same ground sampled
   // by the mound renderer. Teeth lower into the source as its crest drops.
-  float digY=workBase(workPile(from)) + source - WorkMachine.y;
+  float digY=workDigHeight;
   float dumpY=1.47-WorkMachine.y;
   float reach=mix(WorkReach,2.72,cycle.z*(1.-swing));
   reach=mix(reach,WorkReach,settle);
@@ -534,7 +543,7 @@ vec2 workTruck(vec3 p){
   float pan=roundBox(bed,vec3(.94,.39,1.37),.095);
   float cavity=box(bed-vec3(0.,.22,0.),vec3(.81,.43,1.24));
   hit=workPick(hit,max(pan,-cavity),32.);
-  float load=truckLoad(earthCycle());
+  float load=workLoad;
   if(load>.01){
     float dirt=1.13+load*.41*(1.-.44*length(vec2(bed.x,bed.z*.6)));
     dirt+=noise(bed.xz*9.)*.09*load;
@@ -1520,7 +1529,7 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
 }
 
 void main(){
-  if(mode(7.))prepareWorkTruck();
+  if(mode(7.)){prepareEarthWork();prepareWorkTruck();}
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
