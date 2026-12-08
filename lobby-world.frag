@@ -501,24 +501,30 @@ vec3 workTruckPosition(){
   vec2 course=vec2(sin(WorkTruckYaw),cos(WorkTruckYaw));
   return vec3(bed.x+course.x*travel,0.,bed.y+course.y*travel);
 }
-vec3 workTruckAxes(vec3 p){
-  vec3 position=workTruckPosition();
-  vec3 q=p-position;
-  float c=cos(WorkTruckYaw),s=sin(WorkTruckYaw);
-  q.xz=mat2(c,s,-s,c)*q.xz;
-  // Read the road under the front and rear axle pairs. The wheels' lowest
-  // point is .27 above model origin; keep a little compression in the mud.
-  vec2 course=vec2(s,c);
-  vec2 center=position.xz;
+vec3 truckPosition;
+float truckHeight;
+float truckSlope;
+void prepareWorkTruck(){
+  truckPosition=workTruckPosition();
+  vec2 course=vec2(sin(WorkTruckYaw),cos(WorkTruckYaw));
+  vec2 center=truckPosition.xz;
+  // Read both axles once per fragment, not again at each ray sample.
   float front=workBase(center+course*1.77);
   float rear=workBase(center-course*.89);
-  float slope=clamp((front-rear)/2.66,-.14,.14);
-  q.y-=mix(rear,front,.89/2.66)-.30;
+  truckSlope=clamp((front-rear)/2.66,-.14,.14);
+  truckHeight=mix(rear,front,.89/2.66)-.30;
+}
+vec3 workTruckAxes(vec3 p){
+  vec3 q=p-truckPosition;
+  float c=cos(WorkTruckYaw),s=sin(WorkTruckYaw);
+  q.xz=mat2(c,s,-s,c)*q.xz;
+  q.y-=truckHeight;
+  float slope=truckSlope;
   q.yz=mat2(1.,slope,-slope,1.)*q.yz*inversesqrt(1.+slope*slope);
   return q;
 }
 vec2 workTruck(vec3 p){
-  float rough=box(p-workTruckPosition()-vec3(0.,1.5,.6),vec3(2.3,1.9,2.75));
+  float rough=box(p-truckPosition-vec3(0.,1.5,.6),vec3(2.3,1.9,2.75));
   if(rough>.30)return vec2(rough,32.);
   vec3 q=workTruckAxes(p);
   float bound=box(q-vec3(0.,1.36,.59),vec3(1.14,1.27,2.35));
@@ -1514,6 +1520,7 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
 }
 
 void main(){
+  if(mode(7.))prepareWorkTruck();
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
