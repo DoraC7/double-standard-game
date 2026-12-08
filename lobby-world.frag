@@ -488,14 +488,25 @@ vec2 workMachine(vec3 p){
   return hit;
 }
 
-vec3 workTruckPosition(){
+const float WorkTruckYaw=-.44;
+float workTruckTravel(){
   float drive=max(0.,uTime-22.3);
-  float travel=drive*2.8-2.8*(1.-exp(-drive));
+  return drive*2.8-2.8*(1.-exp(-drive));
+}
+vec3 workTruckPosition(){
+  float travel=workTruckTravel();
   vec2 bed=workPile(WorkYaws.y);
-  return vec3(bed.x+.13*sin(travel*.18),0.,bed.y+travel);
+  vec2 course=vec2(sin(WorkTruckYaw),cos(WorkTruckYaw));
+  return vec3(bed.x+course.x*travel,0.,bed.y+course.y*travel);
+}
+vec3 workTruckAxes(vec3 p){
+  vec3 q=p-workTruckPosition();
+  float c=cos(WorkTruckYaw),s=sin(WorkTruckYaw);
+  q.xz=mat2(c,s,-s,c)*q.xz;
+  return q;
 }
 vec2 workTruck(vec3 p){
-  vec3 position=workTruckPosition(),q=p-position;
+  vec3 q=workTruckAxes(p);
   float bound=box(q-vec3(0.,1.36,.59),vec3(1.14,1.27,2.35));
   if(bound>.27)return vec2(bound,32.);
   vec2 hit=vec2(roundBox(q-vec3(0.,.81,.57),vec3(.80,.17,1.99),.09),24.);
@@ -518,7 +529,7 @@ vec2 workTruck(vec3 p){
     float axle=j==0?1.77:(j==1?-.56:-1.22);
     vec3 wheel=vec3(q.z-axle,q.y-.63,abs(q.x)-.77);
     hit=workPick(hit,max(length(wheel.xy)-.36,abs(wheel.z)-.158),24.);
-    hit=workPick(hit,max(length(wheel.xy)-.174,abs(wheel.z-.165)-.023),27.);
+    hit=workPick(hit,max(length(wheel.xy)-.174,abs(wheel.z-.165)-.023),34.);
   }
   return hit;
 }
@@ -592,10 +603,20 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   if(id==30.)return vec3(.19,.19,.165)*(.79+.21*sin(p.x*77.));
   if(id==31.)return vec3(.95,.78,.41);
   if(id==32.){
-    vec3 q=p-workTruckPosition();
+    vec3 q=workTruckAxes(p);
     return vec3(.48,.275,.095)*(.84+.16*sin(q.z*25.)*(1.-smoothstep(.02,.08,pixel)));
   }
   if(id==33.)return vec3(.72,.74,.68);
+  if(id==34.){
+    vec3 q=workTruckAxes(p);
+    float axle=q.z>.6?1.77:(q.z>-.89?-.56:-1.22);
+    vec2 hub=vec2(q.z-axle,q.y-.63);
+    float r=length(hub);
+    float phase=atan(hub.y,hub.x)+workTruckTravel()/.36;
+    float bolts=(1.-smoothstep(.34,.68,abs(sin(phase*3.))))
+      *smoothstep(.062,.085,r)*(1.-smoothstep(.11,.14,r));
+    return mix(vec3(.145,.15,.14),vec3(.49,.49,.42),.23+.61*bolts);
+  }
   return vec3(.36,.40,.39);
 }
 
@@ -1456,7 +1477,7 @@ void main(){
   if(mode(4.))origin.y=3.6;
   if(mode(5.))origin=vec3(3.4+sin(t*.16)*.72,5.,8.);
   if(mode(6.))origin.y=5.4;
-  if(mode(7.))origin=vec3(4.6+sin(t*.19)*.52,4.9,6.2);
+  if(mode(7.))origin=vec3(5.6+sin(t*.19)*.52,5.4,6.2);
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
   if(mode(3.)){
     // Keep the crown in the upper part of the viewfinder and away from the title.
