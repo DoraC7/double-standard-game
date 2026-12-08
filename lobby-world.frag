@@ -1437,7 +1437,8 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
     vec3 samplePos=hit-ray*((float(j)*.20+.04)/slope);
     vec2 cell=floor(samplePos.xz/spacing);
     float seed=hash(cell+34.);
-    if(seed<.31)continue;
+    float patch=noise(cell*.28+17.);
+    if(seed<mix(.68,.16,smoothstep(.23,.76,patch)))continue;
     vec2 root=(cell+.27+.46*vec2(hash(cell+2.),hash(cell+12.)))*spacing;
     float shift=dot(root-hit.xz,along)/horizon;
     float distance=depth+shift;
@@ -1451,10 +1452,10 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
     float gust=smoothstep(.26,.73,noise(root*.22-wind*uTime*.89));
     float flutter=.5+.5*sin(uTime*2.7+seed*11.);
     float bend=dot(wind,across)*(.12+.34*gust+.065*flutter);
-    float cover=0.,tips=0.;
+    float cover=0.,tips=0.,seedHead=0.;
     for(int k=0;k<4;k++){
       float blade=float(k);
-      float lengthY=(.27+.32*hash(cell+vec2(blade,5.)))*(.76+.24*seed);
+      float lengthY=(.27+.32*hash(cell+vec2(blade,5.)))*(.75+.23*seed+.14*patch);
       float y=height/lengthY;
       float fan=(blade-1.5)*.16;
       float axis=fan*(.12+.74*y)+bend*y*y;
@@ -1465,12 +1466,21 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
       mask*=halfWidth/(halfWidth+aa*.45);
       cover=max(cover,mask);
       tips=max(tips,mask*clamp(y,0.,1.));
+      if(k==2&&seed>.72&&depth<23.){
+        // Seed heads sit on the same bent stem, not on an animated overlay.
+        float grainY=(y-.915)/.13;
+        float grainX=(width-axis)/.026;
+        float kernel=1.-smoothstep(.72,1.34,length(vec2(grainX,grainY)));
+        seedHead=kernel*(1.-smoothstep(.025,.069,pixel));
+      }
     }
-    if(cover>.045){
+    if(max(cover,seedHead)>.045){
       vec3 base=mix(vec3(.10,.16,.045),vec3(.23,.26,.093),seed);
       vec3 tip=mix(vec3(.26,.36,.103),vec3(.47,.43,.19),seed*seed);
       vec3 blade=mix(base,tip,clamp(tips/max(cover,.001),0.,1.))*light;
-      result=mix(col,blade,cover*reach);
+      float alpha=max(cover,seedHead);
+      vec3 grain=mix(vec3(.42,.31,.11),vec3(.68,.54,.23),seed)*light;
+      result=mix(col,mix(blade,grain,seedHead/max(alpha,.001)),alpha*reach);
       nearest=distance;
     }
   }
