@@ -737,16 +737,28 @@ vec2 scene(vec3 p){
       float angle=float(k)*2.39996+side*1.7;
       vec2 branch=vec2(cos(angle),sin(angle));
       float variation=hash(id+vec2(float(k),17.));
-      vec2 tip=branch*(1.14+variation*.66)+branchSide*.16;
-      vec3 spray=canopy-vec3(tip.x,(variation-.43)*1.36,tip.y);
+      // Outer branches lag the main crown and flex more than the trunk.
+      // Suppress the extra silhouette detail in the distant windbreak.
+      float near=1.-smoothstep(11.,40.,length(vec2(id.x*7.-3.4,id.y*7.-8.)));
+      float gust=sin(uTime*.78+side*.73-angle)*near;
+      float flick=sin(uTime*1.13+variation*6.28+side)*near;
+      vec2 tip=branch*(1.14+variation*.66+.105*gust)+branchSide*.16
+        +vec2(-branch.y,branch.x)*(.11*flick);
+      float tipY=(variation-.43)*1.36+.18*gust;
+      vec3 spray=canopy-vec3(tip.x,tipY,tip.y);
       float lobe=length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18);
+      if(near>.2){
+        vec3 tuft=spray-vec3(branch.x*.34,.40+.12*flick,branch.y*.34);
+        float tuftDistance=length(tuft*vec3(1.12,1.40,1.12))-(.40+.23*variation);
+        lobe=min(lobe,mix(lobe,tuftDistance,near));
+      }
       // Blend the foliage at the join instead of leaving isolated sharp lips.
       float join=max(.33-abs(leaf-lobe),0.)/.33;
       leaf=min(leaf,lobe)-join*join*.0825;
       if(k<3&&y>h*.48&&y<h+.85&&length(q)<2.9){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
-        vec3 end=vec3(tip.x-sway.x,h+(variation-.43)*.9067,tip.y-sway.y);
+        vec3 end=vec3(tip.x-sway.x,h+tipY/1.5,tip.y-sway.y);
         float startY=h*(.53+variation*.09);
         vec2 start=bend*smoothstep(0.,h,startY);
         vec3 joint=vec3(start.x,startY,start.y);
