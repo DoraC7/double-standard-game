@@ -733,18 +733,28 @@ vec2 scene(vec3 p){
     // Layer the crown around separated branch tips, leaving gaps between outer lobes.
     vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
     float leaf=length(canopy*vec3(1.08,1.18,1.09))-(1.25+r*.53);
+    // An enclosing box provides only a conservative lower bound. Skip
+    // crown detail when ground/trunk are already closer than that bound.
+    bool canBranch=y>h*.48&&y<h+.85&&dot(q,q)<2.9*2.9;
+    float crownBound=box(canopy,vec3(4.05,2.90,4.05));
+    bool canCrown=crownBound*.50<min(hit.x,trunk)+.13;
+    float near=1.-smoothstep(11.,40.,length(vec2(id.x*7.-3.4,id.y*7.-8.)));
     for(int k=0;k<5;k++){
+      if(!canCrown&&(!canBranch||k>=3))break;
       float angle=float(k)*2.39996+side*1.7;
       vec2 branch=vec2(cos(angle),sin(angle));
       float variation=hash(id+vec2(float(k),17.));
       // Outer branches lag the main crown and flex more than the trunk.
       // Suppress the extra silhouette detail in the distant windbreak.
-      float near=1.-smoothstep(11.,40.,length(vec2(id.x*7.-3.4,id.y*7.-8.)));
-      float gust=sin(uTime*.78+side*.73-angle)*near;
-      float flick=sin(uTime*1.13+variation*6.28+side)*near;
+      float gust=0.,flick=0.;
+      if(near>0.){
+        gust=sin(uTime*.78+side*.73-angle)*near;
+        flick=sin(uTime*1.13+variation*6.28+side)*near;
+      }
       vec2 tip=branch*(1.14+variation*.66+.105*gust)+branchSide*.16
         +vec2(-branch.y,branch.x)*(.11*flick);
       float tipY=(variation-.43)*1.36+.18*gust;
+      if(canCrown){
       vec3 spray=canopy-vec3(tip.x,tipY,tip.y);
       float lobe=length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18);
       if(near>.2){
@@ -755,7 +765,8 @@ vec2 scene(vec3 p){
       // Blend the foliage at the join instead of leaving isolated sharp lips.
       float join=max(.33-abs(leaf-lobe),0.)/.33;
       leaf=min(leaf,lobe)-join*join*.0825;
-      if(k<3&&y>h*.48&&y<h+.85&&length(q)<2.9){
+      }
+      if(k<3&&canBranch){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
         vec3 end=vec3(tip.x-sway.x,h+tipY/1.5,tip.y-sway.y);
@@ -776,7 +787,7 @@ vec2 scene(vec3 p){
     }
     if(trunk<hit.x)hit=vec2(trunk,4.);
     // Break the outline into dense irregular foliage clusters, including at grazing angles.
-    if(abs(leaf)<.8){
+    if(canCrown&&abs(leaf)<.8){
       vec2 crownUV=vec2(canopy.x+canopy.y*.49,canopy.z-canopy.y*.66);
       float clusters=fbm(crownUV*2.8+id);
       // Keep the broad lobes in the silhouette. Tiny surface detail belongs
@@ -785,7 +796,7 @@ vec2 scene(vec3 p){
       leaf+=mix(.08,.25,fine)*(clusters-.57);
     }
     leaf*=.57;
-    if(leaf<hit.x)hit=vec2(leaf,5.);
+    if(canCrown&&leaf<hit.x)hit=vec2(leaf,5.);
     // The next lot can contain a new crown even when this lot's SDF is large.
     // Stay near the boundary while in the tree layer, but never hit the guard itself.
     if(y>.65&&y<12.5&&p.z>=-73.5)hit.x=min(hit.x,max(.15,3.55-max(abs(q.x),abs(q.y))));
