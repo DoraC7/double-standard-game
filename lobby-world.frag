@@ -502,12 +502,24 @@ vec3 workTruckPosition(){
   return vec3(bed.x+course.x*travel,0.,bed.y+course.y*travel);
 }
 vec3 workTruckAxes(vec3 p){
-  vec3 q=p-workTruckPosition();
+  vec3 position=workTruckPosition();
+  vec3 q=p-position;
   float c=cos(WorkTruckYaw),s=sin(WorkTruckYaw);
   q.xz=mat2(c,s,-s,c)*q.xz;
+  // Read the road under the front and rear axle pairs. The wheels' lowest
+  // point is .27 above model origin; keep a little compression in the mud.
+  vec2 course=vec2(s,c);
+  vec2 center=position.xz;
+  float front=workBase(center+course*1.77);
+  float rear=workBase(center-course*.89);
+  float slope=clamp((front-rear)/2.66,-.14,.14);
+  q.y-=mix(rear,front,.89/2.66)-.30;
+  q.yz=mat2(1.,slope,-slope,1.)*q.yz*inversesqrt(1.+slope*slope);
   return q;
 }
 vec2 workTruck(vec3 p){
+  float rough=box(p-workTruckPosition()-vec3(0.,1.5,.6),vec3(2.3,1.9,2.75));
+  if(rough>.30)return vec2(rough,32.);
   vec3 q=workTruckAxes(p);
   float bound=box(q-vec3(0.,1.36,.59),vec3(1.14,1.27,2.35));
   if(bound>.27)return vec2(bound,32.);
