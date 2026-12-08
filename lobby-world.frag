@@ -649,7 +649,15 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     vec3 q=workTruckAxes(p);
     return vec3(.48,.275,.095)*(.84+.16*sin(q.z*25.)*(1.-smoothstep(.02,.08,pixel)));
   }
-  if(id==33.)return vec3(.72,.74,.68);
+  if(id==33.){
+    // Splash marks stay on the cab as it moves, and thin out above the wheels.
+    vec3 q=workTruckAxes(p);
+    vec2 uv=vec2(q.z+q.x*.82,q.y);
+    float splatter=filteredFbm(uv*vec2(8.,12.),pixel*12.);
+    float lower=1.-smoothstep(1.02,1.46,q.y);
+    float streaks=smoothstep(.37,.68,splatter);
+    return mix(vec3(.72,.74,.68),vec3(.27,.17,.103),lower*(.31+.48*streaks));
+  }
   if(id==36.||id==37.){
     vec3 q=workTruckAxes(p)-vec3(0.,1.40,1.82);
     if(id==37.){
