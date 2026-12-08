@@ -1893,7 +1893,10 @@ void main(){
         float visibleWave=pond*(1.-smoothstep(.035,.16,pixel))
           *smoothstep(.04,.22,spread)*(1.-smoothstep(.40,3.65,spread));
         vec2 wakeSlope=wakeUV/max(spread,.10)*cos(phase)*visibleWave*.079;
-        vec3 ripple=normalize(vec3(.021*wave+wakeSlope.x,1.,.014*small-.033*wave+wakeSlope.y));
+        // Shallow trapped water barely ripples; the open pond still
+        // follows the wind and the aerator. Both use the same sky.
+        float chop=mix(.22,1.,pond);
+        vec3 ripple=normalize(vec3(.021*wave*chop+wakeSlope.x,1.,(.014*small-.033*wave)*chop+wakeSlope.y));
         vec3 skyWater=atmosphere(reflect(ray,ripple));
         float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
         float froth=smoothstep(.53,.96,sin(phase))*visibleWave
