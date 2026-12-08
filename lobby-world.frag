@@ -48,6 +48,8 @@ float segment(vec3 p,vec3 a,vec3 b){
 }
 float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
 // Rectangular coastal fishpond, bordered by a low earthen bund.
+const vec2 PondAerator=vec2(10.1,-22.5);
+const float PaddleSpeed=3.6;
 float pondEdge(vec2 p){
   return max(abs(p.x-13.)-6.3,abs(p.y+24.5)-14.);
 }
@@ -556,11 +558,13 @@ vec2 workSite(vec3 p,float gap){
     vec3 pole=vec3(abs(p.x-13.)-6.75,p.y-.92,mod(p.z+2.4,4.8)-2.4);
     hit=workPick(hit,box(pole,vec3(.055,.72,.055)),27.);
   }
-  vec3 paddle=p-vec3(10.1,.24,-22.5);
-  hit=workPick(hit,box(paddle,vec3(1.0,.115,.58)),28.);
+  vec3 paddle=p-vec3(PondAerator.x,.24,PondAerator.y);
+  vec3 floatPod=vec3(abs(paddle.x)-.91,paddle.y+.053,paddle.z);
+  hit=workPick(hit,roundBox(floatPod,vec3(.22,.15,.65),.08),28.);
+  hit=workPick(hit,box(paddle-vec3(0.,.032,0.),vec3(.88,.050,.13)),27.);
   if(length(paddle.xz)<1.6){
     vec3 wheel=paddle-vec3(0.,.17,0.);
-    float a=uTime*3.6;
+    float a=uTime*PaddleSpeed;
     wheel.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*wheel.yz;
     float blades=min(box(wheel,vec3(.78,.05,.27)),box(wheel,vec3(.78,.27,.05)));
     hit=workPick(hit,blades,27.);
@@ -1783,11 +1787,21 @@ void main(){
       float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
         +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
       float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
-      vec3 ripple=normalize(vec3(.021*wave,1.,.014*small-.033*wave));
+      vec2 wakeUV=p.xz-PondAerator-vec2(0.,.26);
+      // Treat the paddle contact as a line, not a light painted on the pond.
+      wakeUV.x=(wakeUV.x-clamp(wakeUV.x,-.63,.63))*1.21;
+      float spread=length(wakeUV);
+      float phase=spread*9.2-t*PaddleSpeed*4.;
+      float visibleWave=pond*(1.-smoothstep(.035,.16,pixel))
+        *smoothstep(.04,.22,spread)*(1.-smoothstep(.40,3.65,spread));
+      vec2 wakeSlope=wakeUV/max(spread,.10)*cos(phase)*visibleWave*.079;
+      vec3 ripple=normalize(vec3(.021*wave+wakeSlope.x,1.,.014*small-.033*wave+wakeSlope.y));
       vec3 skyWater=atmosphere(reflect(ray,ripple));
       float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
-      float splash=1.-smoothstep(.08,1.2,length((p.xz-vec2(10.1,-22.5))*vec2(.7,1.)));
-      vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)+splash*.06*(.5+.5*small);
+      float froth=smoothstep(.53,.96,sin(phase))*visibleWave
+        *(1.-smoothstep(.42,1.6,spread))*mix(.32,1.,bandNoise(p.xz*17.+t*.42,pixel*17.));
+      vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)
+        +vec3(.14,.16,.14)*froth;
       col=mix(col,water,pond);
       col=mix(col,skyWater,puddles*(1.-pond)*(.20+.42*fresnel));
     }
