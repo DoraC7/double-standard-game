@@ -71,20 +71,16 @@ const float WorkReach=3.14;
 vec2 workAxis(float yaw){return vec2(cos(yaw),-sin(yaw));}
 vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
 
-// Fixed footprint and a shared load fraction make the same volume leave
-// one bank, ride in the bucket and arrive in the other bank.
+// Three passes from one bank into one waiting truck. The site does not
+// rewind: at the end the truck leaves and the remaining bank stays low.
 vec4 earthCycle(){
-  float cycle=uTime/10.;
-  float f=fract(cycle);
-  float reverse=mod(floor(cycle),2.);
-  float dig=smoothstep(.145,.285,f);
-  float dump=smoothstep(.655,.79,f);
-  return vec4(f,reverse,dig,dump);
+  float cycle=min(uTime/7.4,3.);
+  float passIndex=min(2.,floor(cycle));
+  float f=cycle-passIndex;
+  return vec4(f,passIndex,smoothstep(.145,.285,f),smoothstep(.655,.79,f));
 }
-vec2 earthHeights(vec4 step){
-  vec2 heights=vec2(.70-.43*step.z,.27+.43*step.w);
-  return mix(heights,heights.yx,step.y);
-}
+float bankHeight(vec4 step){return .75-.17*(step.y+step.z);}
+float truckLoad(vec4 step){return (step.y+step.w)/3.;}
 float pileShape(vec2 near,vec2 axis){
   float d=length(vec2(dot(near,axis),dot(near,vec2(-axis.y,axis.x))*1.14));
   return 1.-smoothstep(.12,1.24,d);
@@ -92,9 +88,7 @@ float pileShape(vec2 near,vec2 axis){
 float workGround(vec2 p){
   float height=workBase(p);
   if(p.x<1.6||p.x>5.2||abs(p.y-WorkMachine.z)>3.28)return height;
-  vec2 heights=earthHeights(earthCycle());
-  return height+heights.x*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x))
-    +heights.y*pileShape(p-workPile(WorkYaws.y),workAxis(WorkYaws.y));
+  return height+bankHeight(earthCycle())*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x));
 }
 float ground(vec2 p){
   if(mode(7.))return workGround(p);
@@ -411,11 +405,10 @@ vec2 workMachine(vec3 p){
   }
   vec4 cycle=earthCycle();
   float f=cycle.x;
-  float from=mix(WorkYaws.x,WorkYaws.y,cycle.y);
-  float to=mix(WorkYaws.y,WorkYaws.x,cycle.y);
+  float from=WorkYaws.x,to=WorkYaws.y;
   float swing=smoothstep(.395,.585,f);
-  // The following cycle starts on this side, so nothing teleports at wrap.
-  float yaw=mix(from,to,swing);
+  float back=smoothstep(.808,1.,f);
+  float yaw=mix(from,to,swing*(1.-back));
   float c=cos(yaw),s=sin(yaw);
   q.xz=mat2(c,s,-s,c)*q.xz;
   hit=workPick(hit,roundBox(q-vec3(-.67,1.01,-.10),vec3(.94,.45,.94),.21),25.);
@@ -431,13 +424,11 @@ vec2 workMachine(vec3 p){
   float press=smoothstep(0.,.145,f);
   float raised=smoothstep(.285,.395,f);
   float settle=smoothstep(.79,1.,f);
-  vec2 piles=earthHeights(cycle);
-  float source=mix(piles.x,piles.y,cycle.y);
-  float dest=mix(piles.y,piles.x,cycle.y);
+  float source=bankHeight(cycle);
   // Mount heights are in world units, relative to the same ground sampled
   // by the mound renderer. Teeth lower into the source as its crest drops.
   float digY=workBase(workPile(from)) + source - WorkMachine.y;
-  float dumpY=workBase(workPile(to)) + dest - WorkMachine.y;
+  float dumpY=1.47-WorkMachine.y;
   float reach=mix(WorkReach,2.72,cycle.z*(1.-swing));
   reach=mix(reach,WorkReach,settle);
   float elevation=mix(1.49,digY+.26,press);
@@ -484,15 +475,50 @@ vec2 workMachine(vec3 p){
     // Clods drop under gravity from the lip into the rising receiving pile.
     for(int j=0;j<9;j++){
       float k=float(j);
-      float age=(f-(.648+k*.0105))*10.;
-      if(age>=0.&&age<.61){
+      float age=(f-(.648+k*.0105))*7.4;
+      if(age>=0.&&age<.39){
         float seed=hash(vec2(k,15.));
         vec3 clod=vec3(WorkReach+.30+(seed-.5)*.46+age*.22,
-          dumpY+.84-4.5*age*age,-.19+(hash(vec2(k,8.))-.5)*.60);
+          dumpY+.48-5.8*age*age,-.19+(hash(vec2(k,8.))-.5)*.60);
         float d=length((q-clod)*vec3(1.3,1.,1.))-mix(.045,.105,seed);
         hit=workPick(hit,d,29.);
       }
     }
+  }
+  return hit;
+}
+
+vec3 workTruckPosition(){
+  float drive=max(0.,uTime-22.3);
+  float travel=drive*2.8-2.8*(1.-exp(-drive));
+  vec2 bed=workPile(WorkYaws.y);
+  return vec3(bed.x+.13*sin(travel*.18),0.,bed.y+travel);
+}
+vec2 workTruck(vec3 p){
+  vec3 position=workTruckPosition(),q=p-position;
+  float bound=box(q-vec3(0.,1.36,.59),vec3(1.14,1.27,2.35));
+  if(bound>.27)return vec2(bound,32.);
+  vec2 hit=vec2(roundBox(q-vec3(0.,.81,.57),vec3(.80,.17,1.99),.09),24.);
+  vec3 bed=q-vec3(0.,1.26,-.17);
+  float pan=roundBox(bed,vec3(.94,.39,1.37),.095);
+  float cavity=box(bed-vec3(0.,.22,0.),vec3(.81,.43,1.24));
+  hit=workPick(hit,max(pan,-cavity),32.);
+  float load=truckLoad(earthCycle());
+  if(load>.01){
+    float dirt=1.13+load*.41*(1.-.44*length(vec2(bed.x,bed.z*.6)));
+    dirt+=noise(bed.xz*9.)*.09*load;
+    hit=workPick(hit,max(q.y-dirt,box(bed-vec3(0.,-.015,0.),vec3(.79,.42,1.22))),29.);
+  }
+  vec3 cab=q-vec3(0.,1.40,1.82);
+  hit=workPick(hit,roundBox(cab,vec3(.91,.65,.61),.13),33.);
+  hit=workPick(hit,box(cab-vec3(0.,.23,.594),vec3(.71,.25,.027)),26.);
+  hit=workPick(hit,box(cab-vec3(0.,-.24,.613),vec3(.40,.11,.024)),24.);
+  hit=workPick(hit,box(vec3(abs(cab.x)-.65,cab.y+.25,cab.z-.609),vec3(.14,.075,.034)),31.);
+  for(int j=0;j<3;j++){
+    float axle=j==0?1.77:(j==1?-.56:-1.22);
+    vec3 wheel=vec3(q.z-axle,q.y-.63,abs(q.x)-.77);
+    hit=workPick(hit,max(length(wheel.xy)-.36,abs(wheel.z)-.158),24.);
+    hit=workPick(hit,max(length(wheel.xy)-.174,abs(wheel.z-.165)-.023),27.);
   }
   return hit;
 }
@@ -511,6 +537,8 @@ vec2 workSite(vec3 p,float gap){
   }
   vec2 machine=workMachine(p);
   if(machine.x<hit.x)hit=machine;
+  vec2 truck=workTruck(p);
+  if(truck.x<hit.x)hit=truck;
   // Pond poles and a simple aerator platform on the water.
   float edge=pondEdge(p.xz);
   if(abs(edge)<1.6 && p.y<2.4){
@@ -534,7 +562,7 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     float dirt=filteredFbm(p.xz*2.8,pixel*2.8);
     float rut=1.-smoothstep(.14,.48,workRuts(p.xz));
     float track=(.5+.5*cos(p.z*28.+p.x*5.))*rut*(1.-smoothstep(.013,.052,pixel));
-    float pile=max(pileShape(p.xz-workPile(WorkYaws.x),workAxis(WorkYaws.x)),pileShape(p.xz-workPile(WorkYaws.y),workAxis(WorkYaws.y)));
+    float pile=pileShape(p.xz-workPile(WorkYaws.x),workAxis(WorkYaws.x));
     vec3 wet=mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
     return mix(wet,mix(vec3(.30,.137,.059),vec3(.68,.40,.20),dirt),pile*.88);
   }
@@ -563,6 +591,11 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   if(id==29.)return mix(vec3(.28,.115,.047),vec3(.65,.34,.155),noise(p.xz*18.+p.y*7.));
   if(id==30.)return vec3(.19,.19,.165)*(.79+.21*sin(p.x*77.));
   if(id==31.)return vec3(.95,.78,.41);
+  if(id==32.){
+    vec3 q=p-workTruckPosition();
+    return vec3(.48,.275,.095)*(.84+.16*sin(q.z*25.)*(1.-smoothstep(.02,.08,pixel)));
+  }
+  if(id==33.)return vec3(.72,.74,.68);
   return vec3(.36,.40,.39);
 }
 

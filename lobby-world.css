@@ -280,3 +280,17 @@ body[data-world="7"]{--world-accent:#ffda93;--world-back:#4d4231}
   text-underline-offset:.2em;
 }
 .arcade-lobby #world-attribution[hidden] { display:none; }
+
+/* Native link doubles as a real browser gesture for the ambient audio. */
+.lobby-scroll-cue{
+ position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
+ z-index:5;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;
+ border:1px solid color-mix(in srgb,var(--world-accent) 55%,#14252a);
+ border-radius:22px;background:#10232bf5;color:#f8fffe;
+ box-shadow:0 4px 16px #030a1580;font-size:.82rem;font-weight:700;text-decoration:none;
+}
+.lobby-scroll-cue svg{color:var(--world-accent)}
+.lobby-scroll-cue:hover{background:#244149}
+.lobby-scroll-cue:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.arcade-lobby:has(dialog[open]) .lobby-scroll-cue{visibility:hidden}
+#catalog-heading{scroll-margin-top:20px}
