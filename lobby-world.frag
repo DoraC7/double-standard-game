@@ -907,9 +907,13 @@ vec2 scene(vec3 p){
       float tail=max(abs(fin.z)-mix(.045,.021,smoothstep(0.,.36,fin.x)),fork)*.79;
       float dorsal=max(abs(f.z+f.y*.14)-.035,
         max(abs(f.x-.14)*.87+abs(f.y-.31)*1.24-.25,f.y-.49+f.x*.21));
-      float finStroke=.49*sin(uTime*4.6+school*1.72);
       float finSpan=max(0.,abs(f.z)-.13);
-      float pectoral=max(abs(f.y+.13+finSpan*(.38+finStroke))-.038,
+      // Keep the fin root seated. The tips flex with a slight left/right
+      // phase offset instead of both fins opening in lockstep.
+      float finPhase=uTime*(3.2+school*.23)+school*1.72+sign(f.z)*.38;
+      float finStroke=.40*sin(finPhase-finSpan*3.);
+      float finTip=smoothstep(0.,.23,finSpan);
+      float pectoral=max(abs(f.y+.13+finSpan*(.38+finStroke*finTip))-.038,
         abs(f.x-.17-finSpan*.78)*1.34+abs(finSpan-.10)*1.23-.19);
       // Blend only the tail root, keeping its two thin tips distinct.
       float tailJoin=max(.065-abs(stem-tail),0.)/.065;
