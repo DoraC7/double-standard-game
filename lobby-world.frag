@@ -439,6 +439,11 @@ void prepareWorkMachine(){
   workBucketRotation=mat2(cos(curl),sin(curl),-sin(curl),cos(curl));
 }
 
+vec3 workBucketAxes(vec3 rotated){
+  vec3 bucket=rotated-wrist;
+  bucket.xy=workBucketRotation*bucket.xy;
+  return bucket;
+}
 vec2 workMachine(vec3 p){
   vec3 q=p-WorkMachine;
   float outer=box(q-vec3(1.0,1.75,0.),vec3(4.2,2.35,2.78));
@@ -479,8 +484,7 @@ vec2 workMachine(vec3 p){
   hit=workPick(hit,segment(q,mix(rodA,rodB,.51),rodB)-.044,27.);
   hit=workPick(hit,segment(q,rodC,mix(rodC,rodD,.56))-.074,24.);
   hit=workPick(hit,segment(q,mix(rodC,rodD,.50),rodD)-.038,27.);
-  vec3 bucket=q-wrist;
-  bucket.xy=workBucketRotation*bucket.xy;
+  vec3 bucket=workBucketAxes(q);
   float shell=roundBox(bucket-vec3(.08,-.24,0.),vec3(.37,.29,.40),.13);
   float scoop=max(shell,-box(bucket-vec3(.23,-.09,0.),vec3(.23,.28,.315)));
   hit=workPick(hit,scoop,24.);
@@ -491,7 +495,7 @@ vec2 workMachine(vec3 p){
   if(cargo>.025){
     vec3 fill=bucket-vec3(.13,-.21,0.);
     float soil=length(fill/vec3(.278,.19,.335))-pow(cargo,.34);
-    hit=workPick(hit,soil*.19,29.);
+    hit=workPick(hit,soil*.19,39.);
   }
   if(f>.645&&f<.807){
     // Clods drop under gravity from the lip into the rising receiving pile.
@@ -642,9 +646,14 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   }
   if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
   if(id==28.)return vec3(.55,.66,.50);
-  if(id==29.||id==38.){
+  if(id==29.||id==38.||id==39.){
     // The haul load is shaded in bed coordinates so its clods travel with it.
     vec3 samplePos=id==38.?workTruckAxes(p):p;
+    if(id==39.){
+      vec3 rotated=p-WorkMachine;
+      rotated.xz=workYawRotation*rotated.xz;
+      samplePos=workBucketAxes(rotated);
+    }
     // Keep broad clod shades as the soil recedes; fade sub-pixel grains.
     vec2 soil=samplePos.xz+samplePos.y*vec2(.39,.34);
     float clods=noise(soil*4.8);
