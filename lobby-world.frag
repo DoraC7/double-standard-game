@@ -642,7 +642,13 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   }
   if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
   if(id==28.)return vec3(.55,.66,.50);
-  if(id==29.)return mix(vec3(.28,.115,.047),vec3(.65,.34,.155),noise(p.xz*18.+p.y*7.));
+  if(id==29.){
+    // Keep broad clod shades as the soil recedes; fade sub-pixel grains.
+    vec2 soil=p.xz+p.y*vec2(.39,.34);
+    float clods=noise(soil*4.8);
+    float grain=bandNoise(soil*18.,pixel*18.);
+    return mix(vec3(.28,.115,.047),vec3(.65,.34,.155),clods*.68+grain*.32);
+  }
   if(id==30.)return vec3(.19,.19,.165)*(.79+.21*sin(p.x*77.));
   if(id==31.)return vec3(.95,.78,.41);
   if(id==32.){
