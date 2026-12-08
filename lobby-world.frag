@@ -558,7 +558,7 @@ vec2 workTruck(vec3 p){
   if(load>.01){
     float dirt=1.13+load*.41*(1.-.44*length(vec2(bed.x,bed.z*.6)));
     dirt+=noise(bed.xz*9.)*.09*load;
-    hit=workPick(hit,max(q.y-dirt,box(bed-vec3(0.,-.015,0.),vec3(.79,.42,1.22))),29.);
+    hit=workPick(hit,max(q.y-dirt,box(bed-vec3(0.,-.015,0.),vec3(.79,.42,1.22))),38.);
   }
   vec3 cab=q-vec3(0.,1.40,1.82);
   hit=workPick(hit,roundBox(cab,vec3(.91,.65,.61),.13),33.);
@@ -642,9 +642,11 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   }
   if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
   if(id==28.)return vec3(.55,.66,.50);
-  if(id==29.){
+  if(id==29.||id==38.){
+    // The haul load is shaded in bed coordinates so its clods travel with it.
+    vec3 samplePos=id==38.?workTruckAxes(p):p;
     // Keep broad clod shades as the soil recedes; fade sub-pixel grains.
-    vec2 soil=p.xz+p.y*vec2(.39,.34);
+    vec2 soil=samplePos.xz+samplePos.y*vec2(.39,.34);
     float clods=noise(soil*4.8);
     float grain=bandNoise(soil*18.,pixel*18.);
     return mix(vec3(.28,.115,.047),vec3(.65,.34,.155),clods*.68+grain*.32);
