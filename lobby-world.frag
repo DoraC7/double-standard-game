@@ -911,7 +911,12 @@ vec2 scene(vec3 p){
       float finSpan=max(0.,abs(f.z)-.13);
       float pectoral=max(abs(f.y+.13+finSpan*(.38+finStroke))-.038,
         abs(f.x-.17-finSpan*.78)*1.34+abs(finSpan-.10)*1.23-.19);
-      float silhouette=min(fish,min(min(stem,tail),min(dorsal,pectoral)));
+      // Blend only the tail root, keeping its two thin tips distinct.
+      float tailJoin=max(.065-abs(stem-tail),0.)/.065;
+      float tailAssembly=min(stem,tail)-tailJoin*tailJoin*.01625;
+      float bodyJoin=max(.07-abs(fish-tailAssembly),0.)/.07;
+      float body=min(fish,tailAssembly)-bodyJoin*bodyJoin*.0175;
+      float silhouette=min(body,min(dorsal,pectoral));
       if(silhouette<hit.x)hit=vec2(silhouette*.92,6.);
     }
   }
