@@ -375,12 +375,15 @@ vec3 fishSpace(vec3 p,float school){
     4.25+school*.23+side*.62+.47*sin(phase+.55)+.035*sin(beat),
     -school*6.-1.+arc*cos(phase));
   vec2 course=vec2(span*cos(phase),-arc*sin(phase));
-  vec2 heading=normalize(course);
+  float run=length(course);
+  vec2 heading=course/run;
   q.xz=vec2(-dot(q.xz,heading),dot(q.xz,vec2(heading.y,-heading.x)));
   // Follow the climb or descent relative to forward motion, especially
   // through the turn, rather than nodding at a fixed amplitude.
-  float pitch=clamp(atan(.47*cos(phase+.55),length(course)),-.33,.33);
-  q.xy=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch))*q.xy;
+  // The normalized tangent already contains the cosine and sine of pitch.
+  float rise=clamp(.47*cos(phase+.55),-.3425249*run,.3425249*run);
+  vec2 pitch=normalize(vec2(run,rise));
+  q.xy=mat2(pitch.x,pitch.y,-pitch.y,pitch.x)*q.xy;
   float bank=side*(.24*abs(sin(phase))+.061*sin(beat));
   q.yz=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*q.yz;
   q/=mix(.94+hash(vec2(school,3.))*.25,1.43,lead);
