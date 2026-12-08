@@ -1880,26 +1880,29 @@ void main(){
       float pooled=smoothstep(.37,.64,noise(p.xz*vec2(.49,.94)));
       float lowMud=1.-smoothstep(.35,.67,p.y);
       puddles=max(puddles,rutBottom*rutReach*pooled*lowMud*.82);
-      float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
-        +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
-      float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
-      vec2 wakeUV=p.xz-PondAerator-vec2(0.,.26);
-      // Treat the paddle contact as a line, not a light painted on the pond.
-      wakeUV.x=(wakeUV.x-clamp(wakeUV.x,-.63,.63))*1.21;
-      float spread=length(wakeUV);
-      float phase=spread*9.2-t*PaddleSpeed*4.;
-      float visibleWave=pond*(1.-smoothstep(.035,.16,pixel))
-        *smoothstep(.04,.22,spread)*(1.-smoothstep(.40,3.65,spread));
-      vec2 wakeSlope=wakeUV/max(spread,.10)*cos(phase)*visibleWave*.079;
-      vec3 ripple=normalize(vec3(.021*wave+wakeSlope.x,1.,.014*small-.033*wave+wakeSlope.y));
-      vec3 skyWater=atmosphere(reflect(ray,ripple));
-      float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
-      float froth=smoothstep(.53,.96,sin(phase))*visibleWave
-        *(1.-smoothstep(.42,1.6,spread))*mix(.32,1.,bandNoise(p.xz*17.+t*.42,pixel*17.));
-      vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)
-        +vec3(.14,.16,.14)*froth;
-      col=mix(col,water,pond);
-      col=mix(col,skyWater,puddles*(1.-pond)*(.20+.42*fresnel));
+      // Dry ground cannot show the reflected sky or pond ripples.
+      if(pond>0.||puddles>0.){
+        float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
+          +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
+        float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
+        vec2 wakeUV=p.xz-PondAerator-vec2(0.,.26);
+        // Treat the paddle contact as a line, not a light painted on the pond.
+        wakeUV.x=(wakeUV.x-clamp(wakeUV.x,-.63,.63))*1.21;
+        float spread=length(wakeUV);
+        float phase=spread*9.2-t*PaddleSpeed*4.;
+        float visibleWave=pond*(1.-smoothstep(.035,.16,pixel))
+          *smoothstep(.04,.22,spread)*(1.-smoothstep(.40,3.65,spread));
+        vec2 wakeSlope=wakeUV/max(spread,.10)*cos(phase)*visibleWave*.079;
+        vec3 ripple=normalize(vec3(.021*wave+wakeSlope.x,1.,.014*small-.033*wave+wakeSlope.y));
+        vec3 skyWater=atmosphere(reflect(ray,ripple));
+        float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
+        float froth=smoothstep(.53,.96,sin(phase))*visibleWave
+          *(1.-smoothstep(.42,1.6,spread))*mix(.32,1.,bandNoise(p.xz*17.+t*.42,pixel*17.));
+        vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)
+          +vec3(.14,.16,.14)*froth;
+        col=mix(col,water,pond);
+        col=mix(col,skyWater,puddles*(1.-pond)*(.20+.42*fresnel));
+      }
     }
     if(mode(6.)&&id==1.)col=meadowBlades(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
