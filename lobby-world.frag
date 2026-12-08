@@ -563,8 +563,9 @@ vec2 workTruck(vec3 p){
   vec3 cab=q-vec3(0.,1.40,1.82);
   hit=workPick(hit,roundBox(cab,vec3(.91,.65,.61),.13),33.);
   hit=workPick(hit,box(cab-vec3(0.,.23,.594),vec3(.71,.25,.027)),35.);
-  hit=workPick(hit,box(cab-vec3(0.,-.24,.613),vec3(.40,.11,.024)),24.);
-  hit=workPick(hit,box(vec3(abs(cab.x)-.65,cab.y+.25,cab.z-.609),vec3(.14,.075,.034)),31.);
+  hit=workPick(hit,roundBox(cab-vec3(0.,-.24,.613),vec3(.43,.12,.029),.035),36.);
+  vec3 lamp=vec3(abs(cab.x)-.65,cab.y+.32,cab.z-.611);
+  hit=workPick(hit,roundBox(lamp,vec3(.15,.085,.032),.034),37.);
   for(int j=0;j<3;j++){
     float axle=j==0?1.77:(j==1?-.56:-1.22);
     vec3 wheel=vec3(q.z-axle,q.y-.63,abs(q.x)-.77);
@@ -649,6 +650,18 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     return vec3(.48,.275,.095)*(.84+.16*sin(q.z*25.)*(1.-smoothstep(.02,.08,pixel)));
   }
   if(id==33.)return vec3(.72,.74,.68);
+  if(id==36.||id==37.){
+    vec3 q=workTruckAxes(p)-vec3(0.,1.40,1.82);
+    if(id==37.){
+      float lens=abs(q.x)-.65;
+      float amber=smoothstep(.065,.095,lens);
+      float gleam=smoothstep(-.36,-.26,q.y);
+      return mix(mix(vec3(.61,.66,.66),vec3(.94,.93,.78),gleam),
+        vec3(.83,.42,.095),amber);
+    }
+    float rail=(.5+.5*cos((q.y+.24)*116.))*(1.-smoothstep(.014,.044,pixel));
+    return mix(vec3(.065,.074,.073),vec3(.25,.27,.25),.19+rail*.74);
+  }
   if(id==35.){
     // Keep the glass, gasket and parked wipers in the moving cab's axes.
     vec3 q=workTruckAxes(p)-vec3(0.,1.63,2.414);
