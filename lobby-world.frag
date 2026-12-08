@@ -1329,11 +1329,14 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
   }
   if(mode(2.)){
     float bank=p.x-2.5*sin(p.z*.16)-1.3*sin(p.z*.36);
-    float channel=abs(bank);
+    // Keep a rough, fixed bank while the hotter centre outruns the edges.
+    float bankWidth=.86+.31*filteredFbm(vec2(p.z*.48,sign(bank)*2.),pixel*.48);
+    float channel=abs(bank)/bankWidth;
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
     // Positive z is downhill toward the camera. Advect in river coordinates
     // so rafts follow the bends instead of slipping through the banks.
-    vec2 stream=vec2(bank*1.8,p.z*.65-uTime*.67);
+    float drift=mix(.73,.32,smoothstep(.14,1.13,channel));
+    vec2 stream=vec2(bank*1.8,p.z*.65-uTime*drift);
     float flow=filteredFbm(stream,pixel*2.);
     vec3 rock=vec3(.13,.095,.08)*(.38+texture*1.32);
     if(uTerrainReady){
@@ -1344,7 +1347,9 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     vec2 rafts=stream*vec2(1.48,.91);
     float plates=filteredFbm(rafts+vec2(sin(stream.y)*.42,0.),pixel*3.);
     float slag=smoothstep(.46,.67,plates);
-    float fissure=1.-smoothstep(.027,.10,abs(plates-.49));
+    float fissure=1.-smoothstep(.021,.09+min(.08,pixel*.12),abs(plates-.49));
+    float coolingMargin=smoothstep(.62,1.15,channel);
+    slag=mix(slag,max(slag,.72),coolingMargin);
     float lip=(1.-smoothstep(.025,.53,abs(channel-.95)))*lava;
     float heat=lava*(.86-.76*slag+.14*fissure);
     vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
