@@ -398,6 +398,47 @@ const vec3 WorkStore=vec3(-10.,1.46,-19.);
 
 vec2 workPick(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
 
+mat2 workYawRotation;
+mat2 workBucketRotation;
+const vec3 pivot=vec3(.70,1.07,-.19);
+vec3 wrist;
+vec3 elbow;
+void prepareWorkMachine(){
+  vec4 cycle=workPhase;
+  float f=cycle.x;
+  float from=WorkYaws.x,to=WorkYaws.y;
+  float swing=smoothstep(.395,.585,f);
+  float back=smoothstep(.808,1.,f);
+  float yaw=mix(from,to,swing*(1.-back));
+  float c=cos(yaw),s=sin(yaw);
+  workYawRotation=mat2(c,s,-s,c);
+  float press=smoothstep(0.,.145,f);
+  float raised=smoothstep(.285,.395,f);
+  float settle=smoothstep(.79,1.,f);
+  // Mount heights are in world units, relative to the same ground sampled
+  // by the mound renderer. Teeth lower into the source as its crest drops.
+  float digY=workDigHeight;
+  float dumpY=1.47-WorkMachine.y;
+  float reach=mix(WorkReach,2.72,cycle.z*(1.-swing));
+  reach=mix(reach,WorkReach,settle);
+  float elevation=mix(1.49,digY+.26,press);
+  elevation=mix(elevation,2.42,raised);
+  elevation=mix(elevation,dumpY+1.05,smoothstep(.585,.65,f));
+  elevation=mix(elevation,1.49,settle);
+  wrist=vec3(reach,elevation,-.19);
+  // Two fixed lengths; solve the elbow instead of stretching either link.
+  vec2 delta=wrist.xy-pivot.xy;
+  float distanceToWrist=max(.01,length(delta));
+  vec2 along=delta/distanceToWrist;
+  const float boom=1.82, stick=1.54;
+  float projection=(boom*boom-stick*stick+distanceToWrist*distanceToWrist)/(2.*distanceToWrist);
+  float height=sqrt(max(.004,boom*boom-projection*projection));
+  elbow=vec3(pivot.xy+along*projection+vec2(-along.y,along.x)*height,pivot.z);
+  float roundTrip=smoothstep(.63,.73,f);
+  float curl=-.32+1.19*cycle.z-1.49*roundTrip+.30*settle;
+  workBucketRotation=mat2(cos(curl),sin(curl),-sin(curl),cos(curl));
+}
+
 vec2 workMachine(vec3 p){
   vec3 q=p-WorkMachine;
   float outer=box(q-vec3(1.0,1.75,0.),vec3(4.2,2.35,2.78));
@@ -415,14 +456,9 @@ vec2 workMachine(vec3 p){
     hit=workPick(hit,wheel,30.);
     hit=workPick(hit,hub,27.);
   }
-  vec4 cycle=workPhase;
-  float f=cycle.x;
-  float from=WorkYaws.x,to=WorkYaws.y;
-  float swing=smoothstep(.395,.585,f);
-  float back=smoothstep(.808,1.,f);
-  float yaw=mix(from,to,swing*(1.-back));
-  float c=cos(yaw),s=sin(yaw);
-  q.xz=mat2(c,s,-s,c)*q.xz;
+  float f=workPhase.x;
+  float dumpY=1.47-WorkMachine.y;
+  q.xz=workYawRotation*q.xz;
   hit=workPick(hit,roundBox(q-vec3(-.67,1.01,-.10),vec3(.94,.45,.94),.21),25.);
   hit=workPick(hit,box(q-vec3(-.98,1.05,.846),vec3(.47,.18,.022)),30.);
   hit=workPick(hit,box(q-vec3(-.94,1.53,-.38),vec3(.063,.27,.066)),24.);
@@ -433,29 +469,6 @@ vec2 workMachine(vec3 p){
   hit=workPick(hit,box(cab-vec3(.0,-.51,.424),vec3(.51,.041,.035)),24.);
   hit=workPick(hit,box(cab-vec3(.58,-.34,-.25),vec3(.055,.074,.075)),31.);
 
-  float press=smoothstep(0.,.145,f);
-  float raised=smoothstep(.285,.395,f);
-  float settle=smoothstep(.79,1.,f);
-  // Mount heights are in world units, relative to the same ground sampled
-  // by the mound renderer. Teeth lower into the source as its crest drops.
-  float digY=workDigHeight;
-  float dumpY=1.47-WorkMachine.y;
-  float reach=mix(WorkReach,2.72,cycle.z*(1.-swing));
-  reach=mix(reach,WorkReach,settle);
-  float elevation=mix(1.49,digY+.26,press);
-  elevation=mix(elevation,2.42,raised);
-  elevation=mix(elevation,dumpY+1.05,smoothstep(.585,.65,f));
-  elevation=mix(elevation,1.49,settle);
-  vec3 pivot=vec3(.70,1.07,-.19);
-  vec3 wrist=vec3(reach,elevation,-.19);
-  // Two fixed lengths; solve the elbow instead of stretching either link.
-  vec2 delta=wrist.xy-pivot.xy;
-  float distanceToWrist=max(.01,length(delta));
-  vec2 along=delta/distanceToWrist;
-  const float boom=1.82, stick=1.54;
-  float projection=(boom*boom-stick*stick+distanceToWrist*distanceToWrist)/(2.*distanceToWrist);
-  float height=sqrt(max(.004,boom*boom-projection*projection));
-  vec3 elbow=vec3(pivot.xy+along*projection+vec2(-along.y,along.x)*height,pivot.z);
   hit=workPick(hit,segment(q,pivot,elbow)-.19,25.);
   hit=workPick(hit,segment(q,elbow,wrist)-.145,25.);
   hit=workPick(hit,max(length((q-elbow).xy)-.139,abs(q.z-elbow.z)-.213),30.);
@@ -466,17 +479,15 @@ vec2 workMachine(vec3 p){
   hit=workPick(hit,segment(q,mix(rodA,rodB,.51),rodB)-.044,27.);
   hit=workPick(hit,segment(q,rodC,mix(rodC,rodD,.56))-.074,24.);
   hit=workPick(hit,segment(q,mix(rodC,rodD,.50),rodD)-.038,27.);
-  float roundTrip=smoothstep(.63,.73,f);
-  float curl=-.32+1.19*cycle.z-1.49*roundTrip+.30*settle;
   vec3 bucket=q-wrist;
-  bucket.xy=mat2(cos(curl),sin(curl),-sin(curl),cos(curl))*bucket.xy;
+  bucket.xy=workBucketRotation*bucket.xy;
   float shell=roundBox(bucket-vec3(.08,-.24,0.),vec3(.37,.29,.40),.13);
   float scoop=max(shell,-box(bucket-vec3(.23,-.09,0.),vec3(.23,.28,.315)));
   hit=workPick(hit,scoop,24.);
   for(int j=0;j<4;j++){
     hit=workPick(hit,box(bucket-vec3(.40,-.41,(float(j)-1.5)*.184),vec3(.14,.048,.054)),27.);
   }
-  float cargo=cycle.z*(1.-smoothstep(.65,.76,f));
+  float cargo=workPhase.z*(1.-smoothstep(.65,.76,f));
   if(cargo>.025){
     vec3 fill=bucket-vec3(.13,-.21,0.);
     float soil=length(fill/vec3(.278,.19,.335))-pow(cargo,.34);
@@ -1529,7 +1540,7 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
 }
 
 void main(){
-  if(mode(7.)){prepareEarthWork();prepareWorkTruck();}
+  if(mode(7.)){prepareEarthWork();prepareWorkMachine();prepareWorkTruck();}
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
