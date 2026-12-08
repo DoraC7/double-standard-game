@@ -55,16 +55,46 @@ float workRuts(vec2 p){
   float course=p.x-2.1+1.2*sin(p.y*.115);
   return min(abs(course-1.12),abs(course+1.12));
 }
-float workGround(vec2 p){
+float workBase(vec2 p){
   float edge=pondEdge(p);
   float grit=fbm(p*.37);
   float mud=.13+noise(p*.15)*.47+grit*.32;
   mud-=(.10+.15*noise(p*.88))*(1.-smoothstep(.09,.56,workRuts(p)))*(1.-smoothstep(12.,25.,abs(p.y+2.)));
   float bund=.52*(1.-smoothstep(.06,1.05,abs(edge-.40)));
-  float spoil=.43*(1.-smoothstep(.05,1.48,length((p-vec2(4.05,-12.3))*vec2(.76,1.))));
   float far=smoothstep(32.,60.,-p.y);
   float flats=.87+.15*noise(p*vec2(.09,.028));
-  return mix(.11,mix(mud+bund+spoil,flats,far),smoothstep(-.35,.24,edge));
+  return mix(.11,mix(mud+bund,flats,far),smoothstep(-.35,.24,edge));
+}
+const vec3 WorkMachine=vec3(.4,.51,-10.8);
+const vec2 WorkYaws=vec2(.58,-.58);
+const float WorkReach=3.14;
+vec2 workAxis(float yaw){return vec2(cos(yaw),-sin(yaw));}
+vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
+
+// Fixed footprint and a shared load fraction make the same volume leave
+// one bank, ride in the bucket and arrive in the other bank.
+vec4 earthCycle(){
+  float cycle=uTime/10.;
+  float f=fract(cycle);
+  float reverse=mod(floor(cycle),2.);
+  float dig=smoothstep(.145,.285,f);
+  float dump=smoothstep(.655,.79,f);
+  return vec4(f,reverse,dig,dump);
+}
+vec2 earthHeights(vec4 step){
+  vec2 heights=vec2(.70-.43*step.z,.27+.43*step.w);
+  return mix(heights,heights.yx,step.y);
+}
+float pileShape(vec2 near,vec2 axis){
+  float d=length(vec2(dot(near,axis),dot(near,vec2(-axis.y,axis.x))*1.14));
+  return 1.-smoothstep(.12,1.24,d);
+}
+float workGround(vec2 p){
+  float height=workBase(p);
+  if(p.x<1.6||p.x>5.2||abs(p.y-WorkMachine.z)>3.28)return height;
+  vec2 heights=earthHeights(earthCycle());
+  return height+heights.x*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x))
+    +heights.y*pileShape(p-workPile(WorkYaws.y),workAxis(WorkYaws.y));
 }
 float ground(vec2 p){
   if(mode(7.))return workGround(p);
@@ -357,7 +387,6 @@ vec2 crownWind(vec2 id){
   return vec2(.28*sin(phase),.12*sin(phase*.86+1.1));
 }
 
-const vec3 WorkMachine=vec3(.4,.58,-10.8);
 const vec3 WorkOffice=vec3(-4.45,1.72,-14.5);
 const vec3 WorkStore=vec3(-10.,1.46,-19.);
 
@@ -365,42 +394,105 @@ vec2 workPick(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
 
 vec2 workMachine(vec3 p){
   vec3 q=p-WorkMachine;
-  float outer=box(q-vec3(1.36,1.68,0.),vec3(4.4,2.45,2.43));
-  if(outer>.55)return vec2(outer,24.);
-  vec3 track=vec3(q.x,q.y-.18,abs(q.z)-.81);
-  vec2 hit=vec2(roundBox(track,vec3(1.43,.43,.30),.20),24.);
-  hit=workPick(hit,roundBox(q-vec3(0.,.58,0.),vec3(1.35,.18,1.04),.10),24.);
-  float phase=uTime*.68;
-  float swivel=.15+.25*cos(phase-.5);
-  float c=cos(swivel),s=sin(swivel);
+  float outer=box(q-vec3(1.0,1.75,0.),vec3(4.2,2.35,2.78));
+  if(outer>.48)return vec2(outer,24.);
+  vec3 track=vec3(q.x,q.y-.23,abs(q.z)-.81);
+  vec2 hit=vec2(roundBox(track,vec3(1.43,.43,.32),.22),24.);
+  hit=workPick(hit,roundBox(q-vec3(0.,.60,0.),vec3(1.35,.16,1.07),.10),24.);
+  // Walking gear, recessed rollers, and exposed end hubs.
+  vec3 wheels=vec3(track.x,track.y,abs(q.z)-1.108);
+  for(int j=0;j<5;j++){
+    vec2 axle=wheels.xy-vec2(float(j-2)*.51,0.);
+    float rim=j==0||j==4?.267:.19;
+    float wheel=max(length(axle)-rim,abs(wheels.z)-.046);
+    float hub=max(length(axle)-rim*.42,abs(wheels.z-.052)-.021);
+    hit=workPick(hit,wheel,30.);
+    hit=workPick(hit,hub,27.);
+  }
+  vec4 cycle=earthCycle();
+  float f=cycle.x;
+  float from=mix(WorkYaws.x,WorkYaws.y,cycle.y);
+  float to=mix(WorkYaws.y,WorkYaws.x,cycle.y);
+  float swing=smoothstep(.395,.585,f);
+  // The following cycle starts on this side, so nothing teleports at wrap.
+  float yaw=mix(from,to,swing);
+  float c=cos(yaw),s=sin(yaw);
   q.xz=mat2(c,s,-s,c)*q.xz;
-  hit=workPick(hit,roundBox(q-vec3(-.63,.96,-.08),vec3(.86,.44,.91),.18),25.);
-  vec3 cab=q-vec3(.30,1.65,.58);
-  hit=workPick(hit,roundBox(cab,vec3(.55,.64,.38),.095),26.);
-  hit=workPick(hit,roundBox(cab-vec3(0.,.62,0.),vec3(.62,.075,.44),.045),25.);
-  hit=workPick(hit,box(q-vec3(-.94,1.50,-.38),vec3(.066,.26,.066)),24.);
+  hit=workPick(hit,roundBox(q-vec3(-.67,1.01,-.10),vec3(.94,.45,.94),.21),25.);
+  hit=workPick(hit,box(q-vec3(-.98,1.05,.846),vec3(.47,.18,.022)),30.);
+  hit=workPick(hit,box(q-vec3(-.94,1.53,-.38),vec3(.063,.27,.066)),24.);
+  vec3 cab=q-vec3(.24,1.67,.58);
+  hit=workPick(hit,roundBox(cab,vec3(.57,.65,.40),.087),26.);
+  hit=workPick(hit,roundBox(cab-vec3(0.,.63,0.),vec3(.65,.079,.46),.043),25.);
+  hit=workPick(hit,box(cab-vec3(-.12,-.07,.423),vec3(.026,.49,.03)),24.);
+  hit=workPick(hit,box(cab-vec3(.0,-.51,.424),vec3(.51,.041,.035)),24.);
+  hit=workPick(hit,box(cab-vec3(.58,-.34,-.25),vec3(.055,.074,.075)),31.);
 
-  // A steady dig–lift–return loop. Cylinders follow their mounting points.
-  float lift=.5-.5*cos(phase);
-  vec3 pivot=vec3(.73,1.06,-.26);
-  vec3 elbow=vec3(1.98,2.05+lift*.82,-.26);
-  vec3 wrist=vec3(3.22-lift*.44,.18+lift*1.65,-.26);
-  hit=workPick(hit,segment(q,pivot,elbow)-.18,25.);
-  hit=workPick(hit,segment(q,elbow,wrist)-.128,25.);
-  vec3 rodA=pivot+vec3(-.35,.21,.19), rodB=mix(pivot,elbow,.79)+vec3(0.,.09,.19);
-  hit=workPick(hit,segment(q,rodA,mix(rodA,rodB,.57))-.082,24.);
-  hit=workPick(hit,segment(q,mix(rodA,rodB,.49),rodB)-.045,27.);
-  vec3 rodC=elbow+vec3(-.32,-.10,.18), rodD=mix(elbow,wrist,.66)+vec3(.13,.01,.18);
-  hit=workPick(hit,segment(q,rodC,mix(rodC,rodD,.53))-.069,24.);
-  hit=workPick(hit,segment(q,mix(rodC,rodD,.48),rodD)-.037,27.);
-  float curl=-.32+.82*lift;
+  float press=smoothstep(0.,.145,f);
+  float raised=smoothstep(.285,.395,f);
+  float settle=smoothstep(.79,1.,f);
+  vec2 piles=earthHeights(cycle);
+  float source=mix(piles.x,piles.y,cycle.y);
+  float dest=mix(piles.y,piles.x,cycle.y);
+  // Mount heights are in world units, relative to the same ground sampled
+  // by the mound renderer. Teeth lower into the source as its crest drops.
+  float digY=workBase(workPile(from)) + source - WorkMachine.y;
+  float dumpY=workBase(workPile(to)) + dest - WorkMachine.y;
+  float reach=mix(WorkReach,2.72,cycle.z*(1.-swing));
+  reach=mix(reach,WorkReach,settle);
+  float elevation=mix(1.49,digY+.26,press);
+  elevation=mix(elevation,2.42,raised);
+  elevation=mix(elevation,dumpY+1.05,smoothstep(.585,.65,f));
+  elevation=mix(elevation,1.49,settle);
+  vec3 pivot=vec3(.70,1.07,-.19);
+  vec3 wrist=vec3(reach,elevation,-.19);
+  // Two fixed lengths; solve the elbow instead of stretching either link.
+  vec2 delta=wrist.xy-pivot.xy;
+  float distanceToWrist=max(.01,length(delta));
+  vec2 along=delta/distanceToWrist;
+  const float boom=1.82, stick=1.54;
+  float projection=(boom*boom-stick*stick+distanceToWrist*distanceToWrist)/(2.*distanceToWrist);
+  float height=sqrt(max(.004,boom*boom-projection*projection));
+  vec3 elbow=vec3(pivot.xy+along*projection+vec2(-along.y,along.x)*height,pivot.z);
+  hit=workPick(hit,segment(q,pivot,elbow)-.19,25.);
+  hit=workPick(hit,segment(q,elbow,wrist)-.145,25.);
+  hit=workPick(hit,max(length((q-elbow).xy)-.139,abs(q.z-elbow.z)-.213),30.);
+  hit=workPick(hit,max(length((q-wrist).xy)-.10,abs(q.z-wrist.z)-.264),27.);
+  vec3 rodA=pivot+vec3(-.31,.18,.225),rodB=mix(pivot,elbow,.81)+vec3(0.,.05,.225);
+  vec3 rodC=elbow+vec3(-.33,-.095,.205),rodD=mix(elbow,wrist,.68)+vec3(.12,.015,.205);
+  hit=workPick(hit,segment(q,rodA,mix(rodA,rodB,.57))-.086,24.);
+  hit=workPick(hit,segment(q,mix(rodA,rodB,.51),rodB)-.044,27.);
+  hit=workPick(hit,segment(q,rodC,mix(rodC,rodD,.56))-.074,24.);
+  hit=workPick(hit,segment(q,mix(rodC,rodD,.50),rodD)-.038,27.);
+  float roundTrip=smoothstep(.63,.73,f);
+  float curl=-.32+1.19*cycle.z-1.49*roundTrip+.30*settle;
   vec3 bucket=q-wrist;
   bucket.xy=mat2(cos(curl),sin(curl),-sin(curl),cos(curl))*bucket.xy;
-  float shell=roundBox(bucket-vec3(.08,-.25,0.),vec3(.34,.29,.39),.12);
-  float scoop=max(shell,-box(bucket-vec3(.24,-.13,0.),vec3(.23,.24,.31)));
+  float shell=roundBox(bucket-vec3(.08,-.24,0.),vec3(.37,.29,.40),.13);
+  float scoop=max(shell,-box(bucket-vec3(.23,-.09,0.),vec3(.23,.28,.315)));
   hit=workPick(hit,scoop,24.);
-  for(int j=0;j<3;j++){
-    hit=workPick(hit,box(bucket-vec3(.38,-.43,float(j-1)*.23),vec3(.14,.046,.057)),27.);
+  for(int j=0;j<4;j++){
+    hit=workPick(hit,box(bucket-vec3(.40,-.41,(float(j)-1.5)*.184),vec3(.14,.048,.054)),27.);
+  }
+  float cargo=cycle.z*(1.-smoothstep(.65,.76,f));
+  if(cargo>.025){
+    vec3 fill=bucket-vec3(.13,-.21,0.);
+    float soil=length(fill/vec3(.278,.19,.335))-pow(cargo,.34);
+    hit=workPick(hit,soil*.19,29.);
+  }
+  if(f>.645&&f<.807){
+    // Clods drop under gravity from the lip into the rising receiving pile.
+    for(int j=0;j<9;j++){
+      float k=float(j);
+      float age=(f-(.648+k*.0105))*10.;
+      if(age>=0.&&age<.61){
+        float seed=hash(vec2(k,15.));
+        vec3 clod=vec3(WorkReach+.30+(seed-.5)*.46+age*.22,
+          dumpY+.84-4.5*age*age,-.19+(hash(vec2(k,8.))-.5)*.60);
+        float d=length((q-clod)*vec3(1.3,1.,1.))-mix(.045,.105,seed);
+        hit=workPick(hit,d,29.);
+      }
+    }
   }
   return hit;
 }
@@ -442,7 +534,9 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     float dirt=filteredFbm(p.xz*2.8,pixel*2.8);
     float rut=1.-smoothstep(.14,.48,workRuts(p.xz));
     float track=(.5+.5*cos(p.z*28.+p.x*5.))*rut*(1.-smoothstep(.013,.052,pixel));
-    return mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
+    float pile=max(pileShape(p.xz-workPile(WorkYaws.x),workAxis(WorkYaws.x)),pileShape(p.xz-workPile(WorkYaws.y),workAxis(WorkYaws.y)));
+    vec3 wet=mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
+    return mix(wet,mix(vec3(.30,.137,.059),vec3(.68,.40,.20),dirt),pile*.88);
   }
   if(id==20.||id==21.){
     vec3 q=p-(id==20.?WorkOffice:WorkStore);
@@ -466,6 +560,9 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   }
   if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
   if(id==28.)return vec3(.55,.66,.50);
+  if(id==29.)return mix(vec3(.28,.115,.047),vec3(.65,.34,.155),noise(p.xz*18.+p.y*7.));
+  if(id==30.)return vec3(.19,.19,.165)*(.79+.21*sin(p.x*77.));
+  if(id==31.)return vec3(.95,.78,.41);
   return vec3(.36,.40,.39);
 }
 
