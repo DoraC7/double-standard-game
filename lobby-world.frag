@@ -1873,6 +1873,13 @@ void main(){
       float pond=1.-smoothstep(-.38,-.12,pondEdge(p.xz));
       float puddles=smoothstep(.46,.54,fbm(p.xz*vec2(.7,1.22)))*smoothstep(.42,.70,1.-workRuts(p.xz));
       puddles*=1.-smoothstep(.38,.55,p.y);
+      // Rainwater collects in broken segments at the bottom of wheel ruts.
+      // Use the same path as the carved tracks; don't wet the whole road.
+      float rutBottom=1.-smoothstep(.11,.35,workRuts(p.xz));
+      float rutReach=1.-smoothstep(12.,25.,abs(p.z+2.));
+      float pooled=smoothstep(.37,.64,noise(p.xz*vec2(.49,.94)));
+      float lowMud=1.-smoothstep(.35,.67,p.y);
+      puddles=max(puddles,rutBottom*rutReach*pooled*lowMud*.82);
       float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
         +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
       float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
