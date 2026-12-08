@@ -636,6 +636,7 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   return vec3(.36,.40,.39);
 }
 
+vec2 forestRayXZ=vec2(0.);
 vec2 scene(vec3 p){
   float groundGap=p.y-ground(p.xz);
   if(mode(7.))return workSite(p,groundGap);
@@ -799,7 +800,16 @@ vec2 scene(vec3 p){
     if(canCrown&&leaf<hit.x)hit=vec2(leaf,5.);
     // The next lot can contain a new crown even when this lot's SDF is large.
     // Stay near the boundary while in the tree layer, but never hit the guard itself.
-    if(y>.65&&y<12.5&&p.z>=-73.5)hit.x=min(hit.x,max(.15,3.55-max(abs(q.x),abs(q.y))));
+    if(y>.65&&y<12.5&&p.z>=-73.5){
+      float guard=3.55-max(abs(q.x),abs(q.y));
+      if(dot(forestRayXZ,forestRayXZ)>.0001){
+        // Only the exit wall in the direction of travel can introduce a new
+        // tree. The ground and this cell's tree still limit the distance.
+        vec2 exitWall=(3.5-sign(forestRayXZ)*q)/max(abs(forestRayXZ),vec2(.0001));
+        guard=max(guard,min(exitWall.x,exitWall.y));
+      }
+      hit.x=min(hit.x,max(.15,guard));
+    }
   }
   if(mode(0.)){
     float school=floor((-p.z+2.)/6.);
@@ -1606,6 +1616,7 @@ void main(){
   // Shallow city rays can cross several guarded lots before reaching a
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
+  if(mode(5.))forestRayXZ=ray.xz;
   for(int i=0;i<168;i++){
     if(!mode(3.)&&i>=(mode(5.)?168:mode(4.)?132:104))break;
     if(mode(0.)&&i>=70)break;
@@ -1627,6 +1638,7 @@ void main(){
     depth+=max(fishProbe?.016:preciseRural?.012:.045,probe.x*.83);
     if(depth>103.)break;
   }
+    forestRayXZ=vec2(0.);
     if(id==0.&&mode(0.)&&ray.y<-.025){
       // Grazing rays can exhaust the near march while descending between
       // reefs. Trace just the heightfield from its conservative upper bound
