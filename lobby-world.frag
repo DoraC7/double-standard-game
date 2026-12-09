@@ -1500,12 +1500,19 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
   if(mode(4.)){
     float road=abs(p.x);
     vec3 gravel=vec3(.28,.285,.25)*(.81+grain*.39);
-    float rows=smoothstep(.36,.64,abs(sin(p.x*4.7+p.z*.23)));
-    rows=mix(rows,.65,smoothstep(.16,.67,pixel));
+    // Plant and flood each parcel separately instead of continuing rows across bunds.
+    vec2 parcel=floor(p.xz*vec2(.17,.088)+.5);
+    float seed=hash(parcel);
+    float crossRows=smoothstep(.53,.64,seed);
+    vec2 crop=mix(p.xz,p.zx,crossRows);
+    float growth=mix(.49,.90,hash(parcel+17.));
+    float rows=smoothstep(.36,.64,abs(sin(crop.x*mix(4.1,5.0,seed)+crop.y*.17)));
+    rows*=growth;
+    rows=mix(rows,.65*growth,smoothstep(.16,.67,pixel));
     float bund=max(1.-smoothstep(.04,.12,abs(fract(p.x*.17)-.5)),
                    1.-smoothstep(.012,.046,abs(fract(p.z*.088)-.5)));
     vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
-    vec3 rice=vec3(.29,.40,.16)*(.83+texture*.48);
+    vec3 rice=mix(vec3(.30,.38,.17),vec3(.22,.39,.15),seed)*(.83+texture*.48);
     float ripple=materialBands(vec2(p.z*14.,p.x*5.),uTime*.94);
     vec3 breeze=normalize(vec3(.071*cos(p.z*5.+uTime*1.4),1.,.050*sin(p.x*8.-uTime*1.3)));
     vec3 view=normalize(vec3(.6-p.x,3.6-p.y,12.-p.z));
