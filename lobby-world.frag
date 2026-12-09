@@ -1424,10 +1424,15 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
       float side=abs(n.x)>.63?q.y:q.x;
       vec2 panel=vec2(side,y);
       float trimAA=min(.18,pixel*.65);
-      float window=(1.-smoothstep(.29-trimAA,.43+trimAA,abs(abs(side)-1.37)))*
+      // Concrete houses have an offset entrance and a wide sliding window;
+      // the clay-roof houses retain their narrow paired windows.
+      float doorX=rnd>.77?.94:0.;
+      float windowX=rnd>.77?abs(side+.80):abs(abs(side)-1.37);
+      float windowHalf=rnd>.77?.71:.36;
+      float window=(1.-smoothstep(windowHalf-.07-trimAA,windowHalf+.07+trimAA,windowX))*
         (1.-smoothstep(.22-trimAA,.34+trimAA,abs(y-h*.61)));
       float glass=window*(1.-seamLine(panel.x*2.,.036,pixel*2.)*.59);
-      float door=(1.-smoothstep(.31,.38,abs(side)))*(1.-smoothstep(1.12,1.20,y));
+      float door=(1.-smoothstep(.31-trimAA,.38+trimAA,abs(side-doorX)))*(1.-smoothstep(1.12,1.20,y));
       vec3 trims=mix(vec3(.25,.22,.16),vec3(.25,.30,.22),rnd);
       float row=floor(y*7.);
       float brickX=side*3.2+mod(row,2.)*.5;
