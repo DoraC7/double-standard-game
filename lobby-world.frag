@@ -722,6 +722,7 @@ vec2 forestOffset(vec2 cell){
   return (vec2(hash(cell+vec2(19.,42.)),hash(cell+vec2(71.,13.)))-.5)*2.0;
 }
 vec2 forestRayXZ=vec2(0.);
+float ruralRayX=0.;
 vec2 scene(vec3 p){
   float groundGap=p.y-ground(p.xz);
   if(mode(7.))return workSite(p,groundGap);
@@ -943,7 +944,10 @@ vec2 scene(vec3 p){
     float center=p.z-z;
     // Keep repeated traffic in the visible valley. Reject points outside
     // its lane before sampling the road grade under both axles.
-    if(center>-42.){
+    // A ray moving away from the lane cannot hit a car farther along it.
+    // Do not let the moving car's bounds change steps toward static roofs.
+    bool leavesLane=(p.x<-.37&&ruralRayX<0.)||(p.x>1.63&&ruralRayX>0.);
+    if(center>-42.&&!leavesLane){
       float lane=box(vec3(p.x-.63,p.y-1.95,z),vec3(.68,2.60,1.39));
       if(lane<min(hit.x,.31)){
         mat2 roadRotation;
@@ -1743,6 +1747,7 @@ void main(){
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
   if(mode(5.))forestRayXZ=ray.xz;
+  if(mode(4.))ruralRayX=ray.x;
   for(int i=0;i<168;i++){
     if(!mode(3.)&&i>=(mode(5.)?168:mode(4.)?132:104))break;
     if(mode(0.)&&i>=70)break;
@@ -1765,6 +1770,7 @@ void main(){
     if(depth>103.)break;
   }
     forestRayXZ=vec2(0.);
+    ruralRayX=0.;
     if(id==0.&&mode(0.)&&ray.y<-.025){
       // Grazing rays can exhaust the near march while descending between
       // reefs. Trace just the heightfield from its conservative upper bound
