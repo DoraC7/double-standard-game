@@ -1210,7 +1210,7 @@ vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray){
   return paint;
 }
 
-vec3 ruralCarPaint(vec3 q,float id,vec3 n,vec3 ray,float pixel){
+vec3 ruralCarPaint(vec3 q,float id,vec3 n,vec3 ray,float pixel,float vehicleIndex){
   if(id==12.){
     vec2 wheel=vec2(abs(q.z-.015)-.81,q.y-.215);
     float r=length(wheel);
@@ -1225,7 +1225,10 @@ vec3 ruralCarPaint(vec3 q,float id,vec3 n,vec3 ray,float pixel){
   float view=clamp(dot(n,-ray),0.,1.);
   vec3 reflection=reflect(ray,n);
   float sky=smoothstep(-.32,.43,reflection.y);
-  vec3 paint=mix(vec3(.19,.32,.37),vec3(.39,.55,.59),sky);
+  // The same moving lot index stays with the vehicle across frames.
+  float fleet=mod(vehicleIndex,3.);
+  vec3 coat=fleet<.5?vec3(.19,.32,.37):fleet<1.5?vec3(.43,.40,.32):vec3(.36,.18,.15);
+  vec3 paint=mix(coat,coat*.83+vec3(.23,.28,.28),sky);
   paint+=vec3(.27,.34,.36)*exp(-12.*abs(reflection.y-.15))*pow(1.-view,.8)*.55;
 
   float rear=smoothstep(.48,.79,-q.z)*smoothstep(.29,.76,-n.z);
@@ -1939,7 +1942,8 @@ void main(){
         vec3 local=ruralCarAxes(p,center,roadRotation);
         vec2 localNormal=roadRotation*vec2(n.y,-n.z);
         vec2 localRay=roadRotation*vec2(ray.y,-ray.z);
-        mat=ruralCarPaint(local,id,vec3(n.x,localNormal),vec3(ray.x,localRay),pixel);
+        float vehicleIndex=floor((p.z+uTime*2.+2.)/27.);
+        mat=ruralCarPaint(local,id,vec3(n.x,localNormal),vec3(ray.x,localRay),pixel,vehicleIndex);
       }
     }
     else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id);
