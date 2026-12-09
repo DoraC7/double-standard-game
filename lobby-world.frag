@@ -791,6 +791,13 @@ vec2 scene(vec3 p){
       float sill=box(house-vec3(0.,.10,0.),vec3(halfSize.x+.13,.14,halfSize.y+.09));
       float building=min(wall,sill);
       float tiles=min(roof,ridgeCap);
+      // Some farmhouses use a low concrete slab instead of a clay gable.
+      if(rand>.77){
+        building=min(box(house-vec3(0.,(h-.48)*.5,0.),
+          vec3(halfSize.x,(h+.48)*.5,halfSize.y)),sill);
+        tiles=roundBox(house-vec3(0.,h+.10,0.),
+          vec3(halfSize.x+.19,.14,halfSize.y+.21),.038);
+      }
       if(building<hit.x)hit=vec2(building,2.);
       if(tiles<hit.x)hit=vec2(tiles,15.);
     }
@@ -1394,6 +1401,10 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
       float y=p.y-ground(cell*10.);
       float h=1.44+rnd*.95;
       if(id==15.){
+        if(rnd>.77){
+          float weather=filteredFbm(q*1.24,pixel*1.24);
+          return mix(vec3(.36,.37,.31),vec3(.61,.61,.53),weather);
+        }
         // Rows of overlapping clay tiles follow the pitch of the gable.
         vec2 tr=vec2(q.y*.64,abs(q.x)*.58);
         float strip=seamLine(q.x*3.8+.03*sin(q.y*14.)*(1.-smoothstep(.08,.23,pixel)),.08,pixel*3.8);
@@ -1406,7 +1417,8 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
         float variation=filteredFbm(q*.95,pixel*.95);
         return mix(vec3(.175,.108,.077)*(1.+variation*.3),clay*(.86+.18*variation),face);
       }
-      vec3 plaster=mix(vec3(.59,.53,.42),vec3(.79,.74,.59),rnd);
+      vec3 plaster=rnd>.77?vec3(.57,.64,.58):
+        mix(vec3(.59,.53,.42),vec3(.79,.74,.59),rnd);
       float weather=filteredFbm(vec2(q.x+q.y,y)*3.8,pixel*3.8);
       plaster*=.81+.26*weather;
       float side=abs(n.x)>.63?q.y:q.x;
