@@ -718,6 +718,9 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   return vec3(.36,.40,.39);
 }
 
+vec2 forestOffset(vec2 cell){
+  return (vec2(hash(cell+vec2(19.,42.)),hash(cell+vec2(71.,13.)))-.5)*2.0;
+}
 vec2 forestRayXZ=vec2(0.);
 vec2 scene(vec3 p){
   float groundGap=p.y-ground(p.xz);
@@ -799,9 +802,13 @@ vec2 scene(vec3 p){
   // A ray clipped through the last tree can otherwise leave a floating sliver.
   if(mode(5.)&&p.z>=-73.5){
     vec2 id=floor((p.xz+3.5)/7.);
-    vec2 q=mod(p.xz+3.5,7.)-3.5;
+    vec2 lot=mod(p.xz+3.5,7.)-3.5;
+    vec2 offset=forestOffset(id);
+    // Irregular root placement without introducing a seam at the lot edge.
+    float interior=1.-smoothstep(1.,3.45,max(abs(lot.x),abs(lot.y)));
+    vec2 q=lot-offset*interior;
     float r=hash(id),h=4.+r*6.;
-    float y=p.y-ground(id*7.);
+    float y=p.y-ground(id*7.+offset*.75);
     float trunkRadius=.16+r*.14;
     float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
     vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
@@ -883,11 +890,11 @@ vec2 scene(vec3 p){
     // The next lot can contain a new crown even when this lot's SDF is large.
     // Stay near the boundary while in the tree layer, but never hit the guard itself.
     if(y>.65&&y<12.5&&p.z>=-73.5){
-      float guard=3.55-max(abs(q.x),abs(q.y));
+      float guard=3.55-max(abs(lot.x),abs(lot.y));
       if(dot(forestRayXZ,forestRayXZ)>.0001){
         // Only the exit wall in the direction of travel can introduce a new
         // tree. The ground and this cell's tree still limit the distance.
-        vec2 exitWall=(3.5-sign(forestRayXZ)*q)/max(abs(forestRayXZ),vec2(.0001));
+        vec2 exitWall=(3.5-sign(forestRayXZ)*lot)/max(abs(forestRayXZ),vec2(.0001));
         guard=max(guard,min(exitWall.x,exitWall.y));
       }
       hit.x=min(hit.x,max(.15,guard));
@@ -1369,7 +1376,8 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
   if(id==4.){
     vec3 wood=vec3(.23,.15,.083);
     if(mode(5.)&&uBarkReady){
-      vec2 center=floor((p.xz+3.5)/7.)*7.;
+      vec2 cell=floor((p.xz+3.5)/7.);
+      vec2 center=cell*7.+forestOffset(cell);
       vec2 radial=p.xz-center;
       float angle=atan(radial.y,radial.x)/6.2831853;
       vec3 bark=texture2D(uBark,vec2(angle,p.y*.41)).rgb;
