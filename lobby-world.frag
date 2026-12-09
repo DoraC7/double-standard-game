@@ -1518,9 +1518,11 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     float crossRows=smoothstep(.53,.64,seed);
     vec2 crop=mix(p.xz,p.zx,crossRows);
     float growth=mix(.49,.90,hash(parcel+17.));
-    float rows=smoothstep(.36,.64,abs(sin(crop.x*mix(4.1,5.0,seed)+crop.y*.17)));
-    rows*=growth;
-    rows=mix(rows,.65*growth,smoothstep(.16,.67,pixel));
+    float rowFrequency=mix(4.1,5.0,seed);
+    float rowPhase=crop.x*rowFrequency+crop.y*.17;
+    // Fade the contrast as several planting gaps fall into one screen pixel.
+    float rowDetail=1.-smoothstep(.45,1.50,pixel*rowFrequency);
+    float rows=mix(.65,smoothstep(.36,.64,abs(sin(rowPhase))),rowDetail)*growth;
     float bund=max(1.-smoothstep(.04,.12,abs(fract(p.x*.17)-.5)),
                    1.-smoothstep(.012,.046,abs(fract(p.z*.088)-.5)));
     vec3 water=vec3(.18,.26,.23)+noise(footprint*2.+uTime*.3)*vec3(.048,.067,.050);
