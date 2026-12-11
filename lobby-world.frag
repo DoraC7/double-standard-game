@@ -249,7 +249,7 @@ vec2 streetBus(vec3 q){
 vec3 carAxes(vec3 p,float lane){
   float trip=lane>0.?16.:22.;
   float z=mod(p.z+lane*uTime*(lane>0.?4.1:3.3)+trip*.5+(lane>0.?13.:18.),trip)-trip*.5;
-  return vec3(p.x-lane*1.43,p.y+.59,-z*lane);
+  return vec3(p.x-lane*1.43,p.y+.606,-z*lane);
 }
 
 vec2 cityCar(vec3 q,float taxi){
@@ -1187,11 +1187,12 @@ vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
   float headlights=front*(1.-smoothstep(.045,.082,abs(q.y-.64)))*smoothstep(.36,.51,abs(q.x));
   return mix(paint,mix(vec3(.86,.091,.057),vec3(1.3,1.12,.82),ahead),headlights);
 }
-vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray){
+vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray,float lane){
   if(id>11.5){
     float ring=length(vec2(abs(q.z)-.78,q.y-.20));
-    vec2 wheelUV=vec2(abs(q.z)-.78,q.y-.198);
-    float spoke=pow(abs(cos(atan(wheelUV.y,wheelUV.x)*3.)),3.);
+    vec2 wheelUV=vec2(q.z-sign(q.z)*.78,q.y-.198);
+    float phase=atan(wheelUV.y,wheelUV.x)+uTime*(lane>0.?4.1:3.3)/.192;
+    float spoke=pow(abs(cos(phase*3.)),3.);
     float rim=(1.-smoothstep(.122,.142,ring))*smoothstep(.034,.051,ring);
     vec3 hub=mix(vec3(.135,.145,.156),vec3(.61,.64,.66),spoke);
     return mix(vec3(.047,.050,.053)+.035*smoothstep(.148,.18,ring),hub,rim);
@@ -1949,7 +1950,7 @@ void main(){
     else if(vehicle){
       if(mode(3.)){
         float direction=-sign(p.x);
-        mat=carPaint(carAxes(p,sign(p.x)),id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction));
+        mat=carPaint(carAxes(p,sign(p.x)),id,n*vec3(1.,1.,direction),ray*vec3(1.,1.,direction),sign(p.x));
       }else{
         float z=mod(p.z+uTime*2.+2.,27.)-13.5;
         float center=p.z-z;
