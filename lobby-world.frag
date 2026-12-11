@@ -1848,6 +1848,24 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
+  // A freestanding casino pylon faces traffic, with a gold chase-light border.
+  float signDepth=(-11.5-eye.z)/ray.z;
+  if(signDepth>0.&&signDepth<depth){
+    vec3 p=eye+ray*signDepth;
+    vec2 q=p.xy-vec2(-5.85,4.35);
+    float aa=max(.018,signDepth/uSize.y);
+    float outline=max(abs(q.x)-.63,abs(q.y)-1.32+.46*abs(q.x));
+    float panel=1.-smoothstep(0.,aa,outline);
+    float post=vegasLine(q.x,.09,aa)*smoothstep(.16,.25,p.y)*(1.-smoothstep(3.08,3.3,p.y));
+    float edge=vegasLine(outline+.066,.032,aa);
+    float phase=q.y*6.+q.x*3.;
+    float bulbs=vegasLine(fract(phase)-.5,.13,.16)*(.76+.24*cos(floor(phase)-uTime*3.));
+    float jewel=vegasLine(abs(q.x)+abs(q.y-.51)-.29,.045,aa);
+    float bars=vegasLine(abs(q.y+.33)-.17,.046,aa)*vegasLine(q.x,.36,aa);
+    c=mix(c,vec3(.088,.028,.057),max(panel,post));
+    c+=vec3(1.,.56,.14)*edge*(.45+bulbs*.65)+vec3(.97,.25,.36)*panel*(jewel+bars*.57);
+    if(panel>.5||post>.5)depth=signDepth;
+  }
   // Stylized landmark arrangement, not a geographically exact street map.
   vec3 apex=vec3(-2.7,5.95,-37.);
   vec3 ro=eye-apex;
