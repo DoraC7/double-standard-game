@@ -1545,6 +1545,8 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     return street+(dash*.66*step(1.5,cross))*vec3(.56,.43,.17)+(edge*.66*step(1.5,cross)+stop*.65+zebra*.7)*vec3(.42,.43,.40);
   }
   if(mode(4.)){
+    // Beyond the blend, only the hillside is visible.
+    if(p.z<=-70.)return mix(vec3(.25,.32,.22),vec3(.38,.42,.27),filteredFbm(p.xz*.09,pixel*.09));
     float road=abs(p.x);
     vec3 gravel=vec3(.28,.285,.25)*(.81+grain*.39);
     // Plant and flood each parcel separately instead of continuing rows across bunds.
