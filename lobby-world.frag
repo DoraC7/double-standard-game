@@ -2023,8 +2023,10 @@ vec3 vegasStrip(vec2 uv){
   // Cars wrap behind the camera, not in the visible foreground.
   for(int lane=0;lane<2;lane++){
     float s=lane==0?-1.:1.;
+    // Stagger the opening traffic; use the same clock for each car and its light spill.
+    float travel=s*t*3.1+(lane==0?18.:23.);
     if(roadVisible){
-      float phase=18.-mod(s*t*3.1+11.,19.);
+      float phase=18.-mod(travel,19.);
       float offset=mod(phase-roadPoint.z+9.5,19.)-9.5;
       float z=roadPoint.z+offset;
       if(z<=18.&&z>=-77.){
@@ -2039,7 +2041,7 @@ vec3 vegasStrip(vec2 uv){
       }
     }
     for(int car=0;car<5;car++){
-      float z=18.-mod(float(car)*19.+s*t*3.1+11.,95.);
+      float z=18.-mod(float(car)*19.+travel,95.);
       float x=s*1.58;
 
       vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
