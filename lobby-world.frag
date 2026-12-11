@@ -1823,7 +1823,7 @@ vec3 vegasStrip(vec2 uv){
     c+=vec3(.30,.44,.67)*exp(-abs(py)/(max(.04,(p.y-5.8)*.011+.036)))*
       smoothstep(5.8,6.1,p.y)*exp(-max(0.,p.y-6.)*.077);
   }
-  vec3 sphereCenter=vec3(9.0,4.6,-32.);
+  vec3 sphereCenter=vec3(8.1,4.6,-32.);
   vec3 toSphere=sphereCenter-eye;
   float along=dot(toSphere,ray);
   float radius=4.4;
@@ -1833,10 +1833,21 @@ vec3 vegasStrip(vec2 uv){
     if(entry<depth){
       depth=entry;
       vec3 n=(eye+ray*entry-sphereCenter)/radius;
-      float wave=.5+.5*sin(n.y*12.+n.x*5.-t*.38);
-      vec3 led=mix(vec3(.15,.10,.42),vec3(.93,.39,.32),wave);
+      // A slow globe-inspired display, mapped to the shell instead of the screen.
+      float spin=.12*t;
+      vec3 q=n;
+      q.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*n.xz;
+      vec2 coord=q.xy*4.3+q.z*vec2(1.6,2.9);
+      float mass=fbm(coord+vec2(5.,2.));
+      float land=smoothstep(.48,.57,mass);
+      float cloud=smoothstep(.56,.77,fbm(coord*1.75+vec2(-.028*t,3.)));
+      vec3 ocean=mix(vec3(.032,.13,.35),vec3(.11,.43,.70),smoothstep(.32,.53,mass));
+      vec3 terrain=mix(vec3(.18,.34,.24),vec3(.61,.44,.23),smoothstep(.54,.70,mass));
+      vec3 led=mix(ocean,terrain,land);
+      led=mix(led,vec3(.69,.80,.90),cloud*.75);
       float rim=pow(1.-max(0.,dot(n,-ray)),2.);
-      c=led*(.54+.31*max(0.,n.y))+rim*vec3(.17,.13,.29);
+      float top=.72+.27*smoothstep(-.68,.70,n.y);
+      c=led*top+rim*vec3(.060,.095,.18);
     }
   }
   // Wheel and slender observation tower, separated in the skyline.
