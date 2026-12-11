@@ -1848,6 +1848,36 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
+  // Palms between the curb and the hotel entrances, with rooted trunks.
+  for(int side=0;side<2;side++){
+    float dir=side==0?-1.:1.;
+    float palmDepth=(dir*6.45-eye.x)/ray.x;
+    if(palmDepth>0.&&palmDepth<depth){
+      vec3 p=eye+ray*palmDepth;
+      if(p.z<3.&&p.z>-70.){
+        float lot=floor((p.z+15.)/18.);
+        float seed=hash(vec2(lot,dir));
+        float z=mod(p.z+15.,18.)-9.;
+        float h=4.3+seed*1.25;
+        float aa=max(.018,palmDepth/uSize.y);
+        float trunk=vegasLine(z-.35*pow(clamp(p.y/h,0.,1.),2.),mix(.19,.11,clamp(p.y/h,0.,1.)),aa)
+          *smoothstep(.15,.21,p.y)*(1.-smoothstep(h-.06,h+.06,p.y));
+        vec2 q=vec2(z-.35,p.y-h);
+        float leaf=0.;
+        for(int j=0;j<7;j++){
+          float angle=float(j)*.89+seed*.66;
+          vec2 axis=vec2(cos(angle),sin(angle)*.56);
+          vec2 tip=axis*(1.04+.58*hash(vec2(float(j),lot)))+vec2(.13*sin(t*.71+angle),-.29);
+          float v=clamp(dot(q,tip)/max(.01,dot(tip,tip)),0.,1.);
+          vec2 curve=q-tip*v-vec2(0.,.33*sin(v*3.14159));
+          leaf=max(leaf,vegasLine(length(curve),(.14-.11*v)*(1.-smoothstep(.82,1.03,v)),aa));
+        }
+        c=mix(c,vec3(.25,.145,.082),trunk*.98);
+        c=mix(c,mix(vec3(.042,.078,.064),vec3(.16,.27,.12),smoothstep(-.55,.18,q.y)),leaf*.97);
+        if(max(trunk,leaf)>.65)depth=palmDepth;
+      }
+    }
+  }
   // A freestanding casino pylon faces traffic, with a gold chase-light border.
   float signDepth=(-11.5-eye.z)/ray.z;
   if(signDepth>0.&&signDepth<depth){
