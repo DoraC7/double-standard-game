@@ -1313,6 +1313,11 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
       float lichen=smoothstep(.56,.77,weather)*smoothstep(.08,.82,n.y);
       rock=mix(rock*mix(.83,1.23,weather),vec3(.36,.38,.23),lichen*.54);
       rock*=.94+.16*grit;
+      // Broad weathered beds read on mobile; fade their contrast at distance.
+      float beddingPhase=(p.y+.29*p.x-.16*p.z+(weather-.5)*.28)*1.30;
+      float bedding=abs(fract(beddingPhase+.5)-.5);
+      float bed=(1.-smoothstep(.10,.21,bedding))*(1.-smoothstep(.055,.17,pixel));
+      rock=mix(rock,vec3(.16,.17,.15),bed*.42*(1.-lichen*.45));
     }
     return rock*(.79+.24*texture+.13*strata);
   }
