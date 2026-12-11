@@ -1778,7 +1778,7 @@ vec3 vegasStrip(vec2 uv){
       // Paint sits on the asphalt: a warm centre line and worn pedestrian crossings.
       float crossing=mod(p.z+10.,34.)-17.;
       float reach=1.-smoothstep(4.65,4.82,abs(p.x));
-      float zebra=vegasLine(crossing,.70,aa)*reach*
+      float zebra=vegasLine(crossing,.70,aa)*(1.-smoothstep(5.26,5.4,abs(p.x)))*
         vegasLine(fract((p.x+.19)*1.55)-.5,.25,min(.16,aa*.45));
       float stopLine=vegasLine(abs(crossing)-1.42,.066,aa)*reach;
       float center=vegasLine(abs(p.x)-.11,.033,aa)*(1.-vegasLine(crossing,1.85,aa));
@@ -1800,6 +1800,18 @@ vec3 vegasStrip(vec2 uv){
   if(ray.y<-.001){
     float d=(.17-eye.y)/ray.y;
     vec3 p=eye+ray*d;
+    // At the marked crossing, the curb ramps from street level to the first slab.
+    float crossing=abs(mod(p.z+10.,34.)-17.);
+    bool ramp=crossing<.83&&abs(p.x)>=5.32&&abs(p.x)<6.32;
+    if(ramp){
+      float side=sign(p.x);
+      float dRamp=(-eye.y+.17*(side*eye.x-5.4))/(ray.y-.17*side*ray.x);
+      vec3 at=eye+ray*dRamp;
+      if(dRamp>0.&&abs(at.x)>=5.4&&abs(at.x)<6.4){
+        d=dRamp;
+        p=at;
+      }else ramp=false;
+    }
     if(d>0.&&d<depth&&abs(p.x)>=5.4&&abs(p.x)<13.){
       depth=d;
       float aa=max(.02,d/uSize.y*1.5);
@@ -1808,6 +1820,11 @@ vec3 vegasStrip(vec2 uv){
       float grain=bandNoise(p.xz*4.,aa*4.);
       float edge=1.-smoothstep(.18,.36,abs(p.x)-5.4);
       c=mix(vec3(.105,.083,.118)*(1.-.36*seam)*(.78+.35*grain),vec3(.20,.16,.19),edge);
+      if(ramp){
+        float pad=(1.-smoothstep(.62,.79,crossing))*(1.-smoothstep(.22,.41,abs(p.x)-5.4));
+        float dots=1.-smoothstep(.12,.31,length(fract(p.xz*vec2(10.,12.))-.5));
+        c=mix(c,vec3(.30,.222,.114)*(.76+.24*dots),pad*.85);
+      }
       float lightZ=mod(p.z+10.,18.)-9.;
       vec2 lightOffset=vec2(abs(p.x)-5.95,lightZ);
       c+=vec3(.23,.142,.077)*exp(-dot(lightOffset,lightOffset)*.36);
@@ -1817,7 +1834,7 @@ vec3 vegasStrip(vec2 uv){
     float side=ray.x<0.?-1.:1.;
     float curb=(side*5.4-eye.x)/ray.x;
     vec3 edgePoint=eye+ray*curb;
-    if(curb>0.&&curb<depth&&edgePoint.y>0.&&edgePoint.y<.17){
+    if(curb>0.&&curb<depth&&edgePoint.y>0.&&edgePoint.y<.17&&abs(mod(edgePoint.z+10.,34.)-17.)>=.83){
       depth=curb;
       c=vec3(.119,.094,.126)*(.75+.25*noise(edgePoint.xz*2.));
     }
