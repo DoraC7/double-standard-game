@@ -1693,7 +1693,11 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   float glow=mix(.16,1.,step(.46,hash(floor(cell)+lo.xz)));
   vec3 wall=mix(vec3(.049,.035,.080),vec3(.070,.061,.104),style);
   vec3 tint=mix(vec3(.51,.32,.20),vec3(.33,.39,.56),style);
-  col=wall+window*glow*tint*(endWall?.46:.75);
+  float mullion=vegasLine(w.x,.027,aa*.75);
+  float floorBand=vegasLine(w.y-.47,.014,aa*.65);
+  float panel=hash(vec2(floor(cell.x*.5),floor(cell.y*.34))+lo.xz);
+  col=wall*(.79+.42*panel)+window*glow*tint*(1.-.66*mullion)*(endWall?.46:.75);
+  col+=floorBand*mix(vec3(.018,.012,.012),vec3(.012,.019,.031),style);
   float cap=vegasLine(p.y-hi.y+.2,.09,aa);
   float base=vegasLine(p.y-lo.y-.23,.075,aa);
   col+=neon*(cap*.72+base*.35);
@@ -1719,8 +1723,15 @@ vec3 vegasStrip(vec2 uv){
       float lane=vegasLine(abs(p.x)-2.25,.035,aa)*smoothstep(.28,.38,abs(fract(p.z/7.)-.5));
       float curb=vegasLine(abs(p.x)-5.4,.065,aa);
       c+=vec3(.28,.19,.24)*lane+vec3(.24,.13,.26)*curb;
-      float glimmer=pow(max(0.,sin(p.z*.23+p.x*.7)),3.);
-      c+=mix(vec3(.18,.036,.105),vec3(.024,.08,.20),step(0.,p.x))*glimmer*exp(-abs(abs(p.x)-4.4)*.57);
+      // Patchy asphalt spreads nearby sign colours into broken parallel streaks.
+      float wet=smoothstep(.24,.77,noise(p.xz*vec2(1.35,.31)));
+      float grit=bandNoise(p.xz*7.,aa*7.);
+      c*=.87+.25*grit;
+      float fresnel=.28+.72*pow(1.-clamp(-ray.y,0.,1.),3.);
+      float streak=noise(vec2(p.x*5.6,p.z*.35));
+      float lampPools=.28+.72*pow(.5+.5*cos((p.z+3.)*.37),3.);
+      vec3 spill=mix(vec3(.24,.045,.095),vec3(.048,.109,.26),step(0.,p.x));
+      c+=spill*wet*fresnel*streak*lampPools*exp(-abs(abs(p.x)-4.2)*.51);
     }
   }
   // Foreground podiums and setback towers expose different faces as the camera drifts.
