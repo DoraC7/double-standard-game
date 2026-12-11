@@ -2043,6 +2043,11 @@ vec3 vegasStrip(vec2 uv){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
     c+=lampSpill*wet;
   }
+  // A shallow urban light dome softens the distant horizon without bleaching the foreground.
+  float lowAir=exp(-abs(ray.y-.035)*9.);
+  float horizon=exp(-abs(ray.x+.035)*3.);
+  float air=lowAir*horizon*(1.-exp(-max(0.,depth-10.)*.016));
+  c=mix(c,vec3(.18,.089,.155),air*.31);
   return pow(clamp(c,0.,1.),vec3(.86));
 }
 
