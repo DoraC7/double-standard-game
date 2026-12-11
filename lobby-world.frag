@@ -1184,7 +1184,10 @@ vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
   float signBand=front*ahead*(1.-smoothstep(.054,.079,abs(q.y-1.89)))*(1.-smoothstep(.56,.65,abs(q.x)));
   vec3 destination=mix(vec3(.09,.11,.10),vec3(.89,.68,.29),step(.44,fract(q.x*33.))*.75);
   paint=mix(paint,destination,signBand);
-  float headlights=front*(1.-smoothstep(.045,.082,abs(q.y-.64)))*smoothstep(.36,.51,abs(q.x));
+  // Lens housings remain separate from the corners and wrap no light onto the side panels.
+  vec2 lamp=vec2(abs(q.x)-.50,q.y-.64);
+  float lens=length(lamp/vec2(.14,.066));
+  float headlights=front*(1.-smoothstep(.72,1.12,lens));
   return mix(paint,mix(vec3(.86,.091,.057),vec3(1.3,1.12,.82),ahead),headlights);
 }
 vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray,float lane){
