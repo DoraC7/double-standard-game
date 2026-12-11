@@ -108,6 +108,7 @@
       audio.resume().then(() => {
         if (audio !== ctx || enabled || muted || document.hidden || audio.state !== 'running') return;
         enabled = true;
+        updateCue();
         build();
         button.setAttribute('aria-pressed', 'true');
       }).catch(() => { if (ctx === audio) stop(); });
@@ -115,9 +116,13 @@
   }
 
   button.hidden = false;
+  const cue = document.querySelector('#world-sound-cue');
+  const updateCue = () => { if (cue) cue.hidden = muted || enabled || interacted; };
+  updateCue();
   button.addEventListener('click', event => {
     if (!event.isTrusted) return;
     interacted = true;
+    updateCue();
     if (ctx) {
       setMuted(true);
       stop();
@@ -131,6 +136,7 @@
   function unlock(event) {
     if (!event.isTrusted || button.contains(event.target)) return;
     interacted = true;
+    updateCue();
     play();
   }
   document.addEventListener('pointerdown', event => {
@@ -142,7 +148,7 @@
   document.addEventListener('click', unlock, true);
   document.addEventListener('keydown', event => {
     if (!event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
-        (event.key.length === 1 || ['Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key))) unlock(event);
+        (event.key.length === 1 || ['Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key))) unlock(event);
   }, true);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop();
