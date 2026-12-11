@@ -50,6 +50,8 @@ float ridge(vec2 p){return 1.-abs(2.*fbm(p)-1.);}
 // Rectangular coastal fishpond, bordered by a low earthen bund.
 const vec2 PondAerator=vec2(10.1,-22.5);
 const float PaddleSpeed=3.6;
+const float PaddleAxle=.11;
+const float PaddleRadius=.27;
 float pondEdge(vec2 p){
   return max(abs(p.x-13.)-6.3,abs(p.y+24.5)-14.);
 }
@@ -612,10 +614,11 @@ vec2 workSite(vec3 p,float gap){
   hit=workPick(hit,roundBox(floatPod,vec3(.22,.15,.65),.08),28.);
   hit=workPick(hit,box(paddle-vec3(0.,.032,0.),vec3(.88,.050,.13)),27.);
   if(length(paddle.xz)<1.6){
-    vec3 wheel=paddle-vec3(0.,.17,0.);
+    // Lower the axle so each blade crosses the .11 pond surface.
+    vec3 wheel=paddle-vec3(0.,PaddleAxle,0.);
     float a=uTime*PaddleSpeed;
     wheel.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*wheel.yz;
-    float blades=min(box(wheel,vec3(.78,.05,.27)),box(wheel,vec3(.78,.27,.05)));
+    float blades=min(box(wheel,vec3(.68,.05,PaddleRadius)),box(wheel,vec3(.68,PaddleRadius,.05)));
     hit=workPick(hit,blades,27.);
   }
   return hit;
@@ -1999,7 +2002,8 @@ void main(){
         float wave=sin(p.x*1.5+p.z*6.4+t*2.6+.72*sin(p.z*.51-p.x*.3))
           +.49*sin(p.z*8.2-p.x*3.7-t*1.9);
         float small=sin(p.x*10.1-p.z*4.7+t*3.1)*(1.-smoothstep(.025,.11,pixel));
-        vec2 wakeUV=p.xz-PondAerator-vec2(0.,.26);
+        float contact=sqrt(PaddleRadius*PaddleRadius-pow(.24+PaddleAxle-.11,2.));
+        vec2 wakeUV=p.xz-PondAerator-vec2(0.,contact);
         // Treat the paddle contact as a line, not a light painted on the pond.
         wakeUV.x=(wakeUV.x-clamp(wakeUV.x,-.63,.63))*1.21;
         float spread=length(wakeUV);
