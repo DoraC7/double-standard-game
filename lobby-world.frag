@@ -1701,6 +1701,18 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   float cap=vegasLine(p.y-hi.y+.2,.09,aa);
   float base=vegasLine(p.y-lo.y-.23,.075,aa);
   col+=neon*(cap*.72+base*.35);
+  // Street-level glass doors and warm canopy lights; tower windows stay dark above them.
+  if(lo.y<.1 && !endWall){
+    vec2 lobby=vec2(p.z-mix(lo.z,hi.z,.44),p.y);
+    float entry=vegasLine(lobby.x,1.48,aa)*smoothstep(.10,.23,lobby.y)
+      *(1.-smoothstep(1.8,1.93,lobby.y));
+    float division=vegasLine(abs(fract(lobby.x/.73)-.5),.045,aa*.3);
+    vec3 interior=mix(vec3(.14,.093,.081),vec3(.54,.31,.14),smoothstep(.24,1.8,lobby.y));
+    col=mix(col,interior*(1.-.67*division),entry);
+    float canopy=vegasLine(lobby.x,1.68,aa)*vegasLine(lobby.y-2.12,.060,aa);
+    col+=canopy*(vec3(.63,.42,.18)+neon*.3);
+  }
+
   col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
 }
 // Clip the cabin to two sloped windshields instead of marching a distance field.
@@ -1748,6 +1760,29 @@ vec3 vegasStrip(vec2 uv){
       float lampPools=.28+.72*pow(.5+.5*cos((p.z+3.)*.37),3.);
       vec3 spill=mix(vec3(.24,.045,.095),vec3(.048,.109,.26),step(0.,p.x));
       c+=spill*wet*fresnel*streak*lampPools*exp(-abs(abs(p.x)-4.2)*.51);
+    }
+  }
+  // Raised sidewalks and curb faces meet the asphalt as separate surfaces.
+  if(ray.y<-.001){
+    float d=(.17-eye.y)/ray.y;
+    vec3 p=eye+ray*d;
+    if(d>0.&&d<depth&&abs(p.x)>=5.4&&abs(p.x)<13.){
+      depth=d;
+      float aa=max(.02,d/uSize.y*1.5);
+      vec2 slab=vec2((abs(p.x)-5.4)*.83,p.z*.56);
+      float seam=max(vegasLine(fract(slab.x)-.5,.016,aa*.35),vegasLine(fract(slab.y)-.5,.016,aa*.45));
+      float grain=bandNoise(p.xz*4.,aa*4.);
+      float edge=1.-smoothstep(.18,.36,abs(p.x)-5.4);
+      c=mix(vec3(.105,.083,.118)*(1.-.36*seam)*(.78+.35*grain),vec3(.20,.16,.19),edge);
+      c+=mix(vec3(.19,.052,.092),vec3(.038,.101,.24),step(0.,p.x))*
+        (.30+.70*pow(.5+.5*cos((p.z+3.)*.37),3.))*.49;
+    }
+    float side=ray.x<0.?-1.:1.;
+    float curb=(side*5.4-eye.x)/ray.x;
+    vec3 edgePoint=eye+ray*curb;
+    if(curb>0.&&curb<depth&&edgePoint.y>0.&&edgePoint.y<.17){
+      depth=curb;
+      c=vec3(.119,.094,.126)*(.75+.25*noise(edgePoint.xz*2.));
     }
   }
   // Foreground podiums and setback towers expose different faces as the camera drifts.
