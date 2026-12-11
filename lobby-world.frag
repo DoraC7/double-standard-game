@@ -1867,12 +1867,34 @@ vec3 vegasStrip(vec2 uv){
     float deck=vegasLine(tower.y-17.8,.28,aa)*vegasLine(tower.x,.97,aa);
     c+=vec3(1.,.41,.27)*(deck+mast*.52);
   }
+  // Only asphalt receives the moving lamps; the shared road point stays fixed
+  // even when a nearer vehicle later occludes it.
+  float asphalt=-eye.y/min(-.0001,ray.y);
+  vec3 roadPoint=eye+ray*asphalt;
+  bool roadVisible=ray.y<-.001&&abs(roadPoint.x)<5.4&&abs(asphalt-depth)<.001;
+  vec3 lampSpill=vec3(0.);
   // Cars wrap behind the camera, not in the visible foreground.
   for(int lane=0;lane<2;lane++){
     float s=lane==0?-1.:1.;
+    if(roadVisible){
+      float phase=18.-mod(s*t*3.1+11.,19.);
+      float offset=mod(phase-roadPoint.z+9.5,19.)-9.5;
+      float z=roadPoint.z+offset;
+      if(z<=18.&&z>=-77.){
+        float ahead=offset*s-1.16;
+        float across=abs(roadPoint.x-s*1.58);
+        float beam=1.-smoothstep(.24,1.32+clamp(ahead,0.,8.)*.14,across);
+        float pool=beam*smoothstep(0.,.7,ahead)*(1.-smoothstep(3.,8.3,ahead));
+        float behind=-ahead-2.32;
+        float tail=smoothstep(0.,.32,behind)*(1.-smoothstep(.6,2.8,behind))
+          *(1.-smoothstep(.22,.92,across));
+        lampSpill+=vec3(.18,.145,.093)*pool+vec3(.19,.022,.037)*tail;
+      }
+    }
     for(int car=0;car<5;car++){
       float z=18.-mod(float(car)*19.+s*t*3.1+11.,95.);
       float x=s*1.58;
+
       vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
       float body=vegasBoxHit(eye,ray,lo,hi);
       float cab=vegasCabin(eye,ray,vec3(x,0.,z));
@@ -1895,6 +1917,10 @@ vec3 vegasStrip(vec2 uv){
         }
       }
     }
+  }
+  if(roadVisible&&abs(asphalt-depth)<.001){
+    float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
+    c+=lampSpill*wet;
   }
   return pow(clamp(c,0.,1.),vec3(.86));
 }
