@@ -1799,6 +1799,9 @@ vec3 vegasStrip(vec2 uv){
       float grain=bandNoise(p.xz*4.,aa*4.);
       float edge=1.-smoothstep(.18,.36,abs(p.x)-5.4);
       c=mix(vec3(.105,.083,.118)*(1.-.36*seam)*(.78+.35*grain),vec3(.20,.16,.19),edge);
+      float lightZ=mod(p.z+10.,18.)-9.;
+      vec2 lightOffset=vec2(abs(p.x)-5.95,lightZ);
+      c+=vec3(.23,.142,.077)*exp(-dot(lightOffset,lightOffset)*.36);
       c+=mix(vec3(.19,.052,.092),vec3(.038,.101,.24),step(0.,p.x))*
         (.30+.70*pow(.5+.5*cos((p.z+3.)*.37),3.))*.49;
     }
@@ -1825,6 +1828,24 @@ vec3 vegasStrip(vec2 uv){
         vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,0.,depth,c);
       vegasHotel(eye,ray,vec3(min(tower.x,tower.y),2.7,z+1.2+seed),
         vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,step(.48,seed),depth,c);
+    }
+  }
+  // Street lamps stand just behind the curb, in front of the hotel podiums.
+  for(int side=0;side<2;side++){
+    float dir=side==0?-1.:1.;
+    float px=dir*5.95;
+    float d=(px-eye.x)/ray.x;
+    if(d>0.&&d<depth){
+      vec3 p=eye+ray*d;
+      if(p.z<6.&&p.z>-72.){
+        float z=mod(p.z+10.,18.)-9.;
+        float aa=max(.018,d/uSize.y);
+        float pole=vegasLine(z,.067,aa)*smoothstep(.17,.23,p.y)*(1.-smoothstep(3.7,3.88,p.y));
+        float housing=vegasLine(z,.30,aa)*vegasLine(p.y-3.83,.09,aa);
+        float bulb=vegasLine(z,.22,aa)*vegasLine(p.y-3.77,.037,aa);
+        c=mix(c,vec3(.12,.105,.10),max(pole,housing));
+        c+=vec3(1.,.69,.33)*bulb*.91;
+      }
     }
   }
   // Stylized landmark arrangement, not a geographically exact street map.
