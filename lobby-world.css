@@ -294,3 +294,5 @@ body[data-world="7"]{--world-accent:#ffda93;--world-back:#4d4231}
 .lobby-scroll-cue:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .arcade-lobby:has(dialog[open]) .lobby-scroll-cue{visibility:hidden}
 #catalog-heading{scroll-margin-top:20px}
+
+body[data-world="8"]{--world-accent:#ffa6dd;--world-back:#271b45}

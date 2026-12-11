@@ -1670,7 +1670,107 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
   return result;
 }
 
+// Las Vegas Strip: analytic street, tower, observation wheel and moving traffic.
+float vegasLine(float d,float w,float aa){return 1.-smoothstep(w,w+aa,abs(d));}
+vec3 vegasStrip(vec2 uv){
+  float t=uTime;
+  vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
+  vec3 f=normalize(vec3(-1.,4.3,-35.)-eye);
+  vec3 r=normalize(cross(f,vec3(0.,1.,0.)));
+  vec3 ray=normalize(f+uv.x*r+uv.y*cross(r,f));
+  vec3 c=mix(vec3(.135,.058,.143),vec3(.013,.018,.071),smoothstep(-.07,.49,ray.y));
+  float stars=step(.997,hash(floor(ray.xy*480.)))*smoothstep(.10,.38,ray.y);
+  c+=stars*.22;
+  float depth=160.;
+  if(ray.y<-.001){
+    float d=-eye.y/ray.y;
+    if(d<depth){
+      depth=d;
+      vec3 p=eye+ray*d;
+      float aa=max(.02,d/uSize.y*3.);
+      c=mix(vec3(.040,.027,.085),vec3(.107,.066,.13),smoothstep(5.,6.4,abs(p.x)));
+      float lane=vegasLine(abs(p.x)-2.25,.035,aa)*smoothstep(.28,.38,abs(fract(p.z/7.)-.5));
+      float curb=vegasLine(abs(p.x)-5.4,.065,aa);
+      c+=vec3(.28,.19,.24)*lane+vec3(.24,.13,.26)*curb;
+      float glimmer=pow(max(0.,sin(p.z*.23+p.x*.7)),3.);
+      c+=mix(vec3(.18,.036,.105),vec3(.024,.08,.20),step(0.,p.x))*glimmer*exp(-abs(abs(p.x)-4.4)*.57);
+    }
+  }
+  // Hotel facades are viewed at street-facing planes with staggered rooflines.
+  for(int side=0;side<2;side++){
+    float s=side==0?-1.:1.;
+    float d=(s*8.4-eye.x)/ray.x;
+    vec3 p=eye+ray*d;
+    if(d>0.&&d<depth&&p.y>0.&&p.z<8.&&p.z>-97.){
+      float lot=floor((p.z+2.)/13.),seed=hash(vec2(s,lot));
+      float z=fract((p.z+2.)/13.);
+      float h=4.+seed*12.;
+      if(p.y<h&&z>.065&&z<.945){
+        depth=d;
+        float aa=max(.017,d/uSize.y*1.6);
+        vec3 neon=side==0?vec3(1.,.095,.43):vec3(.15,.57,1.);
+        if(seed>.68)neon=vec3(1.,.58,.17);
+        vec2 tile=vec2(p.z*.68,p.y*.77);
+        vec2 w=abs(fract(tile)-.5);
+        float lit=step(.32,hash(floor(tile)+lot));
+        float windows=(1.-smoothstep(.26,.26+aa,w.x))*(1.-smoothstep(.19,.19+aa,w.y))*lit;
+        float roof=vegasLine(p.y-h+.20,.078,aa);
+        float podium=vegasLine(p.y-2.55,.15,aa)+.55*vegasLine(p.y-2.17,.08,aa);
+        float pilaster=vegasLine(min(z-.065,.945-z)*13.,.092,aa);
+        float marquee=exp(-abs(p.y-2.55)*1.9)*step(.17,z)*step(z,.83);
+        c=vec3(.048,.027,.095)+windows*vec3(.44,.28,.19);
+        c+=neon*(roof*.82+podium*.69+pilaster*.49+marquee*.32);
+        c=mix(c,vec3(.12,.057,.155),smoothstep(34.,112.,d)*.57);
+      }
+    }
+  }
+  // Wheel and slender observation tower, separated in the skyline.
+  float d=(-43.-eye.z)/ray.z;
+  if(d>0.&&d<depth){
+    vec3 p=eye+ray*d;
+    float aa=max(.018,d/uSize.y*1.45);
+    vec2 q=p.xy-vec2(3.3,11.4);
+    float rad=length(q),a=atan(q.y,q.x)+.17*t;
+    float rim=vegasLine(rad-5.0,.068,aa);
+    float spoke=vegasLine(sin(a*8.)*rad,.038,aa)*(1.-smoothstep(4.96,5.06,rad));
+    float cabins=vegasLine(rad-5.03,.16,aa)*smoothstep(.83,.96,cos(a*16.));
+    float leg=vegasLine(abs(q.x)-max(0.,-q.y)*.20,.125,aa)*step(q.y,0.)*step(0.,p.y);
+    c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60)+vec3(1.,.48,.79)*cabins*.84;
+    vec2 tower=p.xy-vec2(-5.1,0.);
+    float mast=vegasLine(tower.x,.16,aa)*step(0.,tower.y)*step(tower.y,20.8);
+    float deck=vegasLine(tower.y-17.8,.28,aa)*vegasLine(tower.x,.97,aa);
+    c+=vec3(1.,.41,.27)*(deck+mast*.52);
+  }
+  // Repeated vehicles move continuously down opposite lanes.
+  for(int lane=0;lane<2;lane++){
+    float s=lane==0?-1.:1.;
+    for(int car=0;car<5;car++){
+      float z=7.-mod(float(car)*19.+s*t*3.1,95.);
+      float d=(z-eye.z)/ray.z;
+      if(d>0.&&d<depth){
+        vec3 p=eye+ray*d;
+        vec2 q=vec2(p.x-s*1.58,p.y-.50);
+        float aa=max(.018,d/uSize.y*1.4);
+        float body=vegasLine(q.x,.69,aa)*vegasLine(q.y,.30,aa);
+        float glass=vegasLine(q.x,.46,aa)*vegasLine(q.y-.33,.10,aa);
+        float lamp=vegasLine(abs(q.x)-.49,.105,aa)*vegasLine(q.y-.02,.064,aa);
+        c=mix(c,vec3(.13,.069,.17),body*.92);
+        c=mix(c,vec3(.077,.108,.20),glass*.85);
+        c+=mix(vec3(1.,.083,.18),vec3(1.,.84,.57),step(0.,s))*lamp*.92;
+      }
+    }
+  }
+  return pow(clamp(c,0.,1.),vec3(.86));
+}
+
 void main(){
+  if(mode(8.)){
+    vec2 vegasUV=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+    vegasUV*=max(1.,.85*uSize.y/uSize.x);
+    gl_FragColor=vec4(vegasStrip(vegasUV),1.);
+    return;
+  }
+
   if(mode(7.)){prepareEarthWork();prepareWorkMachine();prepareWorkTruck();}
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
