@@ -1854,6 +1854,15 @@ vec3 vegasStrip(vec2 uv){
         vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,0.,depth,c);
       vegasHotel(eye,ray,vec3(min(tower.x,tower.y),2.7,z+1.2+seed),
         vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,step(.48,seed),depth,c);
+      // Only selected towers have stepped penthouses. Leave the rest flat.
+      if(seed>.58 && block>0){
+        float roof=7.+seed*11.;
+        float center=dir*(inner+4.9);
+        vegasHotel(eye,ray,vec3(center-1.65,roof,z+3.0),
+          vec3(center+1.65,roof+1.2,z+8.6),neon*.63,1.,depth,c);
+        vegasHotel(eye,ray,vec3(center-.84,roof+1.2,z+4.25),
+          vec3(center+.84,roof+2.35,z+7.55),neon*.45,1.,depth,c);
+      }
     }
   }
   // Street lamps stand just behind the curb, in front of the hotel podiums.
