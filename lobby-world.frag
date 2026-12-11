@@ -619,7 +619,7 @@ vec2 workSite(vec3 p,float gap){
     float a=uTime*PaddleSpeed;
     wheel.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*wheel.yz;
     float blades=min(box(wheel,vec3(.68,.05,PaddleRadius)),box(wheel,vec3(.68,PaddleRadius,.05)));
-    hit=workPick(hit,blades,27.);
+    hit=workPick(hit,blades,47.);
   }
   return hit;
 }
@@ -655,6 +655,8 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
   }
   if(id==25.)return mix(vec3(.52,.28,.053),vec3(.96,.64,.13),filteredFbm(p.xz*2.3,pixel*2.3));
   if(id==28.)return vec3(.55,.66,.50);
+  // Blue enamel distinguishes moving blades from the fixed frame.
+  if(id==47.)return vec3(.13,.42,.54);
   if(id==29.||id==38.||id==39.){
     // The haul load is shaded in bed coordinates so its clods travel with it.
     vec3 samplePos=id==38.?workTruckAxes(p):p;
