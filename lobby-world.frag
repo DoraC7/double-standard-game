@@ -230,7 +230,7 @@ vec2 streetHouse(vec3 p,vec2 cell){
   return wall<fittings?vec2(wall,16.):vec2(fittings,17.);
 }
 vec3 busAxes(vec3 p){
-  return vec3(p.x+1.46,p.y+.58,mod(p.z-uTime*2.5+29.,32.)-16.);
+  return vec3(p.x+1.46,p.y+.60,mod(p.z-uTime*2.5+29.,32.)-16.);
 }
 vec2 streetBus(vec3 q){
   float limit=box(q-vec3(0.,1.02,0.),vec3(.82,1.04,3.05));
@@ -1165,8 +1165,13 @@ vec3 shopMaterials(vec3 p,vec3 n,float id,float pixel){
 }
 vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
   if(id==19.){
-    float radial=length(vec2(abs(q.z)-1.81,q.y-.28));
-    return mix(vec3(.45,.45,.43),vec3(.051,.054,.055),smoothstep(.11,.19,radial));
+    vec2 wheel=vec2(q.z-sign(q.z)*1.81,q.y-.28);
+    float radial=length(wheel);
+    float phase=atan(wheel.y,wheel.x)+uTime*2.5/.28;
+    float holes=smoothstep(.53,.84,cos(phase*5.))
+      *smoothstep(.045,.067,radial)*(1.-smoothstep(.109,.134,radial));
+    vec3 hub=mix(vec3(.52,.52,.47),vec3(.17,.18,.18),holes);
+    return mix(hub,vec3(.051,.054,.055),smoothstep(.11,.19,radial));
   }
   float front=smoothstep(.66,.92,abs(n.z)), ahead=step(0.,q.z);
   float strip=smoothstep(.52,.60,q.y)*(1.-smoothstep(.74,.80,q.y));
