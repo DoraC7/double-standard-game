@@ -1854,6 +1854,24 @@ vec3 vegasStrip(vec2 uv){
         vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,0.,depth,c);
       vegasHotel(eye,ray,vec3(min(tower.x,tower.y),2.7,z+1.2+seed),
         vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,step(.48,seed),depth,c);
+      // The closest casino entrances have projecting porte-cocheres.
+      if(block<2){
+        float frontage=min(podium.x,podium.y);
+        float kind=hash(vec2(frontage,z)+vec2(5.1,9.3));
+        float entrance=mix(z,z+12.,mix(.33,.63,kind));
+        vec2 span=vec2(dir*(inner-2.15),dir*inner);
+        vec3 low=vec3(min(span.x,span.y),2.08,entrance-1.56);
+        vec3 high=vec3(max(span.x,span.y),2.28,entrance+1.56);
+        float awning=vegasBoxHit(eye,ray,low,high);
+        if(awning<depth){
+          depth=awning;
+          vec3 pt=eye+ray*awning;
+          float aa=max(.018,awning/uSize.y);
+          float trim=vegasLine(pt.y-2.18,.027,aa*.65);
+          float bulbs=vegasLine(fract(pt.z*5.)-.5,.12,min(.25,aa));
+          c=vec3(.105,.055,.045)+vec3(.62,.31,.092)*trim*(.52+.48*bulbs);
+        }
+      }
       // Only selected towers have stepped penthouses. Leave the rest flat.
       if(seed>.58 && block>0){
         float roof=7.+seed*11.;
