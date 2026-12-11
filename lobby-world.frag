@@ -1775,7 +1775,16 @@ vec3 vegasStrip(vec2 uv){
       c=mix(vec3(.040,.027,.085),vec3(.107,.066,.13),smoothstep(5.,6.4,abs(p.x)));
       float lane=vegasLine(abs(p.x)-2.25,.035,aa)*smoothstep(.28,.38,abs(fract(p.z/7.)-.5));
       float curb=vegasLine(abs(p.x)-5.4,.065,aa);
-      c+=vec3(.28,.19,.24)*lane+vec3(.24,.13,.26)*curb;
+      // Paint sits on the asphalt: a warm centre line and worn pedestrian crossings.
+      float crossing=mod(p.z+10.,34.)-17.;
+      float reach=1.-smoothstep(4.65,4.82,abs(p.x));
+      float zebra=vegasLine(crossing,.70,aa)*reach*
+        vegasLine(fract((p.x+.19)*1.55)-.5,.25,min(.16,aa*.45));
+      float stopLine=vegasLine(abs(crossing)-1.42,.066,aa)*reach;
+      float center=vegasLine(abs(p.x)-.11,.033,aa)*(1.-vegasLine(crossing,1.85,aa));
+      float wear=.63+.37*noise(p.xz*vec2(7.,5.));
+      c+=wear*(vec3(.14,.105,.079)*center+vec3(.22,.20,.19)*(zebra*.85+stopLine*.66));
+      c+=vec3(.28,.19,.24)*lane*(1.-vegasLine(crossing,1.86,aa))+vec3(.24,.13,.26)*curb;
       // Patchy asphalt spreads nearby sign colours into broken parallel streaks.
       float wet=smoothstep(.24,.77,noise(p.xz*vec2(1.35,.31)));
       float grit=bandNoise(p.xz*7.,aa*7.);
