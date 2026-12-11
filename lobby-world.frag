@@ -1703,14 +1703,22 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   col+=neon*(cap*.72+base*.35);
   // Street-level glass doors and warm canopy lights; tower windows stay dark above them.
   if(lo.y<.1 && !endWall){
-    vec2 lobby=vec2(p.z-mix(lo.z,hi.z,.44),p.y);
-    float entry=vegasLine(lobby.x,1.48,aa)*smoothstep(.10,.23,lobby.y)
-      *(1.-smoothstep(1.8,1.93,lobby.y));
-    float division=vegasLine(abs(fract(lobby.x/.73)-.5),.045,aa*.3);
-    vec3 interior=mix(vec3(.14,.093,.081),vec3(.54,.31,.14),smoothstep(.24,1.8,lobby.y));
+    float kind=hash(lo.xz+vec2(5.1,9.3));
+    bool arcade=kind>.52;
+    float width=arcade?2.22:1.32;
+    vec2 lobby=vec2(p.z-mix(lo.z,hi.z,mix(.33,.63,kind)),p.y);
+    float arch=lobby.y-1.21+pow(abs(lobby.x)/width,2.)*.48;
+    float top=arcade?(1.-smoothstep(.62,.68,arch)):(1.-smoothstep(1.72,1.88,lobby.y));
+    float entry=vegasLine(lobby.x,width,aa)*smoothstep(.10,.23,lobby.y)*top;
+    float pane=abs(fract(lobby.x/(arcade?1.07:.58))-.5);
+    float division=vegasLine(pane,.045,aa*.3);
+    vec3 tone=arcade?vec3(.61,.36,.18):vec3(.19,.46,.63);
+    vec3 interior=mix(vec3(.102,.074,.083),tone,smoothstep(.24,1.8,lobby.y));
     col=mix(col,interior*(1.-.67*division),entry);
-    float canopy=vegasLine(lobby.x,1.68,aa)*vegasLine(lobby.y-2.12,.060,aa);
-    col+=canopy*(vec3(.63,.42,.18)+neon*.3);
+    float awning=arcade?vegasLine(arch-.65,.046,aa):vegasLine(lobby.y-2.05,.072,aa);
+    float canopy=vegasLine(lobby.x,width+.21,aa)*awning;
+    col+=canopy*(tone+neon*.34);
+
   }
 
   col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
