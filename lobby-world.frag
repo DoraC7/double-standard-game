@@ -1718,6 +1718,23 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
     float awning=arcade?vegasLine(arch-.65,.046,aa):vegasLine(lobby.y-2.05,.072,aa);
     float canopy=vegasLine(lobby.x,width+.21,aa)*awning;
     col+=canopy*(tone+neon*.34);
+    // Casino marquee: dark enamel, illuminated diamond and perimeter bulbs.
+    vec2 sign=vec2(lobby.x,lobby.y-2.58);
+    float widthSign=arcade?2.37:1.65;
+    vec2 lim=abs(sign)-vec2(widthSign,.32);
+    float border=max(lim.x,lim.y);
+    float panel=1.-smoothstep(0.,aa,border);
+    float trim=vegasLine(border+.052,.027,aa*.46);
+    float pitch=(lim.y>lim.x?sign.x:sign.y)*5.8;
+    float dotLight=vegasLine(fract(pitch)-.5,.12,min(.29,aa*1.4));
+    float sweep=.70+.30*cos(floor(pitch)*.60-uTime*2.8);
+    vec3 gold=arcade?vec3(1.,.57,.13):vec3(.83,.23,.52);
+    float badge=vegasLine(abs(sign.x)*.72+abs(sign.y)-.24,.028,aa*.55);
+    float stripes=vegasLine(abs(sign.y)-.074,.021,aa*.54)
+      *smoothstep(.38,.5,abs(sign.x))*(1.-smoothstep(widthSign-.43,widthSign-.30,abs(sign.x)));
+    col=mix(col,vec3(.082,.020,.057),panel*.88);
+    col+=gold*(trim*(.54+.86*dotLight*sweep)+panel*(.92*badge+.54*stripes));
+
 
   }
 
