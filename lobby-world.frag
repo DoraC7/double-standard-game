@@ -1703,6 +1703,22 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   col+=neon*(cap*.72+base*.35);
   col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
 }
+// Clip the cabin to two sloped windshields instead of marching a distance field.
+float vegasCabin(vec3 eye,vec3 ray,vec3 center){
+  vec3 ro=eye-center;
+  vec3 a=(vec3(-.52,.61,-.70)-ro)/ray,b=(vec3(.52,1.05,.70)-ro)/ray;
+  vec3 lo=min(a,b),hi=max(a,b);
+  float enter=max(lo.x,max(lo.y,lo.z)),leave=min(hi.x,min(hi.y,hi.z));
+  for(int j=0;j<2;j++){
+    float side=j==0?-1.:1.;
+    float plane=side*ro.z+.91*(ro.y-.61)-.67;
+    float speed=side*ray.z+.91*ray.y;
+    if(abs(speed)<.0001){if(plane>0.)return 1e4;}
+    else if(speed<0.)enter=max(enter,-plane/speed);
+    else leave=min(leave,-plane/speed);
+  }
+  return enter>0.&&enter<=leave?enter:1e4;
+}
 vec3 vegasStrip(vec2 uv){
   float t=uTime;
   vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
@@ -1805,7 +1821,7 @@ vec3 vegasStrip(vec2 uv){
       float x=s*1.58;
       vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
       float body=vegasBoxHit(eye,ray,lo,hi);
-      float cab=vegasBoxHit(eye,ray,vec3(x-.52,.61,z-.64),vec3(x+.52,1.05,z+.55));
+      float cab=vegasCabin(eye,ray,vec3(x,0.,z));
       float d=min(body,cab);
       if(d<depth){
         depth=d;
@@ -1813,9 +1829,10 @@ vec3 vegasStrip(vec2 uv){
         float aa=max(.018,d/uSize.y*1.4);
         vec3 paint=mix(vec3(.23,.103,.16),vec3(.12,.18,.31),hash(vec2(float(car),s)));
         if(cab<body){
-          float roof=vegasLine(p.y-1.05,.018,aa);
+          float roof=vegasLine(p.y-1.05,.022,aa);
+          float glassGlint=exp(-abs(p.y-.82)*13.)*.032;
           float pillar=vegasLine(abs(p.x-x)-.46,.025,aa);
-          c=mix(vec3(.070,.097,.164),paint,max(roof,pillar));
+          c=mix(vec3(.058,.081,.133)+glassGlint,paint,max(roof,pillar));
         }else{
           bool rear=abs(p.z-hi.z)<.025;
           float lamp=rear?vegasLine(abs(p.x-x)-.49,.109,aa)*vegasLine(p.y-.49,.065,aa):0.;
