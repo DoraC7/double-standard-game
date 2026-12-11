@@ -1876,9 +1876,16 @@ vec3 vegasStrip(vec2 uv){
     float rad=length(q),a=atan(q.y,q.x)+.17*t;
     float rim=vegasLine(rad-5.0,.068,aa);
     float spoke=vegasLine(sin(a*8.)*rad,.038,aa)*(1.-smoothstep(4.96,5.06,rad));
-    float cabins=vegasLine(rad-5.03,.16,aa)*smoothstep(.83,.96,cos(a*16.));
-    float leg=vegasLine(abs(q.x)-max(0.,-q.y)*.20,.125,aa)*step(q.y,0.)*step(0.,p.y);
-    c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60)+vec3(1.,.48,.79)*cabins*.84;
+    // Capsules stay upright as they travel around the fixed wheel supports.
+    float station=floor(a/0.39269908+.5)*0.39269908-.17*t;
+    vec2 capsule=q-5.03*vec2(cos(station),sin(station));
+    float shell=1.-smoothstep(1.,1.+aa*4.,length(capsule/vec2(.225,.145)));
+    float window=shell*vegasLine(capsule.y-.025,.047,aa*.7);
+    float leg=vegasLine(abs(q.x)-max(0.,-q.y)*.24,.10,aa)
+      *smoothstep(.04,.30,-q.y)*smoothstep(-.08,.15,p.y);
+    float hub=1.-smoothstep(.16,.24+aa,rad);
+    c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60+hub*.86)
+      +vec3(.76,.28,.53)*shell*.80+vec3(1.,.68,.48)*window*.72;
     vec2 tower=p.xy-vec2(-5.1,0.);
     float mast=vegasLine(tower.x,.16,aa)*step(0.,tower.y)*step(tower.y,20.8);
     float deck=vegasLine(tower.y-17.8,.28,aa)*vegasLine(tower.x,.97,aa);
