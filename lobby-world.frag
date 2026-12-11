@@ -1215,7 +1215,11 @@ vec3 carPaint(vec3 q,float id,vec3 n,vec3 ray,float lane){
   float pillar=1.-smoothstep(.035,.080,abs(q.z-.02));
   window*=1.-pillar*smoothstep(.58,.88,abs(n.x));
   paint=mix(paint,mix(vec3(.055,.081,.11),vec3(.24,.36,.43),gleam),window*.97);
-  float lamp=smoothstep(.21,.30,abs(q.x))*smoothstep(.32,.38,q.y)*(1.-smoothstep(.46,.49,q.y));
+  // Keep separate lens housings on the nose and a slim red pair on the rear.
+  vec2 lightFace=vec2(abs(q.x)-.39,q.y-.405);
+  vec2 lensSize=q.z>0.?vec2(.125,.057):vec2(.101,.046);
+  float lamp=(1.-smoothstep(.72,1.15,length(lightFace/lensSize)))
+    *smoothstep(.30,.78,abs(n.z));
   if(q.z>1.16)paint=mix(paint,vec3(1.55,1.38,.98),lamp*.92);
   if(q.z< -1.16)paint=mix(paint,vec3(1.36,.12,.069),lamp*.91);
   float plate=(1.-smoothstep(.13,.18,abs(q.x)))*(1.-smoothstep(.037,.059,abs(q.y-.33)));
