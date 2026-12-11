@@ -1828,17 +1828,36 @@ vec3 vegasStrip(vec2 uv){
     }
   }
   // Stylized landmark arrangement, not a geographically exact street map.
-  float monument=(-37.-eye.z)/ray.z;
+  vec3 apex=vec3(-2.7,5.95,-37.);
+  vec3 ro=eye-apex;
+  float enter=0.,leave=depth;
+  vec3 face=vec3(0.);
+  for(int side=0;side<4;side++){
+    float signSide=mod(float(side),2.)<.5?-1.:1.;
+    vec3 n=side<2?vec3(signSide,.72,0.):vec3(0.,.72,signSide);
+    float origin=dot(ro,n),velocity=dot(ray,n);
+    if(abs(velocity)<.0001){if(origin>0.)leave=-1.;}
+    else if(velocity<0.){
+      float hit=-origin/velocity;
+      if(hit>enter){enter=hit;face=n;}
+    }else leave=min(leave,-origin/velocity);
+  }
+  if(enter>0.&&enter<leave){
+    vec3 q=eye+ray*enter-apex;
+    if(q.y>=-apex.y){
+      depth=enter;
+      float aa=max(.02,depth/uSize.y*1.5);
+      float light=.35+.65*max(0.,dot(normalize(face),normalize(vec3(-.7,.5,.45))));
+      float panel=vegasLine(fract(q.y*1.5)-.5,.026,aa*.5);
+      c=vec3(.065,.087,.145)*light+vec3(.055,.082,.121)*panel*.33;
+    }
+  }
+  // Beam and beacon share the actual apex of the solid landmark.
+  float monument=(apex.z-eye.z)/ray.z;
   if(monument>0.&&monument<depth){
-    vec3 p=eye+ray*monument;
-    float aa=max(.02,monument/uSize.y*1.5);
-    float py=p.x+2.7;
-    float pyramid=step(0.,p.y)*(1.-smoothstep(-aa,aa,abs(py)+p.y*.72-4.3));
-    vec3 glass=mix(vec3(.063,.068,.127),vec3(.145,.163,.255),step(py,0.));
-    glass+=vec3(.08,.13,.22)*vegasLine(py+p.y*.72-4.3,.022,aa);
-    c=mix(c,glass,pyramid);
-    c+=vec3(.30,.44,.67)*exp(-abs(py)/(max(.04,(p.y-5.8)*.011+.036)))*
-      smoothstep(5.8,6.1,p.y)*exp(-max(0.,p.y-6.)*.077);
+    vec3 q=eye+ray*monument-apex;
+    float beam=exp(-abs(q.x)/max(.043,q.y*.012+.043))*smoothstep(-.09,.19,q.y);
+    c+=vec3(.33,.47,.74)*beam*exp(-max(0.,q.y)*.062);
   }
   vec3 sphereCenter=vec3(8.1,4.6,-32.);
   vec3 toSphere=sphereCenter-eye;
