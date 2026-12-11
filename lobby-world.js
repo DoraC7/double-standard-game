@@ -34,7 +34,7 @@
   label.textContent = worlds[world];
   document.querySelector("#world-dial").textContent = instruments[world];
 
-  function initialize(source) {
+  function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
     function compile(type, code) {
@@ -138,7 +138,7 @@
     let anchor = null;
     let frame = -1;
     let sampledAt = null;
-    let elapsed = 0;
+    let elapsed = resumeAt;
     let lost = false;
     const detailWorld = [3, 4, 5, 6].includes(world);
     const frameInterval = 1000 / 30;
@@ -245,21 +245,31 @@
       if (active()) request = requestAnimationFrame(tick);
       else draw();
     }
+    const listeners = new AbortController();
+    const options = {signal:listeners.signal};
+    const syncMotion = () => {
+      if (!lost && Boolean(request) !== active()) sync();
+    };
+    const observer = new MutationObserver(syncMotion);
+    observer.observe(body,{attributes:true,attributeFilter:['class']});
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       lost = true;
       cancelAnimationFrame(request);
+      observer.disconnect();
+      listeners.abort();
       body.classList.remove('world-rendered');
-    });
-    const syncMotion = () => {
-      if (!lost && Boolean(request) !== active()) sync();
-    };
-    new MutationObserver(syncMotion).observe(body,{attributes:true,attributeFilter:['class']});
-    motion.addEventListener?.('change',syncMotion);
-    document.addEventListener('visibilitychange',syncMotion);
-    window.addEventListener('resize',draw);
-    window.addEventListener('pagehide', () => {cancelAnimationFrame(request);request=0;});
-    window.addEventListener('pageshow', syncMotion);
+      for (const [,key] of textures) delete canvas.dataset[key.toLowerCase() + 'Texture'];
+      canvas.addEventListener('webglcontextrestored', () => {
+        try { initialize(source, elapsed); }
+        catch (error) { console.warn('Lobby world:', error.message); }
+      }, {once:true});
+    },options);
+    motion.addEventListener?.('change',syncMotion,options);
+    document.addEventListener('visibilitychange',syncMotion,options);
+    window.addEventListener('resize',draw,options);
+    window.addEventListener('pagehide', () => {cancelAnimationFrame(request);request=0;},options);
+    window.addEventListener('pageshow',syncMotion,options);
     draw();
     sync();
   }
