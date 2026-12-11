@@ -1672,6 +1672,33 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
 
 // Las Vegas Strip: analytic street, tower, observation wheel and moving traffic.
 float vegasLine(float d,float w,float aa){return 1.-smoothstep(w,w+aa,abs(d));}
+float vegasBoxHit(vec3 eye,vec3 ray,vec3 lo,vec3 hi){
+  vec3 a=(lo-eye)/ray,b=(hi-eye)/ray;
+  vec3 near=min(a,b),far=max(a,b);
+  float d=max(near.x,max(near.y,near.z));
+  return d>0.&&d<=min(far.x,min(far.y,far.z))?d:1e4;
+}
+void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
+                inout float depth,inout vec3 col){
+  float d=vegasBoxHit(eye,ray,lo,hi);
+  if(d>=depth)return;
+  depth=d;
+  vec3 p=eye+ray*d;
+  bool endWall=min(abs(p.z-lo.z),abs(p.z-hi.z))<.015;
+  vec2 xy=vec2(endWall?p.x:p.z,p.y);
+  float aa=max(.025,d/uSize.y*1.5);
+  vec2 cell=xy*vec2(style>.5?.51:.80,style>.5?.62:.84);
+  vec2 w=abs(fract(cell)-.5);
+  float window=(1.-smoothstep(.23,.23+aa,w.x))*(1.-smoothstep(.14,.14+aa,w.y));
+  float glow=mix(.16,1.,step(.46,hash(floor(cell)+lo.xz)));
+  vec3 wall=mix(vec3(.049,.035,.080),vec3(.070,.061,.104),style);
+  vec3 tint=mix(vec3(.51,.32,.20),vec3(.33,.39,.56),style);
+  col=wall+window*glow*tint*(endWall?.46:.75);
+  float cap=vegasLine(p.y-hi.y+.2,.09,aa);
+  float base=vegasLine(p.y-lo.y-.23,.075,aa);
+  col+=neon*(cap*.72+base*.35);
+  col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
+}
 vec3 vegasStrip(vec2 uv){
   float t=uTime;
   vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
@@ -1696,32 +1723,50 @@ vec3 vegasStrip(vec2 uv){
       c+=mix(vec3(.18,.036,.105),vec3(.024,.08,.20),step(0.,p.x))*glimmer*exp(-abs(abs(p.x)-4.4)*.57);
     }
   }
-  // Hotel facades are viewed at street-facing planes with staggered rooflines.
+  // Foreground podiums and setback towers expose different faces as the camera drifts.
   for(int side=0;side<2;side++){
-    float s=side==0?-1.:1.;
-    float d=(s*8.4-eye.x)/ray.x;
-    vec3 p=eye+ray*d;
-    if(d>0.&&d<depth&&p.y>0.&&p.z<8.&&p.z>-97.){
-      float lot=floor((p.z+2.)/13.),seed=hash(vec2(s,lot));
-      float z=fract((p.z+2.)/13.);
-      float h=4.+seed*12.;
-      if(p.y<h&&z>.065&&z<.945){
-        depth=d;
-        float aa=max(.017,d/uSize.y*1.6);
-        vec3 neon=side==0?vec3(1.,.095,.43):vec3(.15,.57,1.);
-        if(seed>.68)neon=vec3(1.,.58,.17);
-        vec2 tile=vec2(p.z*.68,p.y*.77);
-        vec2 w=abs(fract(tile)-.5);
-        float lit=step(.32,hash(floor(tile)+lot));
-        float windows=(1.-smoothstep(.26,.26+aa,w.x))*(1.-smoothstep(.19,.19+aa,w.y))*lit;
-        float roof=vegasLine(p.y-h+.20,.078,aa);
-        float podium=vegasLine(p.y-2.55,.15,aa)+.55*vegasLine(p.y-2.17,.08,aa);
-        float pilaster=vegasLine(min(z-.065,.945-z)*13.,.092,aa);
-        float marquee=exp(-abs(p.y-2.55)*1.9)*step(.17,z)*step(z,.83);
-        c=vec3(.048,.027,.095)+windows*vec3(.44,.28,.19);
-        c+=neon*(roof*.82+podium*.69+pilaster*.49+marquee*.32);
-        c=mix(c,vec3(.12,.057,.155),smoothstep(34.,112.,d)*.57);
-      }
+    float dir=side==0?-1.:1.;
+    for(int block=0;block<5;block++){
+      float j=float(block),z=-j*17.-9.;
+      float seed=hash(vec2(dir,j+4.));
+      float inner=6.8+seed*2.2;
+      vec3 neon=side==0?vec3(.94,.16,.40):vec3(.18,.55,1.);
+      neon=mix(neon,vec3(1.,.59,.21),step(.64,seed)*.78);
+      vec2 podium=vec2(dir*inner,dir*(inner+6.8));
+      vec2 tower=vec2(dir*(inner+2.3),dir*(inner+7.5));
+      vegasHotel(eye,ray,vec3(min(podium.x,podium.y),0.,z),
+        vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,0.,depth,c);
+      vegasHotel(eye,ray,vec3(min(tower.x,tower.y),2.7,z+1.2+seed),
+        vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,step(.48,seed),depth,c);
+    }
+  }
+  // Stylized landmark arrangement, not a geographically exact street map.
+  float monument=(-37.-eye.z)/ray.z;
+  if(monument>0.&&monument<depth){
+    vec3 p=eye+ray*monument;
+    float aa=max(.02,monument/uSize.y*1.5);
+    float py=p.x+2.7;
+    float pyramid=step(0.,p.y)*(1.-smoothstep(-aa,aa,abs(py)+p.y*.72-4.3));
+    vec3 glass=mix(vec3(.063,.068,.127),vec3(.145,.163,.255),step(py,0.));
+    glass+=vec3(.08,.13,.22)*vegasLine(py+p.y*.72-4.3,.022,aa);
+    c=mix(c,glass,pyramid);
+    c+=vec3(.30,.44,.67)*exp(-abs(py)/(max(.04,(p.y-5.8)*.011+.036)))*
+      smoothstep(5.8,6.1,p.y)*exp(-max(0.,p.y-6.)*.077);
+  }
+  vec3 sphereCenter=vec3(9.0,4.6,-32.);
+  vec3 toSphere=sphereCenter-eye;
+  float along=dot(toSphere,ray);
+  float radius=4.4;
+  float disc=radius*radius-dot(toSphere-ray*along,toSphere-ray*along);
+  if(disc>0.&&along>0.){
+    float entry=along-sqrt(disc);
+    if(entry<depth){
+      depth=entry;
+      vec3 n=(eye+ray*entry-sphereCenter)/radius;
+      float wave=.5+.5*sin(n.y*12.+n.x*5.-t*.38);
+      vec3 led=mix(vec3(.15,.10,.42),vec3(.93,.39,.32),wave);
+      float rim=pow(1.-max(0.,dot(n,-ray)),2.);
+      c=led*(.54+.31*max(0.,n.y))+rim*vec3(.17,.13,.29);
     }
   }
   // Wheel and slender observation tower, separated in the skyline.
@@ -1741,22 +1786,31 @@ vec3 vegasStrip(vec2 uv){
     float deck=vegasLine(tower.y-17.8,.28,aa)*vegasLine(tower.x,.97,aa);
     c+=vec3(1.,.41,.27)*(deck+mast*.52);
   }
-  // Repeated vehicles move continuously down opposite lanes.
+  // Cars wrap behind the camera, not in the visible foreground.
   for(int lane=0;lane<2;lane++){
     float s=lane==0?-1.:1.;
     for(int car=0;car<5;car++){
-      float z=7.-mod(float(car)*19.+s*t*3.1,95.);
-      float d=(z-eye.z)/ray.z;
-      if(d>0.&&d<depth){
+      float z=18.-mod(float(car)*19.+s*t*3.1+11.,95.);
+      float x=s*1.58;
+      vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
+      float body=vegasBoxHit(eye,ray,lo,hi);
+      float cab=vegasBoxHit(eye,ray,vec3(x-.52,.61,z-.64),vec3(x+.52,1.05,z+.55));
+      float d=min(body,cab);
+      if(d<depth){
+        depth=d;
         vec3 p=eye+ray*d;
-        vec2 q=vec2(p.x-s*1.58,p.y-.50);
         float aa=max(.018,d/uSize.y*1.4);
-        float body=vegasLine(q.x,.69,aa)*vegasLine(q.y,.30,aa);
-        float glass=vegasLine(q.x,.46,aa)*vegasLine(q.y-.33,.10,aa);
-        float lamp=vegasLine(abs(q.x)-.49,.105,aa)*vegasLine(q.y-.02,.064,aa);
-        c=mix(c,vec3(.13,.069,.17),body*.92);
-        c=mix(c,vec3(.077,.108,.20),glass*.85);
-        c+=mix(vec3(1.,.083,.18),vec3(1.,.84,.57),step(0.,s))*lamp*.92;
+        vec3 paint=mix(vec3(.23,.103,.16),vec3(.12,.18,.31),hash(vec2(float(car),s)));
+        if(cab<body){
+          float roof=vegasLine(p.y-1.05,.018,aa);
+          float pillar=vegasLine(abs(p.x-x)-.46,.025,aa);
+          c=mix(vec3(.070,.097,.164),paint,max(roof,pillar));
+        }else{
+          bool rear=abs(p.z-hi.z)<.025;
+          float lamp=rear?vegasLine(abs(p.x-x)-.49,.109,aa)*vegasLine(p.y-.49,.065,aa):0.;
+          c=paint*(.55+.45*smoothstep(.27,.68,p.y));
+          c+=mix(vec3(1.,.84,.57),vec3(1.,.072,.17),step(0.,s))*lamp*.92;
+        }
       }
     }
   }
