@@ -1887,9 +1887,18 @@ vec3 vegasStrip(vec2 uv){
     c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60+hub*.86)
       +vec3(.76,.28,.53)*shell*.80+vec3(1.,.68,.48)*window*.72;
     vec2 tower=p.xy-vec2(-5.1,0.);
-    float mast=vegasLine(tower.x,.16,aa)*step(0.,tower.y)*step(tower.y,20.8);
-    float deck=vegasLine(tower.y-17.8,.28,aa)*vegasLine(tower.x,.97,aa);
-    c+=vec3(1.,.41,.27)*(deck+mast*.52);
+    // The observation tower has a tapered shaft, stacked viewing decks and an antenna.
+    float shaftWidth=mix(.46,.17,smoothstep(1.,15.,tower.y));
+    float shaft=vegasLine(tower.x,shaftWidth,aa)*step(0.,tower.y)*step(tower.y,17.65);
+    float deckRim=length((tower-vec2(0.,17.8))/vec2(1.36,.53));
+    float deck=1.-smoothstep(.91,1.+aa,deckRim);
+    float windows=deck*vegasLine(tower.y-17.88,.12,aa);
+    float crown=vegasLine(tower.y-18.27,.065,aa)*vegasLine(tower.x,.79,aa);
+    float antenna=vegasLine(tower.x,.046,aa*.60)*step(18.23,tower.y)*step(tower.y,21.8);
+    float tip=vegasLine(tower.x,.071,aa)*vegasLine(tower.y-21.72,.075,aa);
+    c=mix(c,vec3(.115,.069,.101),max(shaft,deck)*.94);
+    c+=vec3(1.,.50,.24)*(windows*.90+crown*.55)+vec3(.73,.43,.39)*antenna*.57
+      +vec3(1.,.21,.13)*tip*.63;
   }
   // Only asphalt receives the moving lamps; the shared road point stays fixed
   // even when a nearer vehicle later occludes it.
