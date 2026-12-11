@@ -1763,8 +1763,15 @@ vec3 vegasStrip(vec2 uv){
   vec3 r=normalize(cross(f,vec3(0.,1.,0.)));
   vec3 ray=normalize(f+uv.x*r+uv.y*cross(r,f));
   vec3 c=mix(vec3(.135,.058,.143),vec3(.013,.018,.071),smoothstep(-.07,.49,ray.y));
-  float stars=step(.997,hash(floor(ray.xy*480.)))*smoothstep(.10,.38,ray.y);
-  c+=stars*.22;
+  // The Strip washes out most stars; low clouds pick up the city's light.
+  vec2 cloudUV=vec2(ray.x*7.4,ray.y*18.)+vec2(t*.021,0.);
+  float cloud=smoothstep(.43,.75,fbm(cloudUV));
+  float skyBand=smoothstep(.035,.18,ray.y)*(1.-smoothstep(.28,.62,ray.y));
+  c+=vec3(.053,.026,.062)*cloud*skyBand;
+  vec2 starCell=ray.xy*233.;
+  float starSeed=hash(floor(starCell));
+  float stars=step(.998,starSeed)*(1.-smoothstep(.08,.34,length(fract(starCell)-.5)));
+  c+=stars*.12*smoothstep(.27,.65,ray.y)*(1.-cloud*skyBand);
   float depth=160.;
   if(ray.y<-.001){
     float d=-eye.y/ray.y;
