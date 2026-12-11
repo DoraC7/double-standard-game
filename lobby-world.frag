@@ -1287,7 +1287,7 @@ float seabedCaustic(vec3 p,float pixel){
   float secondary=(1.-smoothstep(max(0.,.037-width),.105+width,b))*.105/(.105+width);
   return (.75*primary+.38*secondary)*mix(.86,1.12,noise(q*.66));
 }
-vec3 surface(vec3 p,float id,vec3 n,float pixel){
+vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
   vec2 footprint=p.xz;
   float texture=fbm(footprint*.8);
   float grain=noise(footprint*9.1)+.32*noise(footprint*23.4);
@@ -1546,7 +1546,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel){
     vec3 rice=mix(vec3(.30,.38,.17),vec3(.22,.39,.15),seed)*(.83+texture*.48);
     float ripple=materialBands(vec2(p.z*14.,p.x*5.),uTime*.94);
     vec3 breeze=normalize(vec3(.071*cos(p.z*5.+uTime*1.4),1.,.050*sin(p.x*8.-uTime*1.3)));
-    vec3 view=normalize(vec3(.6-p.x,3.6-p.y,12.-p.z));
+    vec3 view=-ray; // Reflect toward the moving camera, not a fixed observer.
     float fresnel=pow(1.-max(0.,dot(breeze,view)),3.);
     vec3 reflection=atmosphere(reflect(-view,breeze));
     water=mix(water,reflection,.23+.43*fresnel);
@@ -1961,7 +1961,7 @@ void main(){
       mat=mix(vec3(.29,.276,.248)*(1.-.24*seam),vec3(.45,.43,.36),curb*.62);
     }
     else if(mode(7.))mat=workPaint(p,n,id,pixel);
-    else mat=surface(p,id,n,pixel);
+    else mat=surface(p,id,n,pixel,ray);
     // Use the finer surface normal only for lighting; contact and silhouette keep the geometric normal.
     vec3 shadingNormal=n;
     if(uTerrainReady&&depth<27.){
