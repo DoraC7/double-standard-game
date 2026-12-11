@@ -772,9 +772,9 @@ vec2 scene(vec3 p){
     vec2 id=floor((p.xz+cell*.5)/cell);
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
-    float base=ground(id*cell);
     bool nearby=id.y>=-4.;
     if(abs(id.x)>.1 && rand>.39 && nearby){
+      float base=ground(id*cell);
       float h=1.44+rand*.95;
       vec2 halfSize=vec2(2.65+rand*.54,2.38+hash(id+3.)*.42);
       vec3 house=vec3(q.x,p.y-base,q.y);
