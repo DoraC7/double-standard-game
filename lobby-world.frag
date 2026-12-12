@@ -1835,6 +1835,19 @@ vec3 vegasStrip(vec2 uv){
       float lightZ=mod(p.z+10.,18.)-9.;
       vec2 lightOffset=vec2(abs(p.x)-5.95,lightZ);
       c+=vec3(.23,.142,.077)*exp(-dot(lightOffset,lightOffset)*.36);
+      // Match the canopy above this pavement, not a repeating screen-space glow.
+      float block=floor((3.-p.z)/17.);
+      if(block>=0.&&block<2.){
+        float side=sign(p.x);
+        float inner=6.8+hash(vec2(side,block+4.))*2.2;
+        float z=-block*17.-9.;
+        float frontage=min(side*inner,side*(inner+6.8));
+        float kind=hash(vec2(frontage,z)+vec2(5.1,9.3));
+        float entrance=mix(z,z+12.,mix(.33,.63,kind));
+        vec2 pool=vec2((abs(p.x)-inner+1.05)*.82,(p.z-entrance)*.57);
+        float spill=exp(-dot(pool,pool))*(1.-smoothstep(inner,inner+.10,abs(p.x)));
+        c+=vec3(.28,.153,.061)*spill*(.7+.3*grain);
+      }
       c+=mix(vec3(.19,.052,.092),vec3(.038,.101,.24),step(0.,p.x))*
         (.30+.70*pow(.5+.5*cos((p.z+3.)*.37),3.))*.49;
     }
