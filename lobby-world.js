@@ -517,7 +517,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=107', scriptURL))
+  fetch(new URL('lobby-world.frag?v=108', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

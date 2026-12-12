@@ -1865,36 +1865,63 @@ vec2 vegasSlab(vec3 ro,vec3 ray,vec3 lo,vec3 hi){
 }
 // Model the shell, glasshouse and two visible tire faces separately. Positive
 // local Z is always the end facing the viewer, not always the bonnet.
-void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,bool taxi,float brake,inout float depth,inout vec3 col){
+struct VegasCarHit {
+  vec3 p;
+  float model;
+  float seed;
+  float brake;
+  bool front;
+  bool taxi;
+  bool glass;
+  float originZ;
+};
+// Intersection planes and trim share the same dimensions.
+struct VegasProfile {
+  float belt,roof,halfLength,shift,frontRake,rearRake,taper;
+};
+VegasProfile vegasProfile(bool coupe,bool suv,float facing,float seed){
+  return VegasProfile(suv?.735:coupe?.634:.68, suv?1.19:coupe?.898:.97+.10*seed,
+    suv?1.15:coupe?.956:.92, facing*(suv?.253:coupe?.186:.09),
+    suv?.78:coupe?1.57:1.19, suv?.169:coupe?1.81:1.24, suv?.194:.33);
+}
+void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,float model,bool taxi,float brake,inout float depth,inout vec3 col,inout VegasCarHit hit){
   vec2 bounds=vegasSlab(ro,ray,vec3(-.72,0.,-1.46),vec3(.72,1.25,1.46));
   if(bounds.x>bounds.y||bounds.x>=depth||bounds.y<=0.)return;
-  vec2 shell=vegasSlab(ro,ray,vec3(-.69,.135,-1.46),vec3(.69,.68,1.46));
-  float slope=front?.245:.105;
-  vegasClip(ro.y+slope*(ro.z-.75)-.68,ray.y+slope*ray.z,shell);
-  float farSlope=front?.105:.245;
-  vegasClip(ro.y-farSlope*(ro.z+.75)-.68,ray.y-farSlope*ray.z,shell);
-  float roof=.97+.10*seed;
-  vec3 cabin=ro+vec3(0.,0.,front?.09:-.09);
-  vec2 glass=vegasSlab(cabin,ray,vec3(-.586,.64,-.92),vec3(.586,roof,.92));
+  // Long bonnet and swept rear glass on the coupe; the SUV has a tall,
+  // almost vertical hatch. Both ends stay inside the common lane bounds.
+  bool coupe=model<.5;
+  bool suv=model>1.5;
+  float facing=front?1.:-1.;
+  VegasProfile shape=vegasProfile(coupe,suv,facing,seed);
+  float hood=suv?.145:coupe?.204:.245;
+  float boot=suv?.028:.105;
+  vec2 shell=vegasSlab(ro,ray,vec3(-.69,.135,-1.46),vec3(.69,shape.belt,1.46));
+  vegasClip(facing*ro.z*hood+ro.y-.75*hood-shape.belt,facing*ray.z*hood+ray.y,shell);
+  vegasClip(-facing*ro.z*boot+ro.y-.75*boot-shape.belt,-facing*ray.z*boot+ray.y,shell);
+  float baseY=shape.belt-.071;
+  vec3 cabin=ro+vec3(0.,0.,shape.shift);
+  vec2 glass=vegasSlab(cabin,ray,vec3(-.586,baseY,-shape.halfLength),vec3(.586,shape.roof,shape.halfLength));
   for(int j=0;j<2;j++){
     float side=j==0?-1.:1.;
     vegasClip(side*ro.x+ro.z-1.97,side*ray.x+ray.z,shell);
     vegasClip(side*ro.x-ro.z-1.97,side*ray.x-ray.z,shell);
     vegasClip(side*ro.x+.55*(ro.y-.51)-.69,side*ray.x+.55*ray.y,shell);
-    vegasClip(side*cabin.z+1.27*(cabin.y-.64)-.92,side*ray.z+1.27*ray.y,glass);
-    vegasClip(side*cabin.x+.33*(cabin.y-.64)-.586,side*ray.x+.33*ray.y,glass);
+    float rake=side*facing>0.?shape.frontRake:shape.rearRake;
+    vegasClip(side*cabin.z+rake*(cabin.y-baseY)-shape.halfLength,side*ray.z+rake*ray.y,glass);
+    vegasClip(side*cabin.x+shape.taper*(cabin.y-baseY)-.586,side*ray.x+shape.taper*ray.y,glass);
   }
   float body=shell.x<=shell.y?shell.x:1e4;
   float cab=glass.x<=glass.y?glass.x:1e4;
   float d=min(body,cab);
   if(taxi){
-    vec2 cap=vegasSlab(ro,ray,vec3(-.235,roof,-.085),vec3(.235,roof+.154,.085));
+    vec2 cap=vegasSlab(ro,ray,vec3(-.235,shape.roof,-.085),vec3(.235,shape.roof+.154,.085));
     if(cap.x<=cap.y&&cap.x>0.&&cap.x<min(d,depth)){
+      hit.model=-1.;
       depth=cap.x;
       vec3 point=ro+cap.x*ray;
-      float base=step(point.y,roof+.032);
+      float base=step(point.y,shape.roof+.032);
       float side=step(.23,abs(point.x));
-      float end=step(.16,abs(point.x))*step(abs(point.y-roof-.09),.035);
+      float end=step(.16,abs(point.x))*step(abs(point.y-shape.roof-.09),.035);
       col=mix(vec3(1.,.82,.36),vec3(.088,.042,.018),max(base,max(end,side)));
       return;
     }
@@ -1902,51 +1929,94 @@ void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,bool taxi,float brake,i
   float wheel=(sign(ro.x)*.695-ro.x)/ray.x;
   if(abs(ro.x)>.695&&wheel>0.&&wheel<min(d,depth)){
     vec3 hub=ro+wheel*ray;
-    float radius=length(vec2(abs(hub.z)-.91,hub.y-.215));
+    float tire=suv?.243:.215;
+    vec2 spoke=vec2(abs(hub.z)-.91,hub.y-tire);
+    float radius=length(spoke)*(.215/tire);
     if(radius<.215){
+      hit.model=-1.;
       depth=wheel;
       float aa=max(.012,wheel/uSize.y);
       col=vec3(.015,.014,.023)+vec3(.29,.27,.32)*vegasLine(radius-.12,.014,aa)
           +vec3(.12,.11,.15)*(1.-smoothstep(.04,.09,radius));
+      float alloy=vegasLine(sin(atan(spoke.y,spoke.x+.00001)*5.)*radius,.007,aa*.65);
+      col+=vec3(.27,.26,.26)*alloy*(1.-smoothstep(.091,.12,radius));
       return;
     }
   }
   if(d<=0.||d>=depth)return;
   depth=d;
-  vec3 p=ro+ray*d;
+  hit=VegasCarHit(ro+ray*d,model,seed,brake,front,taxi,cab<body,ro.z);
+}
+
+// Multiple cars may overlap on the horizon. Shade the nearest shell just once.
+vec3 vegasFinish(VegasCarHit hit,float d){
+  float worldZ=hit.p.z-hit.originZ+12.;
+  vec3 p=hit.p,col;
+  float seed=hit.seed,brake=hit.brake;
+  bool front=hit.front,taxi=hit.taxi;
+  bool coupe=hit.model<.5,suv=hit.model>1.5;
+  float facing=front?1.:-1.;
+  VegasProfile shape=vegasProfile(coupe,suv,facing,seed);
+  float baseY=shape.belt-.071;
   float aa=max(.012,d/uSize.y*1.3);
   float wx=abs(p.x),y=p.y;
   vec3 paint=mix(vec3(.075,.125,.215),vec3(.41,.43,.47),smoothstep(.32,.63,seed));
   paint=mix(paint,vec3(.42,.055,.069),smoothstep(.69,.87,seed));
+  if(suv)paint=mix(vec3(.031,.049,.072),vec3(.72,.69,.635),smoothstep(.23,.58,seed));
+  if(coupe)paint=mix(vec3(.043,.20,.33),vec3(.67,.052,.032),smoothstep(.37,.64,seed));
   if(taxi)paint=vec3(.97,.50,.042);
   // Warm and cool shop fronts skim opposite flanks as cars pass each block.
-  float worldZ=p.z-ro.z+12.;
   float stripe=.5+.5*cos(worldZ*.71);
   vec3 neon=mix(vec3(1.,.22,.23),vec3(.15,.59,1.),smoothstep(-.2,.2,p.x));
   vec3 glint=neon*(.09+.33*stripe*stripe);
-  if(cab<body){
-    float edge=wx+.33*(y-.64);
-    float z=p.z+(front?.09:-.09);
-    float post=abs(z)+1.27*(y-.64);
-    float frame=smoothstep(.48,.555,edge)*smoothstep(.78,.90,post);
-    if(edge>.584)frame=max(frame,vegasLine(z,.034,aa));
-    float reflection=vegasLine(y+.11*p.x-roof+.115,.025,aa*2.);
-    vec3 pane=mix(vec3(.021,.026,.049),vec3(.12,.16,.23),smoothstep(.66,roof,y));
-    pane+=glint*(reflection*.42+smoothstep(.31,.54,edge)*.34);
-    vec3 roofPaint=paint*(.56+.25*stripe)+glint*(.13+.46*smoothstep(.43,.60,edge));
-    col=mix(pane,roofPaint,max(frame,vegasLine(y-roof,.021,aa)));
-    if(!taxi&&y>roof-.001){
-      float sunroof=vegasLine(p.x,.335,aa)*vegasLine(z,.24,aa);
-      vec3 sky=vec3(.045,.059,.094)+glint*(.09+.40*vegasLine(z+p.x*.28,.042,.11));
-      col=mix(roofPaint,sky,sunroof);
+  if(hit.glass){
+    float edge=wx+shape.taper*(y-baseY);
+    float z=p.z+shape.shift;
+    float post=abs(z)+(z*facing>0.?shape.frontRake:shape.rearRake)*(y-baseY);
+    float frame=smoothstep(.508,.578,edge)*smoothstep(shape.halfLength-.11,shape.halfLength-.012,post);
+    if(edge>.584){
+      frame=max(frame,vegasLine(z*facing+(coupe?.27:.024),.031,aa));
+      if(suv)frame=max(frame,vegasLine(z*facing+.62,.022,aa));
     }
-    if(!front&&z>0.)col+=brake*vec3(.99,.037,.042)*vegasLine(y-.699,.013,aa)*vegasLine(p.x,.185,aa);
+    float h=(y-shape.belt)/(shape.roof-shape.belt);
+    float sweep=.5+.5*cos(worldZ*.67+p.x*2.5);
+    float reflection=vegasLine(h+.29*p.x-.29-.56*sweep,.025,aa*4.);
+    vec3 pane=mix(vec3(.012,.015,.033),vec3(.094,.155,.258),smoothstep(.1,1.,h));
+    pane+=glint*(reflection*.68+smoothstep(.31,.54,edge)*.41);
+    pane*=.72+.28*smoothstep(.05,.22,abs(p.x));
+    vec3 roofPaint=paint*(.52+.27*stripe)+glint*(.13+.59*smoothstep(.39,.57,edge));
+    col=mix(pane,roofPaint,max(frame,vegasLine(y-shape.roof,.021,aa)));
+    float trim=vegasLine(y-shape.belt-.017,.006,aa)*smoothstep(.28,.49,wx);
+    col+=vec3(.26,.25,.23)*trim;
+    if(suv&&!front&&z>.89){
+      float wiper=vegasLine(y-.824-.087*p.x,.011,aa)*vegasLine(p.x+.071,.246,aa);
+      col*=1.-.81*wiper;
+    }
+    if(y>shape.roof-.001){
+      float sunroof=vegasLine(p.x,.335,aa)*vegasLine(z,suv?.51:.203,aa);
+      vec3 sky=vec3(.038,.059,.094)+glint*(.09+.40*vegasLine(z+p.x*.28,.042,.11));
+      col=taxi?roofPaint:mix(roofPaint,sky,sunroof);
+      if(suv)col+=vec3(.41,.40,.37)*vegasLine(wx-.421,.016,aa)*vegasLine(z,.61,aa);
+    }
+    if(!front&&z>0.)col+=brake*vec3(.99,.037,.042)*vegasLine(y-(suv?shape.roof-.075:shape.belt+.032),.013,aa)*vegasLine(p.x,.185,aa);
   }else{
     float face=smoothstep(1.23,1.41,p.z);
     float shoulder=vegasLine(wx+.55*(y-.51)-.65,.036,aa);
     col=paint*(.27+.63*smoothstep(.24,.64,y))*(1.-.37*smoothstep(.62,.69,wx));
     col+=glint*(shoulder+.17*vegasLine(y-.45,.018,aa));
-    float crown=vegasLine(wx-.38-.065*p.z,.014,aa);
+    float crown=vegasLine(wx-.38-.065*p.z*facing,.014,aa);
+    float flank=step(.681,wx);
+    float tire=suv?.243:.215;
+    float arch=length(vec2(abs(p.z)-.91,y-tire))-tire;
+    col*=1.-.84*flank*(1.-smoothstep(.012,.044,arch));
+    col+=glint*.35*vegasLine(arch-.056,.012,aa)*flank;
+    float door=vegasLine(p.z*facing+(coupe?.44:.07),.009,aa);
+    col*=1.-.52*flank*door;
+    float sill=vegasLine(y-.206,.04,aa);
+    col=mix(col,vec3(.032,.032,.048),flank*sill*.82);
+    // Narrow moving clear-coat highlights over the hood and wheel shoulders.
+    float clearcoat=vegasLine(wx-.23-.09*stripe-.058*p.z*facing,.009,aa*2.5);
+    col+=glint*(.69*clearcoat+.14)*smoothstep(.49,shape.belt,y);
     col+=glint*(.10+.51*crown)*smoothstep(.48,.58,y);
     col+=vec3(.11,.10,.13)*vegasLine(y-.46,.016,aa)*vegasLine(abs(p.z)-.38,.084,aa)*step(.68,wx);
     vec3 light=front?vec3(1.,.86,.62):vec3(1.,.045,.095);
@@ -1956,22 +2026,37 @@ void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,bool taxi,float brake,i
       col=mix(col,mix(vec3(.035,.023,.013),vec3(.81,.64,.36),checks),band*.88);
     }
     if(!front)light*=.56+.93*brake;
-    float lensY=front?.435+.048*smoothstep(.29,.62,wx):.491;
+    float lensY=front?(suv?.517:.435)+.048*smoothstep(.29,.62,wx):(suv?.559:.491);
     float lamp=vegasLine(y-lensY,.031,aa)*vegasLine(wx-.46,.153,aa);
     float trim=vegasLine(y-.24,.017,aa);
     float inset=vegasLine(p.x,front?.31:.165,aa)*vegasLine(y-.326,.068,aa);
     if(front){
-      col*=1.-.85*inset*face;
+      float intake=vegasLine(p.x,(suv?.34:.286)+.36*(y-.326),aa)*vegasLine(y-.326,suv?.108:.069,aa);
+      float fin=vegasLine(fract(y*24.)-.5,.075,.21);
+      col*=1.-(.92-.25*fin)*intake*face;
+      if(suv)lamp+=vegasLine(y-.436,.021,aa)*vegasLine(wx-.47,.106,aa);
+      if(coupe)lamp*=smoothstep(.31,.39,wx);
       lamp+=vegasLine(wx-.56,.027,aa)*vegasLine(y-.421,.049,aa);
     }else{
+      float surround=vegasLine(y-lensY,.058,aa)*vegasLine(wx-.46,.181,aa);
+      if(suv)surround=max(surround,vegasLine(wx-.55,.066,aa)*vegasLine(y-.51,.132,aa));
+      col=mix(col,vec3(.082,.01,.017),surround*face);
       float plate=vegasLine(p.x,.143,aa)*vegasLine(y-.326,.044,aa);
       col=mix(col,vec3(.029,.021,.043),inset*face);
-      col+=vec3(.52,.47,.39)*plate*face;
-      col+=vec3(.16,.11,.14)*vegasLine(y-.58,.016,aa)*face;
-      lamp+=vegasLine(y-.491,.011,aa)*vegasLine(p.x,.31,aa)*.48;
+      float letters=vegasLine(fract(p.x*28.)-.5,.164,.22)*vegasLine(y-.329,.017,aa*.48)*vegasLine(p.x,.104,aa);
+      col+=vec3(.52,.47,.39)*plate*face*(1.-.82*letters*(1.-smoothstep(4.,10.,d)));
+      col+=vec3(.16,.11,.14)*vegasLine(y-(suv?.665:.58),.016,aa)*face;
+      if(suv){
+        lamp+=vegasLine(wx-.55,.039,aa)*vegasLine(y-.51,.102,aa);
+        col*=1.-.69*vegasLine(y-.195,.06,aa)*face;
+      }else{
+        lamp+=vegasLine(y-.491,.011,aa)*vegasLine(p.x,.31,aa)*.48;
+        if(coupe)lamp*=.35+.65*vegasLine(abs(wx-.463)-.071,.028,aa);
+      }
     }
     col+=face*(light*(lamp+.27*exp(-length(vec2(wx-.46,y-lensY))*8.))+vec3(.13,.12,.16)*trim);
   }
+  return col;
 }
 // The two curbside streams pass the camera in opposite directions. Select
 // the nearest moving interval in world Z so distant people cost no extra loop.
@@ -2548,6 +2633,7 @@ vec3 vegasStrip(vec2 uv){
   // Project the tallest cab lights (1.25) down to y=0. Even at the
   // extreme camera offset their footprint stays inside x=+/-8.1.
   if(ray.y<-.015&&abs(roadPoint.x)<8.1){
+    VegasCarHit hit=VegasCarHit(vec3(0.),-1.,0.,0.,false,false,false,0.);
     // Inner and curb lanes share one projection for geometry, lamps and contact.
     for(int lane=0;lane<4;lane++){
       bool front=lane==0||lane==2;
@@ -2565,7 +2651,7 @@ vec3 vegasStrip(vec2 uv){
         float offset=z-roadPoint.z;
         if(lit&&abs(offset)<9.8){
           vec2 under=max(vec2(across-.54,abs(offset)-1.17),0.);
-          c*=1.-.82*exp(-dot(under,under)*9.);
+          if(abs(asphalt-depth)<.001)c*=1.-.82*exp(-dot(under,under)*9.);
           float ahead=offset*s-1.46;
           float beam=1.-smoothstep(.24,1.32+clamp(ahead,0.,8.)*.14,across);
           float pool=beam*smoothstep(0.,.7,ahead)*(1.-smoothstep(3.,8.3,ahead));
@@ -2579,9 +2665,11 @@ vec3 vegasStrip(vec2 uv){
         if(!canHit||z<eye.z+ray.z*range.y-1.46||z>eye.z+ray.z*range.x+1.46)continue;
         bool taxi=(lane==2&&car==0)||(lane==3&&car==1);
         float seed=hash(vec2(float(car+lane*6)+4.,s));
-        vegasVehicle(eye-vec3(x,0.,z),ray,front,seed,taxi,brake,depth,c);
+        float model=taxi?1.:mod(float(car+lane)-floor(float(lane)*.5),3.);
+        vegasVehicle(eye-vec3(x,0.,z),ray,front,seed,model,taxi,brake,depth,c,hit);
       }
     }
+    if(hit.model>=0.)c=vegasFinish(hit,depth);
   }
   if(roadVisible&&abs(asphalt-depth)<.001){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
