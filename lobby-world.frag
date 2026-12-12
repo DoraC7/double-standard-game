@@ -1,4 +1,5 @@
 precision highp float;
+uniform sampler2D uSigns;
 uniform vec2 uSize;
 uniform float uTime;
 uniform sampler2D uTerrain;
@@ -1690,9 +1691,17 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   vec2 cell=xy*vec2(style>.5?.51:.80,style>.5?.62:.84);
   vec2 w=abs(fract(cell)-.5);
   float window=(1.-smoothstep(.23,.23+aa,w.x))*(1.-smoothstep(.14,.14+aa,w.y));
-  float glow=mix(.16,1.,step(.46,hash(floor(cell)+lo.xz)));
+  float room=hash(floor(cell)+lo.xz);
+  float glow=mix(.09,.48+.72*room,step(.39,room));
   vec3 wall=mix(vec3(.049,.035,.080),vec3(.070,.061,.104),style);
-  vec3 tint=mix(vec3(.51,.32,.20),vec3(.33,.39,.56),style);
+  vec3 tint=mix(vec3(.82,.50,.27),vec3(.38,.53,.74),style);
+  if(lo.y>2.){
+    // Occupied rooms have warm ceilings and partly drawn curtains. Keep the
+    // microstructure out of windows too small to resolve in the distance.
+    float interior=(.54+.62*fract(cell.y))*(1.-.59*smoothstep(.09,.24,w.x));
+    glow*=mix(interior,1.,smoothstep(.045,.13,aa));
+    tint=mix(tint,vec3(.95,.69,.39),smoothstep(.62,.87,room)*.82);
+  }
   float mullion=vegasLine(w.x,.027,aa*.75);
   float floorBand=vegasLine(w.y-.47,.014,aa*.65);
   float panel=hash(vec2(floor(cell.x*.5),floor(cell.y*.34))+lo.xz);
@@ -1713,7 +1722,14 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   }
   float cap=vegasLine(p.y-hi.y+.2,.09,aa);
   float base=vegasLine(p.y-lo.y-.23,.075,aa);
-  col+=neon*(cap*.72+base*.35);
+  float wash=exp(-abs(p.y-hi.y+.2)*3.6);
+  col+=neon*(cap*.89+base*.44+wash*.23);
+  if(lo.y>2. && hi.y-lo.y>4.){
+    // Grazing uplight at the vertical returns breaks up the long dark walls.
+    float corner=endWall?min(p.x-lo.x,hi.x-p.x):min(p.z-lo.z,hi.z-p.z);
+    float edge=exp(-max(0.,corner)*2.8);
+    col+=neon*edge*(.12+.41*exp(-max(0.,p.y-lo.y)*.46));
+  }
   // Street-level glass doors and warm canopy lights; tower windows stay dark above them.
   if(lo.y<.1 && !endWall){
     float kind=hash(lo.xz+vec2(5.1,9.3));
@@ -1727,7 +1743,10 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
     float division=vegasLine(pane,.045,aa*.3);
     vec3 tone=arcade?vec3(.61,.36,.18):vec3(.19,.46,.63);
     vec3 interior=mix(vec3(.102,.074,.083),tone,smoothstep(.24,1.8,lobby.y));
-    col=mix(col,interior*(1.-.67*division),entry);
+    float transom=vegasLine(lobby.y-1.26,.025,aa);
+    float downlight=exp(-abs(lobby.y-1.47)*5.)*pow(1.-pane,6.);
+    interior+=vec3(1.,.72,.42)*downlight*.82;
+    col=mix(col,interior*(1.-.77*max(division,transom)),entry);
     float awning=arcade?vegasLine(arch-.65,.046,aa):vegasLine(lobby.y-2.05,.072,aa);
     float canopy=vegasLine(lobby.x,width+.21,aa)*awning;
     col+=canopy*(tone+neon*.34);
@@ -1746,7 +1765,8 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
     float stripes=vegasLine(abs(sign.y)-.074,.021,aa*.54)
       *smoothstep(.38,.5,abs(sign.x))*(1.-smoothstep(widthSign-.43,widthSign-.30,abs(sign.x)));
     col=mix(col,vec3(.082,.020,.057),panel*.88);
-    col+=gold*(trim*(.54+.86*dotLight*sweep)+panel*(.92*badge+.54*stripes));
+    col+=gold*(trim*(.64+1.1*dotLight*sweep)+panel*(1.2*badge+.76*stripes)
+      +.23*exp(-abs(border)*5.));
 
 
   }
@@ -1769,6 +1789,8 @@ float vegasCabin(vec3 eye,vec3 ray,vec3 center){
   }
   return enter>0.&&enter<=leave?enter:1e4;
 }
+const vec3 luckySign=vec3(-6.32,5.46,-12.9);
+const vec3 oasisSign=vec3(6.32,5.28,-5.38);
 vec3 vegasStrip(vec2 uv){
   float t=uTime;
   vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
@@ -1826,6 +1848,15 @@ vec3 vegasStrip(vec2 uv){
       float lampPools=.28+.72*pow(.5+.5*cos((p.z+3.)*.37),3.);
       vec3 spill=mix(vec3(.24,.045,.095),vec3(.048,.109,.26),step(0.,p.x));
       c+=spill*wet*fresnel*streak*lampPools*exp(-abs(abs(p.x)-4.2)*.51);
+      // Reflect the sign centres across the road plane. Rough aggregate breaks
+      // the reflection up much more along the viewing direction than across it.
+      vec3 light=p.x<0.?luckySign:oasisSign;
+      vec2 mirror=mix(eye.xz,light.xz,eye.y/(eye.y+light.y));
+      float longitudinal=p.z-mirror.y;
+      float lateral=p.x-mirror.x-longitudinal*ray.x/ray.z;
+      vec2 offset=vec2(lateral*1.15,longitudinal*.24);
+      float reflection=exp(-dot(offset,offset))*(.26+.74*wet)*(.33+grit)*(.18+.82*streak);
+      c+=(p.x<0.?vec3(.53,.112,.054):vec3(.047,.29,.53))*reflection;
     }
   }
   // Raised sidewalks and curb faces meet the asphalt as separate surfaces.
@@ -1944,7 +1975,8 @@ vec3 vegasStrip(vec2 uv){
         float housing=vegasLine(z,.30,aa)*vegasLine(p.y-3.83,.09,aa);
         float bulb=vegasLine(z,.22,aa)*vegasLine(p.y-3.77,.037,aa);
         c=mix(c,vec3(.12,.105,.10),max(pole,housing));
-        c+=vec3(1.,.69,.33)*bulb*.91;
+        float halo=exp(-length(vec2(z*.62,p.y-3.77))*3.5);
+        c+=vec3(1.,.69,.33)*(bulb+halo*.45);
       }
     }
   }
@@ -1978,34 +2010,35 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
-  // A freestanding casino pylon faces traffic, with a gold chase-light border.
-  float signDepth=(-11.5-eye.z)/ray.z;
-  if(signDepth>0.&&signDepth<depth){
-    vec3 p=eye+ray*signDepth;
-    vec2 q=p.xy-vec2(-5.85,4.35);
-    float aa=max(.018,signDepth/uSize.y);
-    float outline=max(abs(q.x)-.63,abs(q.y)-1.32+.46*abs(q.x));
-    float panel=1.-smoothstep(0.,aa,outline);
-    float post=vegasLine(q.x,.09,aa)*smoothstep(.16,.25,p.y)*(1.-smoothstep(3.08,3.3,p.y));
-    float edge=vegasLine(outline+.066,.032,aa);
-    float phase=q.y*6.+q.x*3.;
-    float bulbs=vegasLine(fract(phase)-.5,.13,.16)*(.76+.24*cos(floor(phase)-uTime*3.));
-    float jewel=vegasLine(abs(q.x)+abs(q.y-.51)-.29,.045,aa);
-    // Six compact illuminated glyphs, evaluated only within the lettering band.
-    float lettering=0.;
-    vec2 grid=vec2((q.x+.54)*22.,(.13-q.y)*13.);
-    if(grid.x>=0.&&grid.x<23.&&grid.y>=0.&&grid.y<5.){
-      float letter=floor(grid.x*.25),column=mod(grid.x,4.);
-      float mask=letter<1.?29263.:letter<2.?23530.:letter<3.?31183.:letter<4.?29847.:letter<5.?24573.:31599.;
-      if(column<3.){
-        float bit=floor(grid.y)*3.+floor(column);
-        lettering=mod(floor(mask/exp2(bit)),2.);
-      }
+  // Road-facing blades, anchored behind the curb. The atlas contains the
+  // tube cores; only the chase bulbs and light in the air vary with time.
+  for(int side=0;side<2;side++){
+    bool left=side==0;
+    vec3 center=left?luckySign:oasisSign;
+    vec2 extent=left?vec2(1.55,2.70):vec2(1.04,2.62);
+    float d=(center.z-eye.z)/ray.z;
+    if(d<=0.||d>=depth)continue;
+    vec3 p=eye+ray*d;
+    vec2 q=(p.xy-center.xy)/extent;
+    float aa=max(.014,d/uSize.y);
+    if(abs(q.x)<1.9 && abs(q.y)<1.8){
+      vec2 h=max(abs(q)-vec2(left?.70:.51,.62),0.);
+      vec3 tint=left?vec3(1.,.15,.04):vec3(.06,.56,1.);
+      c+=tint*.19*exp(-dot(h,h)*6.);
     }
-    float bars=vegasLine(q.y+.48,.023,aa)*vegasLine(q.x,.37,aa);
-    c=mix(c,vec3(.088,.028,.057),max(panel,post));
-    c+=vec3(1.,.56,.14)*edge*(.45+bulbs*.65)+vec3(.97,.25,.36)*panel*(jewel+bars*.57)+vec3(1.,.78,.40)*lettering*panel*.85;
-    if(panel>.5||post>.5)depth=signDepth;
+    float support=vegasLine(abs(p.x-center.x)-.23,.057,aa)*step(.16,p.y)*step(p.y,center.y);
+    c=mix(c,vec3(.092,.066,.085)+vec3(.12,.06,.03)*max(0.,1.+q.y),support);
+    if(support>.5)depth=d;
+    if(max(abs(q.x),abs(q.y))<1.){
+      vec2 st=vec2((q.x+1.)*.25+float(side)*.5,.5-.5*q.y);
+      vec4 signFace=texture2D(uSigns,st);
+      float row=left?abs(q.x)-.9:abs(q.x)-.77;
+      float pitch=q.y*15.;
+      float chase=vegasLine(row,.023,aa)*vegasLine(fract(pitch)-.5,.09,.22)
+        *step(abs(q.y),.39+.14*float(side))*(.53+.47*cos(floor(pitch)-t*4.));
+      c=mix(c,signFace.rgb,signFace.a)+vec3(1.,.76,.36)*chase;
+      if(signFace.a>.5)depth=d;
+    }
   }
   // Stylized landmark arrangement, not a geographically exact street map.
   vec3 apex=vec3(-15.8,12.5,-38.);
@@ -2190,6 +2223,12 @@ vec3 vegasStrip(vec2 uv){
 void main(){
   if(mode(8.)){
     vec2 vegasUV=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+    // In portrait the poster caption sits near mid-screen. Shift the lens
+    // instead of pitching the camera so the hotel verticals stay upright.
+    if(uSize.x<uSize.y){
+      float headroom=mix(157.,120.,smoothstep(320.,380.,uSize.x));
+      vegasUV.y-=clamp(.34-headroom/uSize.y,0.,.24);
+    }else vegasUV.x-=.17*smoothstep(1.,1.45,uSize.x/uSize.y);
     vegasUV*=max(1.,.85*uSize.y/uSize.x);
     gl_FragColor=vec4(vegasStrip(vegasUV),1.);
     return;

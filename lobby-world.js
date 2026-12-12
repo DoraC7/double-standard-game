@@ -34,6 +34,70 @@
   label.textContent = worlds[world];
   document.querySelector("#world-dial").textContent = instruments[world];
 
+  // Bake the two roadside signs once, not on every animation frame. The two
+  // halves of this power-of-two atlas share a mip chain for distant lettering.
+  function stripSigns(gl, program) {
+    const sheet = document.createElement('canvas');
+    sheet.width = sheet.height = 512;
+    const ctx = sheet.getContext('2d');
+    if (!ctx) return;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    function neon(path, color, width) {
+      ctx.strokeStyle = ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = width;
+      ctx.stroke(path);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#fff7dd';
+      ctx.lineWidth = width * .33;
+      ctx.stroke(path);
+    }
+    function label(text, font, y, color) {
+      ctx.font = font;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = color;
+      ctx.fillText(text, 128, y, 207);
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = '#fff8cf';
+      ctx.fillText(text, 128, y, 207);
+    }
+    // A 1950s enamel shield with a starburst and a double row of bulbs.
+    const shield = new Path2D('M12 155 L128 80 L244 155 V366 L128 460 L12 366 Z');
+    ctx.fillStyle = '#450e23';
+    ctx.fill(shield);
+    neon(shield, '#ff5727', 10);
+    neon(new Path2D('M23 164 L128 98 L233 164 V357 L128 438 L23 357 Z'), '#ffad21', 4);
+    neon(new Path2D('M128 16 L139 85 L201 105 L140 119 L128 190 L116 119 L55 105 L117 85 Z'), '#ff4259', 9);
+    label('Lucky', 'italic bold 82px serif', 219, '#ff3176');
+    label('CASINO', '900 70px sans-serif', 306, '#ffa319');
+    for (const y of [260, 349]) {
+      ctx.fillStyle = '#ffffb4';
+      ctx.shadowColor = '#ffab23';
+      ctx.shadowBlur = 7;
+      for (let x = 32; x <= 224; x += 16) ctx.fillRect(x - 4, y, 8, 8);
+    }
+    neon(new Path2D('M100 375 L128 398 L156 375'), '#ff5061', 9);
+
+    // A slimmer, fluted art-deco blade on the other side of the boulevard.
+    ctx.translate(256, 0);
+    const blade = new Path2D('M47 79 L128 30 L209 79 V439 L128 479 L47 439 Z');
+    ctx.fillStyle = '#091935';
+    ctx.fill(blade);
+    neon(blade, '#11dbe6', 9);
+    neon(new Path2D('M29 108 V407 M227 108 V407 M128 10 V72 M97 29 V72 M159 29 V72'), '#ff3195', 7);
+    [...'OASIS'].forEach((ch, i) => label(ch, 'bold 82px sans-serif', 124 + i * 69, '#23eaff'));
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.uniform1i(gl.getUniformLocation(program, 'uSigns'), 0);
+  }
+
   function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
@@ -189,6 +253,7 @@
       6: [[0, 'Terrain', 'aerial_grass_rock.webp', 'aerial_grass_rock.jpg']]
     }[world] || [];
     gl.useProgram(program);
+    if (world === 8) stripSigns(gl, program);
     if (textures.length) {
       for (const [unit, key, file, fallback] of textures) {
         const texture = gl.createTexture();
@@ -274,7 +339,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=100', scriptURL))
+  fetch(new URL('lobby-world.frag?v=101', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
