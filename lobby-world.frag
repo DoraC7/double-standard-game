@@ -1773,21 +1773,107 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
 
   col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
 }
-// Clip the cabin to two sloped windshields instead of marching a distance field.
-float vegasCabin(vec3 eye,vec3 ray,vec3 center){
-  vec3 ro=eye-center;
-  vec3 a=(vec3(-.52,.61,-.70)-ro)/ray,b=(vec3(.52,1.05,.70)-ro)/ray;
-  vec3 lo=min(a,b),hi=max(a,b);
-  float enter=max(lo.x,max(lo.y,lo.z)),leave=min(hi.x,min(hi.y,hi.z));
+// Intersect a convex panel with the current ray interval.
+void vegasClip(float offset,float speed,inout vec2 range){
+  if(abs(speed)<.00001){if(offset>0.)range.y=-1.;}
+  else if(speed<0.)range.x=max(range.x,-offset/speed);
+  else range.y=min(range.y,-offset/speed);
+}
+vec2 vegasSlab(vec3 ro,vec3 ray,vec3 lo,vec3 hi){
+  vec3 a=(lo-ro)/ray,b=(hi-ro)/ray;
+  vec3 near=min(a,b),far=max(a,b);
+  return vec2(max(near.x,max(near.y,near.z)),min(far.x,min(far.y,far.z)));
+}
+// Model the shell, glasshouse and two visible tire faces separately. Positive
+// local Z is always the end facing the viewer, not always the bonnet.
+void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,inout float depth,inout vec3 col){
+  vec2 bounds=vegasSlab(ro,ray,vec3(-.72,0.,-1.46),vec3(.72,1.09,1.46));
+  if(bounds.x>bounds.y||bounds.x>=depth||bounds.y<=0.)return;
+  vec2 shell=vegasSlab(ro,ray,vec3(-.69,.135,-1.46),vec3(.69,.68,1.46));
+  float slope=front?.245:.105;
+  vegasClip(ro.y+slope*(ro.z-.75)-.68,ray.y+slope*ray.z,shell);
+  float farSlope=front?.105:.245;
+  vegasClip(ro.y-farSlope*(ro.z+.75)-.68,ray.y-farSlope*ray.z,shell);
+  float roof=.97+.10*seed;
+  vec3 cabin=ro+vec3(0.,0.,front?.09:-.09);
+  vec2 glass=vegasSlab(cabin,ray,vec3(-.586,.64,-.92),vec3(.586,roof,.92));
   for(int j=0;j<2;j++){
     float side=j==0?-1.:1.;
-    float plane=side*ro.z+.91*(ro.y-.61)-.67;
-    float speed=side*ray.z+.91*ray.y;
-    if(abs(speed)<.0001){if(plane>0.)return 1e4;}
-    else if(speed<0.)enter=max(enter,-plane/speed);
-    else leave=min(leave,-plane/speed);
+    vegasClip(side*ro.x+ro.z-1.97,side*ray.x+ray.z,shell);
+    vegasClip(side*ro.x-ro.z-1.97,side*ray.x-ray.z,shell);
+    vegasClip(side*ro.x+.55*(ro.y-.51)-.69,side*ray.x+.55*ray.y,shell);
+    vegasClip(side*cabin.z+1.27*(cabin.y-.64)-.92,side*ray.z+1.27*ray.y,glass);
+    vegasClip(side*cabin.x+.33*(cabin.y-.64)-.586,side*ray.x+.33*ray.y,glass);
   }
-  return enter>0.&&enter<=leave?enter:1e4;
+  float body=shell.x<=shell.y?shell.x:1e4;
+  float cab=glass.x<=glass.y?glass.x:1e4;
+  float d=min(body,cab);
+  float wheel=(sign(ro.x)*.695-ro.x)/ray.x;
+  if(abs(ro.x)>.695&&wheel>0.&&wheel<min(d,depth)){
+    vec3 hub=ro+wheel*ray;
+    float radius=length(vec2(abs(hub.z)-.91,hub.y-.215));
+    if(radius<.215){
+      depth=wheel;
+      float aa=max(.012,wheel/uSize.y);
+      col=vec3(.015,.014,.023)+vec3(.29,.27,.32)*vegasLine(radius-.12,.014,aa)
+          +vec3(.12,.11,.15)*(1.-smoothstep(.04,.09,radius));
+      return;
+    }
+  }
+  if(d<=0.||d>=depth)return;
+  depth=d;
+  vec3 p=ro+ray*d;
+  float aa=max(.012,d/uSize.y*1.3);
+  float wx=abs(p.x),y=p.y;
+  vec3 paint=mix(vec3(.075,.125,.215),vec3(.41,.43,.47),smoothstep(.32,.63,seed));
+  paint=mix(paint,vec3(.42,.055,.069),smoothstep(.69,.87,seed));
+  // Warm and cool shop fronts skim opposite flanks as cars pass each block.
+  float worldZ=p.z-ro.z+12.;
+  float stripe=.5+.5*cos(worldZ*.71);
+  vec3 neon=mix(vec3(1.,.22,.23),vec3(.15,.59,1.),smoothstep(-.2,.2,p.x));
+  vec3 glint=neon*(.09+.33*stripe*stripe);
+  if(cab<body){
+    float edge=wx+.33*(y-.64);
+    float z=p.z+(front?.09:-.09);
+    float post=abs(z)+1.27*(y-.64);
+    float frame=smoothstep(.48,.555,edge)*smoothstep(.78,.90,post);
+    if(edge>.584)frame=max(frame,vegasLine(z,.034,aa));
+    float reflection=vegasLine(y+.11*p.x-roof+.115,.025,aa*2.);
+    vec3 pane=mix(vec3(.021,.026,.049),vec3(.12,.16,.23),smoothstep(.66,roof,y));
+    pane+=glint*(reflection*.42+smoothstep(.31,.54,edge)*.34);
+    vec3 roofPaint=paint*(.56+.25*stripe)+glint*(.13+.46*smoothstep(.43,.60,edge));
+    col=mix(pane,roofPaint,max(frame,vegasLine(y-roof,.021,aa)));
+    if(y>roof-.001){
+      float sunroof=vegasLine(p.x,.335,aa)*vegasLine(z,.24,aa);
+      vec3 sky=vec3(.045,.059,.094)+glint*(.09+.40*vegasLine(z+p.x*.28,.042,.11));
+      col=mix(roofPaint,sky,sunroof);
+    }
+    if(!front&&z>0.)col+=vec3(.86,.027,.035)*vegasLine(y-.699,.013,aa)*vegasLine(p.x,.185,aa);
+  }else{
+    float face=smoothstep(1.23,1.41,p.z);
+    float shoulder=vegasLine(wx+.55*(y-.51)-.65,.036,aa);
+    col=paint*(.27+.63*smoothstep(.24,.64,y))*(1.-.37*smoothstep(.62,.69,wx));
+    col+=glint*(shoulder+.17*vegasLine(y-.45,.018,aa));
+    float crown=vegasLine(wx-.38-.065*p.z,.014,aa);
+    col+=glint*(.10+.51*crown)*smoothstep(.48,.58,y);
+    col+=vec3(.11,.10,.13)*vegasLine(y-.46,.016,aa)*vegasLine(abs(p.z)-.38,.084,aa)*step(.68,wx);
+    vec3 light=front?vec3(1.,.86,.62):vec3(1.,.045,.095);
+    float lensY=front?.435+.048*smoothstep(.29,.62,wx):.491;
+    float lamp=vegasLine(y-lensY,.031,aa)*vegasLine(wx-.46,.153,aa);
+    float trim=vegasLine(y-.24,.017,aa);
+    float inset=vegasLine(p.x,front?.31:.165,aa)*vegasLine(y-.326,.068,aa);
+    if(front){
+      col*=1.-.85*inset*face;
+      lamp+=vegasLine(wx-.56,.027,aa)*vegasLine(y-.421,.049,aa);
+    }else{
+      float plate=vegasLine(p.x,.143,aa)*vegasLine(y-.326,.044,aa);
+      col=mix(col,vec3(.029,.021,.043),inset*face);
+      col+=vec3(.52,.47,.39)*plate*face;
+      col+=vec3(.16,.11,.14)*vegasLine(y-.58,.016,aa)*face;
+      lamp+=vegasLine(y-.491,.011,aa)*vegasLine(p.x,.31,aa)*.48;
+    }
+    col+=face*(light*(lamp+.27*exp(-length(vec2(wx-.46,y-lensY))*8.))+vec3(.13,.12,.16)*trim);
+  }
 }
 const vec3 luckySign=vec3(-6.32,5.46,-12.9);
 const vec3 oasisSign=vec3(6.32,5.28,-5.38);
@@ -2148,64 +2234,26 @@ vec3 vegasStrip(vec2 uv){
       float offset=mod(phase-roadPoint.z+9.5,19.)-9.5;
       float z=roadPoint.z+offset;
       if(z<=18.&&z>=-77.){
-        float ahead=offset*s-1.16;
+        vec2 under=max(vec2(abs(roadPoint.x-s*1.58)-.54,abs(offset)-1.17),0.);
+        c*=1.-.82*exp(-dot(under,under)*9.);
+        float ahead=offset*s-1.46;
         float across=abs(roadPoint.x-s*1.58);
         float beam=1.-smoothstep(.24,1.32+clamp(ahead,0.,8.)*.14,across);
         float pool=beam*smoothstep(0.,.7,ahead)*(1.-smoothstep(3.,8.3,ahead));
-        float behind=-ahead-2.32;
+        float behind=-ahead-2.92;
         float tail=smoothstep(0.,.32,behind)*(1.-smoothstep(.6,2.8,behind))
           *(1.-smoothstep(.22,.92,across));
         lampSpill+=vec3(.18,.145,.093)*pool+vec3(.19,.022,.037)*tail;
       }
     }
+    // Reject rays that miss the entire lane before intersecting individual cars.
+    float x=s*1.58;
+    vec2 laneRange=vegasSlab(eye,ray,vec3(x-.72,0.,-78.5),vec3(x+.72,1.09,19.5));
+    if(laneRange.x>laneRange.y||laneRange.x>=depth||laneRange.y<=0.)continue;
     for(int car=0;car<5;car++){
       float z=18.-mod(float(car)*19.+travel,95.);
-      float x=s*1.58;
-
-      vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
-      float body=vegasBoxHit(eye,ray,lo,hi);
-      // Keep the broad-phase box; only rays hitting it need the clipped bonnet
-      // and the two bevels across the visible bumper corners.
-      if(body<depth){
-        vec3 local=eye-vec3(x,0.,z);
-        vec3 farFace=max((lo-eye)/ray,(hi-eye)/ray);
-        float leave=min(farFace.x,min(farFace.y,farFace.z));
-        for(int bevel=0;bevel<3;bevel++){
-          vec3 n=bevel==0?vec3(0.,1.,.28):vec3(bevel==1?-1.:1.,0.,1.);
-          float limit=bevel==0?.86:1.78;
-          float off=dot(n,local)-limit, speed=dot(n,ray);
-          if(abs(speed)<.00001){if(off>0.)leave=-1.;}
-          else if(speed<0.)body=max(body,-off/speed);
-          else leave=min(leave,-off/speed);
-        }
-        if(body>leave)body=1e4;
-      }
-      float cab=vegasCabin(eye,ray,vec3(x,0.,z));
-      float d=min(body,cab);
-      if(d<depth){
-        depth=d;
-        vec3 p=eye+ray*d;
-        float aa=max(.018,d/uSize.y*1.4);
-        vec3 paint=mix(vec3(.23,.103,.16),vec3(.12,.18,.31),hash(vec2(float(car),s)));
-        if(cab<body){
-          float roof=vegasLine(p.y-1.05,.022,aa);
-          float glassGlint=exp(-abs(p.y-.82)*13.)*.032;
-          float pillar=vegasLine(abs(p.x-x)-.46,.025,aa);
-          c=mix(vec3(.058,.081,.133)+glassGlint,paint,max(roof,pillar));
-        }else{
-          float wx=abs(p.x-x),dz=p.z-z;
-          float fascia=smoothstep(1.04,1.24,dz);
-          float lensY=.425+.055*smoothstep(.30,.64,wx);
-          float lamp=fascia*vegasLine(wx-.47,.14,aa)*vegasLine(p.y-lensY,.038,aa);
-          float grille=fascia*vegasLine(p.x-x,.30,aa)*vegasLine(p.y-.32,.055,aa);
-          float tire=1.-smoothstep(.155,.178+aa,length(vec2(abs(dz)-.81,p.y-.19)));
-          c=paint*(.48+.69*smoothstep(.18,.68,p.y));
-          c*=1.-.74*max(grille,tire*smoothstep(.65,.69,wx));
-          c+=vec3(.11,.093,.13)*vegasLine(p.y-.27,.012,aa)*fascia;
-          c+=vec3(.10,.12,.16)*vegasLine(wx-.44,.045,aa)*smoothstep(.55,.67,p.y);
-          c+=mix(vec3(1.,.84,.57),vec3(1.,.072,.17),step(0.,s))*lamp;
-        }
-      }
+      if(z<eye.z+ray.z*laneRange.y-1.46||z>eye.z+ray.z*laneRange.x+1.46)continue;
+      vegasVehicle(eye-vec3(x,0.,z),ray,lane==0,hash(vec2(float(car)+4.,s)),depth,c);
     }
   }
   if(roadVisible&&abs(asphalt-depth)<.001){
