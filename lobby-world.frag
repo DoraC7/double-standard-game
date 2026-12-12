@@ -1698,6 +1698,19 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
   float panel=hash(vec2(floor(cell.x*.5),floor(cell.y*.34))+lo.xz);
   col=wall*(.79+.42*panel)+window*glow*tint*(1.-.66*mullion)*(endWall?.46:.75);
   col+=floorBand*mix(vec3(.018,.012,.012),vec3(.012,.019,.031),style);
+  if(lo.y>2. && style>.5){
+    // Curtain wall glazing picks up cool sky above and warmer signs below.
+    float glass=(1.-smoothstep(.43,.43+aa,w.x))*(1.-smoothstep(.32,.32+aa,w.y));
+    float vertical=vegasLine(w.x-.48,.021,aa*.7);
+    float reflected=mix(.19,1.,smoothstep(-.32,.51,ray.y));
+    vec3 glassColor=mix(vec3(.087,.055,.093),vec3(.048,.091,.159),reflected);
+    col=mix(col,glassColor+window*glow*tint*.69,glass*.93);
+    col+=vec3(.105,.124,.17)*vertical*.47;
+  }else if(lo.y>2.){
+    // Masonry pilasters span several windows instead of mimicking curtain glass.
+    float pier=vegasLine(fract(cell.x*.5)-.5,.052,aa*.55);
+    col=mix(col,vec3(.128,.092,.081)*(.78+.22*panel),pier*.76);
+  }
   float cap=vegasLine(p.y-hi.y+.2,.09,aa);
   float base=vegasLine(p.y-lo.y-.23,.075,aa);
   col+=neon*(cap*.72+base*.35);
