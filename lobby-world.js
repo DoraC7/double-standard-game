@@ -231,6 +231,32 @@
     gl.uniform1i(gl.getUniformLocation(program, uniform), unit);
   }
 
+  // Each row is one lane. The six offsets wrap over 136 scene units, beyond the
+  // readable traffic. Even opposite speed fluctuations leave more than 10 units between centres.
+  const stripLanes = [
+    [3.34, 18, 34, 61, 82, 97, 126],
+    [3.11, 23, 45, 59, 87, 112, 132],
+    [2.56, 29, 50, 76, 92, 114, 135],
+    [2.32, 14, 27, 56, 77, 104, 123]
+  ];
+
+  // Compute the entire fleet once per frame, not per pixel. Both the vehicle
+  // and its pools on the asphalt consume the same position and braking signal.
+  function stripTraffic(seconds, positions, braking) {
+    for (let lane = 0; lane < stripLanes.length; lane++) {
+      const row = stripLanes[lane];
+      const direction = lane % 2 ? 1 : -1;
+      for (let car = 0; car < 6; car++) {
+        const index = 4*car + lane;
+        const phase = seconds*.69 + index*2.4;
+        const travel = seconds*row[0] + 1.32*Math.sin(phase);
+        const location = row[car+1] + direction*travel;
+        positions[index] = 18 - (location - 136*Math.floor(location/136));
+        braking[index] = Math.max(0, (Math.sin(phase)-.72)/.28);
+      }
+    }
+  }
+
   function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
@@ -259,6 +285,11 @@
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const size = gl.getUniformLocation(program, 'uSize');
     const time = gl.getUniformLocation(program, 'uTime');
+    const traffic = world === 8 ? {
+      positions: new Float32Array(24), braking: new Float32Array(24),
+      cars: gl.getUniformLocation(program, 'uCars[0]'),
+      brakes: gl.getUniformLocation(program, 'uBrakes[0]')
+    } : null;
 
     // The scene is a full-screen ray march: MSAA on the WebGL context would
     // only smooth the outer triangle, not the buildings or trees it shades.
@@ -359,6 +390,11 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
       gl.uniform1f(time, elapsed);
+      if (traffic) {
+        stripTraffic(elapsed, traffic.positions, traffic.braking);
+        gl.uniform4fv(traffic.cars, traffic.positions);
+        gl.uniform4fv(traffic.brakes, traffic.braking);
+      }
       // Keep the decorative light in sync with the scene; controls never move.
       body.style.setProperty('--world-light-x', (Math.sin(elapsed * .85) * 29).toFixed(2) + 'px');
       body.style.setProperty('--world-light-y', (Math.cos(elapsed * .63) * 13).toFixed(2) + 'px');
@@ -481,7 +517,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=106', scriptURL))
+  fetch(new URL('lobby-world.frag?v=107', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
