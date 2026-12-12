@@ -1,6 +1,7 @@
 precision highp float;
 uniform sampler2D uSigns;
 uniform sampler2D uSkyline;
+uniform sampler2D uPalm;
 uniform vec2 uSize;
 uniform float uTime;
 uniform sampler2D uTerrain;
@@ -1973,7 +1974,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float phase,bool moving,
   if(d<=0.||d>=depth)return;
   float scale=.87+.18*seed;
   vec2 p=(eye.xy+ray.xy*d-vec2(foot.x,.17))/scale;
-  if(abs(p.x)>.35||p.y<-.02||p.y>1.46)return;
+  if(abs(p.x)>.39||p.y<-.17||p.y>1.46)return;
   float aa=clamp(d/uSize.y*1.08,.011,.05);
   float stride=moving?sin(phase):0.;
   float lift=moving?cos(phase):0.;
@@ -1982,27 +1983,40 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float phase,bool moving,
   float lean=.018*stride;
   vec2 hip=vec2(lean,.63-bob);
   vec2 neck=vec2(lean*1.6,1.10-bob);
-  float leg=0.,arm=0.,shoe=0.,hands=0.;
+  vec2 projection=ray.xy/(-ray.z);
+  float leg=0.,arm=0.,shoe=0.,hands=0.,sleeve=0.,crease=0.;
   for(int i=0;i<2;i++){
     float s=i==0?-1.:1.;
     float stepZ=stride*s*facing;
-    vec2 ankle=vec2(s*.063+stepZ*ray.x*.21,.048+.079*max(0.,s*lift));
-    vec2 knee=mix(ankle,hip,.5)+vec2(s*.031+.04*max(stepZ,0.),.015);
+    // Project the foot along the boulevard, including the change in screen
+    // height. Lift the returning shoe and bend that knee ahead of the hip.
+    float swing=max(0.,s*lift);
+    vec2 ankle=vec2(s*.068,.048+.086*swing)+projection*(stepZ*.19);
+    vec2 knee=mix(ankle,hip,.5)+vec2(s*.025,.016)+projection*(swing*facing*.119);
     leg=max(leg,vegasLimb(p,hip+vec2(.05*s,0.),knee,.059,aa));
     leg=max(leg,vegasLimb(p,knee,ankle,.043,aa));
-    shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.032*s+ray.x*.059*facing,-.017),.033,aa));
+    crease=max(crease,vegasLimb(p,hip+vec2(.057*s,-.037),knee,.016,aa));
+    shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing,.033,aa));
     vec2 elbow=hip+vec2(.158*s-stepZ*ray.x*.064,.229);
     vec2 hand=hip+vec2(.174*s-stepZ*ray.x*.183,.048+.072*abs(stepZ));
-    arm=max(arm,vegasLimb(p,neck+vec2(.108*s,-.068),elbow,.048,aa));
+    vec2 shoulder=neck+vec2(.113*s,-.074);
+    sleeve=max(sleeve,vegasLimb(p,shoulder,mix(shoulder,elbow,.61),.062,aa));
+    arm=max(arm,vegasLimb(p,shoulder,elbow,.046,aa));
     arm=max(arm,vegasLimb(p,elbow,hand,.039,aa));
     hands=max(hands,vegasLimb(p,hand,hand-vec2(0.,.039),.027,aa));
   }
-  float torso=vegasLimb(p,neck-vec2(0.,.129),hip+vec2(0.,.078),.153,aa);
+  float torso=vegasLimb(p,neck-vec2(0.,.125),hip+vec2(0.,.078),.149,aa);
+  torso=max(torso,sleeve);
   torso*=smoothstep(.568-bob,.59-bob,p.y);
   vec2 face=p-neck-vec2(0.,.128);
   float head=1.-smoothstep(.098,.098+aa,length(face*vec2(1.09,.86)));
   float skin=vegasLimb(p,neck,neck+vec2(0.,.089),.056,aa);
-  float hair=smoothstep(.01,.066,face.y+.49*abs(face.x)+.2*face.x);
+  float hair=smoothstep(.012,.04,face.y+.49*abs(face.x)+.28*face.x);
+  float locks=0.;
+  if(seed>.61){
+    locks=vegasLimb(p,neck+vec2(.066,.15),neck+vec2(.104,.004),.049,aa);
+    locks=max(locks,vegasLimb(p,neck+vec2(-.072,.15),neck+vec2(-.084,-.004),.042,aa));
+  }
   float light=exp(-abs(mod(foot.y+10.,18.)-9.)*.85);
   if(moving&&foot.x>0.)hair=1.;
   float shape=max(hands,max(max(leg,arm),max(max(head,skin),max(torso,shoe))));
@@ -2012,7 +2026,10 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float phase,bool moving,
   float lapel=vegasLine(abs(p.x-lean)+.6*(p.y-1.10+bob)-.025,.011,aa);
   fabric*=.56+.39*smoothstep(.63,1.12,p.y)+.12*sin(36.*p.y+seed*5.);
   fabric+=vec3(.13,.122,.14)*(lapel+seam*.37)*step(.89,p.y);
-  vec3 clothing=mix(vec3(.036,.039,.077),fabric,max(torso,arm*.68));
+  float fold=smoothstep(.024,.145,abs(p.x-lean));
+  fabric*=1.-.41*fold;
+  vec3 denim=mix(vec3(.033,.037,.065),vec3(.073,.12,.17),1.-seed);
+  vec3 clothing=mix(denim*(.76+.40*crease),fabric,max(torso,arm*.68));
   if(seed>.51){
     float strap=vegasLine(p.x+.45*(p.y-.84)-lean,.014,aa)*torso;
     float bag=vegasLimb(p,hip+vec2(.125,.092),hip+vec2(.125,-.034),.073,aa);
@@ -2021,18 +2038,28 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float phase,bool moving,
   }
   clothing=mix(clothing,vec3(.31,.265,.258),shoe*.67);
   vec3 skinTone=vec3(.61,.35,.215)*(.62+.39*seed);
-  clothing=mix(clothing,skinTone,hands);
+  float bare=seed>.34?arm*(1.-torso):0.;
+  clothing=mix(clothing,skinTone,max(hands,bare*.82));
   vec3 portrait=mix(skinTone*(.76+.23*smoothstep(-.08,.04,face.y)),vec3(.047,.028,.038),hair);
+  if(!moving||foot.x<0.){
+    float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);
+    float chin=smoothstep(.03,.09,-face.y)*head;
+    portrait*=1.-.51*brow-.26*chin;
+  }
   clothing=mix(clothing,portrait,max(head,skin));
+  clothing=mix(clothing,vec3(.09,.044,.03),locks);
+  shape=max(shape,locks);
   float edge=smoothstep(.064,.18,abs(p.x-lean));
   vec3 neon=foot.x<0.?vec3(1.,.29,.12):vec3(.16,.61,1.);
   float rim=smoothstep(.042,.10,abs(face.x))*head;
-  clothing=clothing*(moving?.62+.33*light:.95)+neon*(.22*edge+.14*rim);
+  clothing=clothing*(moving?.62+.33*light:.95)+neon*(.17*edge+.14*rim)*(.7+.3*sign(-foot.x*p.x));
   clothing+=vec3(.17,.109,.052)*light*smoothstep(.64,1.2,p.y);
   float alpha=shape*(1.-smoothstep(22.,26.,-foot.y));
   col=mix(col,clothing,alpha);
   if(alpha>.5)depth=d;
 }
+// The first palms sit in flush tree grates, staggered across the two pavements.
+const vec2 palmRow=vec2(-5.8,.8);
 const vec3 luckySign=vec3(-6.32,5.46,-12.9);
 const vec3 oasisSign=vec3(6.32,5.28,-5.38);
 vec3 vegasSky(vec3 eye,vec3 ray,float t){
@@ -2173,6 +2200,17 @@ vec3 vegasStrip(vec2 uv){
           }
         }
       }
+      vec2 tree=vec2(abs(p.x)-6.45,p.z-(p.x<0.?palmRow.x:palmRow.y));
+      if(abs(tree.x)<1.15&&abs(tree.y)<1.15){
+        float dist=length(tree);
+        float boxEdge=max(abs(tree.x),abs(tree.y));
+        float grate=1.-smoothstep(.39,.39+aa,boxEdge);
+        float slats=vegasLine(fract(tree.x*13.)-.5,.25,min(.23,aa*5.));
+        float lip=vegasLine(boxEdge-.38,.016,aa);
+        c+=vec3(.21,.11,.04)*exp(-dist*2.);
+        c=mix(c,vec3(.037,.023,.028)+vec3(.16,.103,.062)*(lip+.51*slats),grate);
+        c*=smoothstep(.11,.31,dist);
+      }
       if(abs(p.x)<6.23){
         vec2 walker=vegasWalker(p.z,sign(p.x),t);
         vec2 delta=(vec2(abs(p.x),p.z)-vec2(5.67,walker.x))*vec2(4.9,2.7);
@@ -2279,33 +2317,51 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
-  // Palms between the curb and the hotel entrances, with rooted trunks.
-  for(int side=0;side<2;side++){
-    float dir=side==0?-1.:1.;
-    float palmDepth=(dir*6.45-eye.x)/ray.x;
-    if(palmDepth>0.&&palmDepth<depth){
-      vec3 p=eye+ray*palmDepth;
-      if(p.z<3.&&p.z>-70.){
-        float lot=floor((p.z+15.)/18.);
-        float seed=hash(vec2(lot,dir));
-        float z=mod(p.z+15.,18.)-9.;
-        float h=4.3+seed*1.25;
-        float aa=max(.018,palmDepth/uSize.y);
-        float trunk=vegasLine(z-.35*pow(clamp(p.y/h,0.,1.),2.),mix(.19,.11,clamp(p.y/h,0.,1.)),aa)
-          *smoothstep(.15,.21,p.y)*(1.-smoothstep(h-.06,h+.06,p.y));
-        vec2 q=vec2(z-.35,p.y-h);
-        float leaf=0.;
-        for(int j=0;j<7;j++){
-          float angle=float(j)*.89+seed*.66;
-          vec2 axis=vec2(cos(angle),sin(angle)*.56);
-          vec2 tip=axis*(1.04+.58*hash(vec2(float(j),lot)))+vec2(.13*sin(t*.71+angle),-.29);
-          float v=clamp(dot(q,tip)/max(.01,dot(tip,tip)),0.,1.);
-          vec2 curve=q-tip*v-vec2(0.,.33*sin(v*3.14159));
-          leaf=max(leaf,vegasLine(length(curve),(.14-.11*v)*(1.-smoothstep(.82,1.03,v)),aa));
-        }
-        c=mix(c,vec3(.25,.145,.082),trunk*.98);
-        c=mix(c,mix(vec3(.042,.078,.064),vec3(.16,.27,.12),smoothstep(-.55,.18,q.y)),leaf*.97);
-        if(max(trunk,leaf)>.65)depth=palmDepth;
+  // Stagger the two rows so the near crowns frame rather than hide the signs.
+  // A frontal plane keeps leaf spread independent of the pavement's foreshortening.
+  float palmSide=sign(ray.x);
+  // Reject rays outside the entire row before looking at individual trees.
+  float nearEdge=4.25-palmSide*eye.x;
+  float farEdge=8.65-palmSide*eye.x;
+  if(ray.y>-.34&&abs(ray.x)>.043&&nearEdge<depth*abs(ray.x)&&
+     ray.y*nearEdge<5.3*abs(ray.x)&&ray.y*nearEdge> -3.36*abs(ray.x)){
+    float dir=palmSide;
+    for(int i=0;i<4;i++){
+      if(i==1&&dir>0.)continue; // Keep a clear view across the sphere plaza.
+      float z=(dir<0.?palmRow.x:palmRow.y)-float(i)*18.;
+      float d=(z-eye.z)/ray.z;
+      if(d>=depth||d*abs(ray.x)>farEdge)break;
+      if(d*abs(ray.x)<nearEdge)continue;
+      vec2 p=eye.xy+ray.xy*d-vec2(dir*6.45,0.);
+      if(abs(p.x)>2.2||p.y<.14||p.y>8.8)continue;
+      float seed=hash(vec2(float(i)+6.,dir));
+      float h=5.32+1.14*seed;
+      float level=clamp(p.y/h,0.,1.);
+      float aa=max(.012,d/uSize.y*max(1.,.85*uSize.y/uSize.x));
+      float axis=p.x-.15*dir*level*level;
+      float width=mix(.15,.078,level)+.06*smoothstep(.85,1.,level);
+      if(abs(axis)<width+aa&&p.y<h+.06){
+        float ring=fract(p.y*7.6+.14*sin(axis*23.));
+        float bark=.74+.24*ring+.25*noise(vec2(axis*33.,p.y*19.));
+        float trunk=vegasLine(axis,width,aa)*smoothstep(.14,.19,p.y);
+        vec3 wood=mix(vec3(.065,.031,.030),vec3(.46,.25,.102),.5-.5*dir*axis/width);
+        wood+=vec3(.44,.23,.067)*exp(-level*6.);
+        wood*=.24+.76*smoothstep(.17,.53,p.y);
+        c=mix(c,wood*bark,trunk);
+        if(trunk>.5)depth=d;
+      }
+      vec2 q=(p-vec2(.15*dir,h))/(1.70+.26*seed);
+      if(max(abs(q.x),abs(q.y))<1.07){
+        q.x*=dir;
+        float phase=t*.91+seed*6.;
+        q.x+=.047*sin(phase+q.y*2.)*q.y;
+        q.y+=.056*sin(phase+q.x*3.)*q.x;
+        vec4 fan=texture2D(uPalm,.5+q*vec2(.5,-.5));
+        float uplight=smoothstep(-.22,.75,-q.y);
+        vec3 leaves=fan.rgb*mix(vec3(.57,.68,.68),vec3(1.68,1.31,.66),uplight);
+        leaves+=vec3(.34,.15,.045)*exp(-dot(q,q)*9.);
+        c=mix(c,leaves,fan.a);
+        if(fan.a>.5)depth=d;
       }
     }
   }

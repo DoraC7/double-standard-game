@@ -177,6 +177,48 @@
     stripMap(gl, program, sheet, 'uSkyline', 1);
   }
 
+  // Draw one feathered fan at startup. Keeping the gaps between the leaflets
+  // in a mipmapped alpha mask avoids tracing hundreds of blades per pixel.
+  function stripPalm(gl, program) {
+    const sheet = document.createElement('canvas');
+    sheet.width = sheet.height = 512;
+    const ctx = sheet.getContext('2d');
+    if (!ctx) return;
+    ctx.translate(256, 256);
+    ctx.scale(.92, .92);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const angle = 2.4*i, side = Math.sign(Math.cos(angle));
+      const span = Math.cos(angle)*(185+42*Math.sin(i*7));
+      const drop = Math.sin(angle)*134+24;
+      const arch = 48+36*Math.cos(i*3.7);
+      const x = t => t*span;
+      const y = t => drop*t-4*arch*t*(1-t);
+      const lit = Math.sin(i*5.7)*.5+.5;
+      const hue = 73+lit*44;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(span*.5, drop*.5-2*arch, span, drop);
+      ctx.strokeStyle = `hsl(${hue},39%,${21+lit*19}%)`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      for (let j = 0; j < 44; j++) {
+        const t = .09+j*.0205;
+        const length = (18+28*Math.sin(t*Math.PI))*(1-.55*t);
+        const fold = j%2 ? 1 : -.52;
+        const tipX = x(t)+side*length*(.6+fold*.27);
+        const tipY = y(t)+length*(fold+.22*Math.sin(j*31+i));
+        ctx.beginPath();
+        ctx.moveTo(x(t), y(t));
+        ctx.quadraticCurveTo(tipX, y(t)+fold*6, tipX, tipY);
+        ctx.quadraticCurveTo(tipX-side*5, y(t)+fold*6, x(t+.031), y(t+.031));
+        ctx.fillStyle = `hsl(${hue},42%,${12+lit*18+fold*5+7*Math.sin(j*17)+t*12}%)`;
+        ctx.fill();
+      }
+    }
+    stripMap(gl, program, sheet, 'uPalm', 5);
+  }
+
   function stripMap(gl, program, sheet, uniform, unit) {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -265,7 +307,7 @@
       gl.useProgram(edgeProgram);
       gl.uniform1i(gl.getUniformLocation(edgeProgram,'image'),2);
     }
-    // Keep unit 2 separate from the material maps on units 0, 1, 3 and 4.
+    // Keep unit 2 separate from the material maps on units 0, 1, 3, 4 and 5.
     let edgeReady=false;
     let renderWidth=0,renderHeight=0;
     function resize(w,h){
@@ -348,6 +390,7 @@
     if (world === 8) {
       stripSigns(gl, program);
       stripSkyline(gl, program);
+      stripPalm(gl, program);
     }
     if (textures.length) {
       for (const [unit, key, file, fallback] of textures) {
@@ -438,7 +481,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=105', scriptURL))
+  fetch(new URL('lobby-world.frag?v=106', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
