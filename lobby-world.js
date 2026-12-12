@@ -257,6 +257,87 @@
     }
   }
 
+  // Only the Strip has bright moving light sources against a dark street.
+  // Extract them at quarter resolution, then diffuse in two separable passes.
+  // The original scene stays sharp for the edge filter and final composite.
+  function stripGlow(gl, compile, vertex, position) {
+    const shader = compile(gl.FRAGMENT_SHADER, `
+      precision highp float;
+      uniform sampler2D image;
+      uniform vec2 delta;
+      uniform bool extract;
+      varying vec2 uv;
+      vec3 lights(vec2 at) {
+        vec3 c=texture2D(image,at).rgb;
+        float peak=max(c.r,max(c.g,c.b));
+        return c*c*smoothstep(.40,.87,peak);
+      }
+      void main() {
+        vec3 sum;
+        if(extract){
+          vec2 flip=vec2(delta.x,-delta.y);
+          sum=.25*(lights(uv+delta)+lights(uv-delta)+lights(uv+flip)+lights(uv-flip));
+        }else{
+          // A nine-tap Gaussian folded into five bilinear reads.
+          vec2 nearTap=delta*1.384615, farTap=delta*3.230769;
+          sum=.227027*texture2D(image,uv).rgb;
+          sum+=.316216*(texture2D(image,uv+nearTap).rgb+texture2D(image,uv-nearTap).rgb);
+          sum+=.070270*(texture2D(image,uv+farTap).rgb+texture2D(image,uv-farTap).rgb);
+        }
+        gl_FragColor=vec4(sum,1.);
+      }`);
+    const program = gl.createProgram();
+    gl.attachShader(program,vertex);
+    gl.attachShader(program,shader);
+    gl.bindAttribLocation(program,position,'P');
+    gl.linkProgram(program);
+    gl.deleteShader(shader);
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) return null;
+    const delta=gl.getUniformLocation(program,'delta');
+    const extract=gl.getUniformLocation(program,'extract');
+    gl.useProgram(program);
+    gl.uniform1i(gl.getUniformLocation(program,'image'),2);
+    const targets = [0,1].map(() => ({frame:gl.createFramebuffer(),map:gl.createTexture()}));
+    if (targets.some(t => !t.frame || !t.map)) return null;
+    let w,h;
+    function resize(width,height) {
+      w=Math.ceil(width/4);
+      h=Math.ceil(height/4);
+      gl.activeTexture(gl.TEXTURE2);
+      for (const {frame,map} of targets) {
+        gl.bindTexture(gl.TEXTURE_2D,map);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,map,0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) return false;
+      }
+      return true;
+    }
+    function pass(from,to,x,y) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,to.frame);
+      gl.bindTexture(gl.TEXTURE_2D,from);
+      gl.uniform2f(delta,x,y);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+    function render(image,width,height) {
+      gl.viewport(0,0,w,h);
+      gl.useProgram(program);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.uniform1i(extract,1);
+      pass(image,targets[0],.25/w,.25/h);
+      gl.uniform1i(extract,0);
+      pass(targets[0].map,targets[1],1/w,0);
+      pass(targets[1].map,targets[0],0,1/h);
+      gl.viewport(0,0,width,height);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D,targets[0].map);
+    }
+    return {resize,render};
+  }
+
   function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
@@ -299,11 +380,28 @@
     const edgeProgram = gl.createProgram();
     const edgeVertex = compile(gl.VERTEX_SHADER,
       'attribute vec2 P; varying vec2 uv; void main(){uv=P*.5+.5;gl_Position=vec4(P,0.,1.);}');
+    let glow=null;
+    if(world===8){
+      try { glow=stripGlow(gl,compile,edgeVertex,position); }
+      catch { /* Optional lighting; keep the original edge pass. */ }
+    }
     const edgeFragment = compile(gl.FRAGMENT_SHADER, `
       precision highp float;
       uniform sampler2D image;
       uniform vec2 pixel;
       varying vec2 uv;
+      ${glow ? `
+      uniform sampler2D halo;
+      uniform bool enabled;
+      vec3 finish(vec3 c){
+        if(!enabled)return c;
+        vec3 radiance=texture2D(halo,uv).rgb;
+        vec3 graded=max(vec3(0.),(c-.093)*1.067+.084);
+        // Preserve cloud detail and white paint where broad areas, rather
+        // than pin lights, crossed the extraction threshold.
+        float exposure=.98-.57*smoothstep(.11,.49,max(radiance.r,max(radiance.g,radiance.b)));
+        return graded+(1.-graded)*radiance*exposure;
+      }` : 'vec3 finish(vec3 c){return c;}'}
       float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
       void main(){
         vec3 center=texture2D(image,uv).rgb;
@@ -314,7 +412,7 @@
         float d=luma(texture2D(image,uv+pixel*vec2( 1.,-1.)).rgb);
         float lo=min(m,min(min(a,b),min(c,d)));
         float hi=max(m,max(max(a,b),max(c,d)));
-        if(hi-lo<max(.025,hi*.12)){gl_FragColor=vec4(center,1.);return;}
+        if(hi-lo<max(.025,hi*.12)){gl_FragColor=vec4(finish(center),1.);return;}
         vec2 edge=vec2(c+d-a-b,a+c-b-d);
         // Restrict the filter to the direction of the edge. Broad blur
         // would hide the stairs at the cost of roof tiles and windows.
@@ -323,7 +421,7 @@
         vec3 inner=.5*(texture2D(image,uv-stepUV/6.).rgb+texture2D(image,uv+stepUV/6.).rgb);
         vec3 outer=.5*inner+.25*(texture2D(image,uv-stepUV*.5).rgb+texture2D(image,uv+stepUV*.5).rgb);
         float value=luma(outer);
-        gl_FragColor=vec4(mix(center,value<lo||value>hi?inner:outer,.82),1.);
+        gl_FragColor=vec4(finish(mix(center,value<lo||value>hi?inner:outer,.82)),1.);
       }`);
     gl.attachShader(edgeProgram,edgeVertex);
     gl.attachShader(edgeProgram,edgeFragment);
@@ -334,11 +432,14 @@
     const edgeLinked=gl.getProgramParameter(edgeProgram,gl.LINK_STATUS);
     const edgePixel=edgeLinked?gl.getUniformLocation(edgeProgram,'pixel'):null;
     const edgeUnit=gl.TEXTURE0+2;
+    const glowEnabled=edgeLinked&&glow?gl.getUniformLocation(edgeProgram,'enabled'):null;
+    let glowReady=false;
     if(edgeLinked){
       gl.useProgram(edgeProgram);
       gl.uniform1i(gl.getUniformLocation(edgeProgram,'image'),2);
+      if(glow)gl.uniform1i(gl.getUniformLocation(edgeProgram,'halo'),6);
     }
-    // Keep unit 2 separate from the material maps on units 0, 1, 3, 4 and 5.
+    // Keep the scene (2) and glow (6) separate from the material maps.
     let edgeReady=false;
     let renderWidth=0,renderHeight=0;
     function resize(w,h){
@@ -358,6 +459,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeBuffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,edgeTexture,0);
       edgeReady=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+      glowReady=edgeReady&&glow&&glow.resize(w,h);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.bindTexture(gl.TEXTURE_2D,null);
     }
@@ -400,13 +502,19 @@
       body.style.setProperty('--world-light-y', (Math.cos(elapsed * .63) * 13).toFixed(2) + 'px');
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if(edgeReady){
+        if(glowReady)glow.render(edgeTexture,w,h);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         gl.useProgram(edgeProgram);
         gl.activeTexture(edgeUnit);
         gl.bindTexture(gl.TEXTURE_2D,edgeTexture);
+        if(glow)gl.uniform1i(glowEnabled,glowReady?1:0);
         gl.uniform2f(edgePixel,1/w,1/h);
         gl.drawArrays(gl.TRIANGLES,0,3);
         gl.bindTexture(gl.TEXTURE_2D,null);
+        if(glowReady){
+          gl.activeTexture(gl.TEXTURE6);
+          gl.bindTexture(gl.TEXTURE_2D,null);
+        }
       }
       body.classList.add('world-rendered');
     }
