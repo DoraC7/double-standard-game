@@ -3,7 +3,7 @@
 ## Space
 
 - [Solar System Scope](https://www.solarsystemscope.com/textures/), Earth Day Map and Moon, based on NASA data; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Source images: [Earth](https://www.solarsystemscope.com/textures/download/2k_earth_daymap.jpg), [Moon](https://www.solarsystemscope.com/textures/download/2k_moon.jpg). Used as spherical surface textures, with original real-time lighting and procedural clouds. Not an astronomical simulation.
+- Source images: [Earth](https://www.solarsystemscope.com/textures/download/2k_earth_daymap.jpg), [Moon](https://www.solarsystemscope.com/textures/download/2k_moon.jpg). Used as spherical surface textures (including Earth on the Las Vegas display), with original real-time lighting and procedural clouds. Not an astronomical simulation.
 
 ## Terrain surface texture credits
 
@@ -13,7 +13,7 @@
 ## Deep sea, Taipei, Taiwanese countryside and Amazon forest
 
 - [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) — seabed under animated caustics.
-- [Asphalt 02](https://polyhaven.com/a/asphalt_02) — Taipei-inspired street surface.
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02) — Taipei and Las Vegas street surfaces.
 - [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14) — rural roof tiles.
 - [Forest Floor](https://polyhaven.com/a/forest_floor) and [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) — forest litter and trunks.
 

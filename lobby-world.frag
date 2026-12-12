@@ -1,5 +1,6 @@
 precision highp float;
 uniform sampler2D uSigns;
+uniform sampler2D uSkyline;
 uniform vec2 uSize;
 uniform float uTime;
 uniform sampler2D uTerrain;
@@ -2034,12 +2035,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float phase,bool moving,
 }
 const vec3 luckySign=vec3(-6.32,5.46,-12.9);
 const vec3 oasisSign=vec3(6.32,5.28,-5.38);
-vec3 vegasStrip(vec2 uv){
-  float t=uTime;
-  vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
-  vec3 f=normalize(vec3(-1.,4.3,-35.)-eye);
-  vec3 r=normalize(cross(f,vec3(0.,1.,0.)));
-  vec3 ray=normalize(f+uv.x*r+uv.y*cross(r,f));
+vec3 vegasSky(vec3 eye,vec3 ray,float t){
   vec3 c=mix(vec3(.135,.058,.143),vec3(.013,.018,.071),smoothstep(-.07,.49,ray.y));
   // The Strip washes out most stars; low clouds pick up the city's light.
   vec2 cloudUV=vec2(ray.x*7.4,ray.y*18.)+vec2(t*.021,0.);
@@ -2057,12 +2053,26 @@ vec3 vegasStrip(vec2 uv){
     float feather=max(.0012,1.4/uSize.y);
     float mountains=1.-smoothstep(ridge-feather,ridge+feather,ray.y);
     c=mix(c,vec3(.068,.054,.105),mountains*.93);
-    vec2 blocks=vec2(az*240.,ray.y*380.);
-    float pin=hash(floor(blocks));
-    float lamp=(1.-smoothstep(.12,.49,length(fract(blocks)-.5)))*smoothstep(.68,.96,pin);
-    c+=vec3(.48,.27,.14)*lamp*(1.-smoothstep(.003,.024,ray.y))*mountains;
   }
+  // The distant canvas spans 160 world units, with its horizon at row 448.
+  // Project with the same lens as the street so the skyline drifts less than the signs.
+  vec2 cityUV=vec2(.5+eye.x/160.,.875)+vec2(ray.x,-2.*ray.y)/(-ray.z);
+  vec4 city=texture2D(uSkyline,cityUV);
+  c=mix(c,city.rgb,city.a*(1.-smoothstep(.40,.50,abs(cityUV.x-.5))));
+  return c;
+}
+
+vec3 vegasStrip(vec2 uv){
+  float t=uTime;
+  vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
+  vec3 f=normalize(vec3(-1.,4.3,-35.)-eye);
+  vec3 r=normalize(cross(f,vec3(0.,1.,0.)));
+  vec3 ray=normalize(f+uv.x*r+uv.y*cross(r,f));
   float depth=160.;
+  // Rays that meet the road before the far plane cannot see the sky.
+  vec3 c=vec3(0.);
+  if(ray.y>=-eye.y/depth)c=vegasSky(eye,ray,t);
+  float aggregate=.35;
   if(ray.y<-.001){
     float d=-eye.y/ray.y;
     if(d<depth){
@@ -2079,13 +2089,20 @@ vec3 vegasStrip(vec2 uv){
         vegasLine(fract((p.x+.19)*1.55)-.5,.25,min(.16,aa*.45));
       float stopLine=vegasLine(abs(crossing)-1.42,.066,aa)*reach;
       float center=vegasLine(abs(p.x)-.11,.033,aa)*(1.-vegasLine(crossing,1.85,aa));
-      float wear=.63+.37*noise(p.xz*vec2(7.,5.));
+      // Tile the existing asphalt scan in road coordinates; retain the procedural
+      // surface while the optional diffuse texture loads or if it is unavailable.
+      if(uTerrainReady)aggregate=texture2D(uTerrain,p.xz*.235,-.45).g;
+      float wear=clamp(.74+.24*noise(p.xz*vec2(7.,5.))+(aggregate-.35)*1.55,.26,1.);
+      vec3 studColor=vec3(.82,.48,.12);
+      float stud=vegasLine(p.x,.025,aa*.57)*vegasLine(mod(p.z+1.,3.5)-1.75,.057,aa*.65);
+      c+=studColor*stud*(1.-vegasLine(crossing,1.88,aa))*(1.-smoothstep(14.,42.,d));
       c+=wear*(vec3(.14,.105,.079)*center+vec3(.22,.20,.19)*(zebra*.85+stopLine*.66));
       c+=vec3(.28,.19,.24)*lane*(1.-vegasLine(crossing,1.86,aa))+vec3(.24,.13,.26)*curb;
       // Patchy asphalt spreads nearby sign colours into broken parallel streaks.
       float wet=smoothstep(.24,.77,noise(p.xz*vec2(1.35,.31)));
       float grit=bandNoise(p.xz*7.,aa*7.);
       c*=.87+.25*grit;
+      c+=vec3(.048,.056,.068)*aggregate;
       float fresnel=.28+.72*pow(1.-clamp(-ray.y,0.,1.),3.);
       float streak=noise(vec2(p.x*5.6,p.z*.35));
       float lampPools=.28+.72*pow(.5+.5*cos((p.z+3.)*.37),3.);
@@ -2096,10 +2113,12 @@ vec3 vegasStrip(vec2 uv){
       vec3 light=p.x<0.?luckySign:oasisSign;
       vec2 mirror=mix(eye.xz,light.xz,eye.y/(eye.y+light.y));
       float longitudinal=p.z-mirror.y;
-      float lateral=p.x-mirror.x-longitudinal*ray.x/ray.z;
-      vec2 offset=vec2(lateral*1.15,longitudinal*.24);
+      float lateral=p.x-mirror.x-longitudinal*ray.x/ray.z+.9*(aggregate-.35);
+      vec2 offset=vec2(lateral*1.46,longitudinal*.21);
       float reflection=exp(-dot(offset,offset))*(.26+.74*wet)*(.33+grit)*(.18+.82*streak);
-      c+=(p.x<0.?vec3(.53,.112,.054):vec3(.047,.29,.53))*reflection;
+      c+=(p.x<0.?vec3(.71,.18,.063):vec3(.044,.41,.74))*reflection;
+      // Broken highlights down the centre of the neon streaks, not a flat tint.
+      c+=vec3(.90,.72,.49)*reflection*exp(-10.*lateral*lateral)*smoothstep(.30,.51,aggregate);
     }
   }
   // Raised sidewalks and curb faces meet the asphalt as separate surfaces.
@@ -2341,8 +2360,13 @@ vec3 vegasStrip(vec2 uv){
       depth=enter;
       float aa=max(.02,depth/uSize.y*1.5);
       float light=.35+.65*max(0.,dot(normalize(face),normalize(vec3(-.7,.5,.45))));
-      float panel=vegasLine(fract(q.y*1.5)-.5,.026,aa*.5);
-      c=vec3(.065,.087,.145)*light+vec3(.055,.082,.121)*panel*.33;
+      float across=face.x==0.?q.x:q.z;
+      float seam=vegasLine(abs(across)+q.y*.72,.019,aa);
+      float row=vegasLine(fract(q.y*1.5)-.5,.026,aa*.5);
+      float panel=hash(floor(vec2(across*.93,q.y*1.5)));
+      vec3 tint=face.x==0.?vec3(.075,.106,.174):vec3(.29,.126,.075);
+      c=tint*(light+.32*panel)+vec3(.056,.082,.121)*row*.53;
+      c+=vec3(.74,.45,.23)*seam*.76+vec3(.62,.34,.16)*row*smoothstep(.82,.98,panel);
     }
   }
   // Beam and beacon share the actual apex of the solid landmark.
@@ -2362,21 +2386,28 @@ vec3 vegasStrip(vec2 uv){
     if(entry<depth){
       depth=entry;
       vec3 n=(eye+ray*entry-sphereCenter)/radius;
-      // A slow globe-inspired display, mapped to the shell instead of the screen.
-      float spin=.12*t;
+      // Map the rotating display to the shell, not the screen. Tip the globe
+      // northward so the Mediterranean passes across the exposed face.
       vec3 q=n;
-      q.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*n.xz;
+      q.yz=mat2(.94,-.3412,.3412,.94)*q.yz;
+      float spin=.12*t;
+      q.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*q.xz;
       vec2 coord=q.xy*4.3+q.z*vec2(1.6,2.9);
-      float mass=fbm(coord+vec2(5.,2.));
-      float land=smoothstep(.48,.57,mass);
-      float cloud=smoothstep(.56,.77,fbm(coord*1.75+vec2(-.028*t,3.)));
-      vec3 ocean=mix(vec3(.032,.13,.35),vec3(.11,.43,.70),smoothstep(.32,.53,mass));
-      vec3 terrain=mix(vec3(.18,.34,.24),vec3(.61,.44,.23),smoothstep(.54,.70,mass));
-      vec3 led=mix(ocean,terrain,land);
-      led=mix(led,vec3(.69,.80,.90),cloud*.75);
-      float rim=pow(1.-max(0.,dot(n,-ray)),2.);
-      float top=.72+.27*smoothstep(-.68,.70,n.y);
-      c=led*top+rim*vec3(.060,.095,.18);
+      vec3 led;
+      if(uEarthReady){
+        vec3 earth=texture2D(uEarth,globeUV(vec3(-q.x,q.yz),.13)).rgb;
+        led=earth*vec3(1.14,1.24,1.44)+vec3(.016,.064,.13);
+      }else{
+        float mass=fbm(coord+vec2(5.,2.));
+        vec3 ocean=mix(vec3(.032,.13,.35),vec3(.11,.43,.70),smoothstep(.32,.53,mass));
+        vec3 terrain=mix(vec3(.18,.34,.24),vec3(.61,.44,.23),smoothstep(.54,.70,mass));
+        led=mix(ocean,terrain,smoothstep(.48,.57,mass));
+      }
+      float cloud=smoothstep(.56,.77,fbm(coord*2.8+vec2(-.028*t,3.)));
+      led=mix(led,vec3(.80,.88,1.),cloud*.67);
+      float rim=pow(1.-clamp(dot(n,-ray),0.,1.),2.);
+      float top=.65+.35*smoothstep(-.68,.70,n.y);
+      c=led*top+rim*vec3(.10,.36,.72);
     }
   }
   // Wheel and slender observation tower, separated in the skyline.
@@ -2400,17 +2431,27 @@ vec3 vegasStrip(vec2 uv){
       +vec3(.76,.28,.53)*shell*.80+vec3(1.,.68,.48)*window*.72;
     vec2 tower=p.xy-vec2(-7.7,0.);
     // The observation tower has a tapered shaft, stacked viewing decks and an antenna.
-    float shaftWidth=mix(.46,.17,smoothstep(1.,15.,tower.y));
-    float shaft=vegasLine(tower.x,shaftWidth,aa)*step(0.,tower.y)*step(tower.y,17.65);
-    float deckRim=length((tower-vec2(0.,17.8))/vec2(1.36,.53));
-    float deck=1.-smoothstep(.91,1.+aa,deckRim);
-    float windows=deck*vegasLine(tower.y-17.88,.12,aa);
-    float crown=vegasLine(tower.y-18.27,.065,aa)*vegasLine(tower.x,.79,aa);
-    float antenna=vegasLine(tower.x,.046,aa*.60)*step(18.23,tower.y)*step(tower.y,21.8);
-    float tip=vegasLine(tower.x,.071,aa)*vegasLine(tower.y-21.72,.075,aa);
-    c=mix(c,vec3(.115,.069,.101),max(shaft,deck)*.94);
-    c+=vec3(1.,.50,.24)*(windows*.90+crown*.55)+vec3(.73,.43,.39)*antenna*.57
-      +vec3(1.,.21,.13)*tip*.63;
+    float shaftWidth=mix(.59,.20,smoothstep(2.,17.,tower.y));
+    float shaft=vegasLine(tower.x,shaftWidth,aa)*step(0.,tower.y)*step(tower.y,18.);
+    float side=tower.x/shaftWidth;
+    float uplight=.47+.42*smoothstep(10.,17.,tower.y);
+    vec3 concrete=mix(vec3(.13,.10,.15),vec3(.84,.60,.37),smoothstep(-.2,.9,side));
+    concrete+=vec3(.37,.39,.54)*vegasLine(side+.64,.16,aa/shaftWidth);
+    c=mix(c,concrete*uplight,shaft);
+    // A splayed concrete collar carries the gold restaurant and glazed lookout.
+    vec2 qDeck=vec2(abs(tower.x),tower.y-18.4);
+    float span=1.53-max(0.,-qDeck.y-.17)*1.05-max(0.,qDeck.y-.35)*1.4;
+    float deck=vegasLine(qDeck.x,max(.01,span),aa)*vegasLine(qDeck.y,1.02,aa);
+    float glass=vegasLine(qDeck.y-.10,.20,aa*.55);
+    float ribs=vegasLine(fract(tower.x*2.7)-.5,.065,aa*1.1);
+    float cornice=vegasLine(qDeck.y+.21,.046,aa)+vegasLine(qDeck.y-.42,.044,aa);
+    vec3 shellColor=mix(vec3(.17,.105,.16),vec3(.91,.54,.23),smoothstep(-1.,-.18,qDeck.y));
+    shellColor=mix(shellColor,vec3(.36,.54,.83)*(1.-.62*ribs),glass);
+    c=mix(c,shellColor+vec3(.99,.66,.31)*cornice,deck);
+    c+=vec3(.45,.17,.04)*exp(-dot(qDeck,qDeck)*.39);
+    float aerial=vegasLine(tower.x,.049,aa*.72)*step(19.3,tower.y)*step(tower.y,23.6);
+    float tip=length(tower-vec2(0.,23.6));
+    c+=vec3(.87,.65,.48)*aerial*.83+vec3(1.,.09,.03)*exp(-tip*3.1);
   }
   // Only asphalt receives the moving lamps; the shared road point stays fixed
   // even when a nearer vehicle later occludes it.
@@ -2453,6 +2494,7 @@ vec3 vegasStrip(vec2 uv){
   if(roadVisible&&abs(asphalt-depth)<.001){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
     c+=lampSpill*wet;
+    c*=clamp(1.+(aggregate-.35)*2.55,.47,1.75);
   }
   // A shallow urban light dome softens the distant horizon without bleaching the foreground.
   float lowAir=exp(-abs(ray.y-.035)*9.);

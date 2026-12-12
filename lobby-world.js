@@ -89,13 +89,104 @@
     neon(blade, '#11dbe6', 9);
     neon(new Path2D('M29 108 V407 M227 108 V407 M128 10 V72 M97 29 V72 M159 29 V72'), '#ff3195', 7);
     [...'OASIS'].forEach((ch, i) => label(ch, 'bold 82px sans-serif', 124 + i * 69, '#23eaff'));
+    stripMap(gl, program, sheet, 'uSigns', 0);
+  }
+
+  // Distant city on a plane beyond the last 3D block. A fixed seed keeps the
+  // same rooms lit after context restoration. Mipmaps filter the tiny lights.
+  function stripSkyline(gl, program) {
+    const sheet = document.createElement('canvas');
+    sheet.width = 1024;
+    sheet.height = 512;
+    const ctx = sheet.getContext('2d');
+    if (!ctx) return;
+    let state = 1387;
+    const random = () => (state = state * 16807 % 2147483647) / 2147483647;
+    function rect(x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+    function halo(x, y, radius, color) {
+      const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      light.addColorStop(0, color + '90');
+      light.addColorStop(.25, color + '27');
+      light.addColorStop(1, color + '00');
+      rect(x-radius, y-radius, radius*2, radius*2, light);
+    }
+    // Sodium-lit valley and low buildings, leaving a sightline to the hills.
+    const haze = ctx.createLinearGradient(0, 359, 0, 465);
+    haze.addColorStop(0, '#ff684000');
+    haze.addColorStop(.72, '#ff7e483b');
+    haze.addColorStop(1, '#301e36');
+    rect(0, 359, 1024, 153, haze);
+    for (let x = 0; x < 1024; x += 4) {
+      const roof = 440 - random() ** 3 * 32;
+      rect(x, roof, 5, 472-roof, random() < .5 ? '#382437' : '#261c35');
+      for (let y = roof+2; y < 468; y += 3) {
+        if (random() < .58) rect(x+random()*2, y, 1.6, 1.1, random()<.8 ? '#ffad57' : '#99b4ff');
+      }
+    }
+
+    // Stepped casino wings: shaded end walls, lit cornices and vertical fins.
+    function hotel(x, y, width, trim, step) {
+      halo(x+width*.5, y+5, width*1.5, trim);
+      const wall = ctx.createLinearGradient(x, 0, x+width, 0);
+      wall.addColorStop(0, '#39233e');
+      wall.addColorStop(.76, '#151328');
+      wall.addColorStop(.77, '#090d1a');
+      wall.addColorStop(1, '#221a30');
+      rect(x, y, width, 475-y, wall);
+      for (let row = y+6; row < 463; row += step) {
+        const strip = random() < .16;
+        rect(x, row, width, .8, trim + (strip ? 'a8' : '32'));
+        for (let col = x+2; col < x+width-2; col += 3.8) {
+          if (random() < .54) continue;
+          rect(col, row+1, 2, step*.43, random()<.8 ? '#ffd58e' : '#8fbaff');
+        }
+      }
+      for (const edge of [x, x+width*.76, x+width-1]) {
+        rect(edge-2, y, 5, 469-y, trim+'38');
+        rect(edge, y, 1, 469-y, trim);
+      }
+      rect(x, y, width, 4, trim+'8c');
+      rect(x, y, width, 1.5, '#fff1bc');
+      rect(x, y+4, width, 1, trim);
+    }
+    hotel(216, 256, 102, '#ed8374', 6);
+    hotel(283, 300, 67, '#dbaa49', 5);
+    hotel(342, 368, 71, '#9f64ff', 6);
+    hotel(444, 330, 29, '#ffac42', 5);
+    hotel(415, 346, 31, '#ffac42', 5);
+    hotel(465, 361, 16, '#ffac42', 5);
+    hotel(570, 298, 57, '#619aff', 5);
+    hotel(548, 319, 34, '#918cff', 5);
+    hotel(535, 392, 27, '#ed5b73', 6);
+    hotel(660, 327, 55, '#ff9432', 5);
+    hotel(707, 225, 72, '#49c6ff', 7);
+    // Converging chains of lamps continue the lanes beyond the geometry.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const z = (i + random()) / 16;
+        const x = 512 + side*z*(8+random()*14);
+        const y = 448 + z*23;
+        const color = side < 0 ? '#ffdd9d' : '#ff3427';
+        halo(x, y, 2+z*2, color);
+        rect(x, y, .8+z, 1.3, color);
+      }
+    }
+    stripMap(gl, program, sheet, 'uSkyline', 1);
+  }
+
+  function stripMap(gl, program, sheet, uniform, unit) {
     const texture = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.uniform1i(gl.getUniformLocation(program, 'uSigns'), 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(gl.getUniformLocation(program, uniform), unit);
   }
 
   function initialize(source, resumeAt = 0) {
@@ -174,7 +265,7 @@
       gl.useProgram(edgeProgram);
       gl.uniform1i(gl.getUniformLocation(edgeProgram,'image'),2);
     }
-    // Material maps occupy units 0 and 1. Keep their bindings intact.
+    // Keep unit 2 separate from the material maps on units 0, 1, 3 and 4.
     let edgeReady=false;
     let renderWidth=0,renderHeight=0;
     function resize(w,h){
@@ -250,10 +341,14 @@
       3: [[0, 'Terrain', 'asphalt_02.webp']],
       4: [[0, 'Terrain', 'roof_tiles_14.webp']],
       5: [[0, 'Terrain', 'forest_floor.webp'], [1, 'Bark', 'bark_brown_02.webp']],
-      6: [[0, 'Terrain', 'aerial_grass_rock.webp', 'aerial_grass_rock.jpg']]
+      6: [[0, 'Terrain', 'aerial_grass_rock.webp', 'aerial_grass_rock.jpg']],
+      8: [[3, 'Terrain', 'asphalt_02.webp'], [4, 'Earth', 'earth.webp', 'earth.jpg']]
     }[world] || [];
     gl.useProgram(program);
-    if (world === 8) stripSigns(gl, program);
+    if (world === 8) {
+      stripSigns(gl, program);
+      stripSkyline(gl, program);
+    }
     if (textures.length) {
       for (const [unit, key, file, fallback] of textures) {
         const texture = gl.createTexture();
@@ -274,7 +369,11 @@
           gl.useProgram(program);
           gl.uniform1i(ready, 1);
           canvas.dataset[key.toLowerCase() + 'Texture'] = 'ready';
-          if (world === 1) document.querySelector('#world-attribution').hidden = false;
+          if (key === 'Earth' || key === 'Moon') {
+            const credit = document.querySelector('#world-attribution');
+            if (world === 8) credit.textContent = '球幕地球貼圖：Solar System Scope';
+            credit.hidden = false;
+          }
           draw();
         };
         if (fallback) {
@@ -339,7 +438,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=104', scriptURL))
+  fetch(new URL('lobby-world.frag?v=105', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
