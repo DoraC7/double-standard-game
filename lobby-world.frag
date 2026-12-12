@@ -1679,47 +1679,124 @@ float vegasBoxHit(vec3 eye,vec3 ray,vec3 lo,vec3 hi){
   float d=max(near.x,max(near.y,near.z));
   return d>0.&&d<=min(far.x,min(far.y,far.z))?d:1e4;
 }
+// Resolve all the overlapping hotel volumes first. Only the nearest wall
+// needs to shade its rooms, glazing, shop fronts and exterior lighting.
+struct VegasWall {
+  vec3 lo;
+  vec3 hi;
+  vec3 neon;
+  float style;
+};
 void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
-                inout float depth,inout vec3 col){
+                inout float depth,inout VegasWall wall){
   float d=vegasBoxHit(eye,ray,lo,hi);
   if(d>=depth)return;
   depth=d;
-  vec3 p=eye+ray*d;
+  wall=VegasWall(lo,hi,neon,style);
+}
+vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
+  vec3 lo=wall.lo,hi=wall.hi,neon=wall.neon;
   bool endWall=min(abs(p.z-lo.z),abs(p.z-hi.z))<.015;
-  vec2 xy=vec2(endWall?p.x:p.z,p.y);
-  float aa=max(.025,d/uSize.y*1.5);
-  vec2 cell=xy*vec2(style>.5?.51:.80,style>.5?.62:.84);
-  vec2 w=abs(fract(cell)-.5);
-  float window=(1.-smoothstep(.23,.23+aa,w.x))*(1.-smoothstep(.14,.14+aa,w.y));
+  bool modern=wall.style>.5;
+  float span=endWall?hi.x-lo.x:hi.z-lo.z;
+  float u=endWall?p.x-lo.x:p.z-lo.z;
+  float aa=max(.012,d/uSize.y*1.5);
+  float pitch=modern?1.52:1.2;
+  float bays=max(1.,floor(span/pitch+.5));
+  // Fit whole bays to each face, including its two corners.
+  vec2 cell=vec2(u*bays/span,(p.y-lo.y)*(modern?.85:.93));
+  vec2 q=fract(cell)-.5;
   float room=hash(floor(cell)+lo.xz);
-  float glow=mix(.09,.48+.72*room,step(.39,room));
-  vec3 wall=mix(vec3(.049,.035,.080),vec3(.070,.061,.104),style);
-  vec3 tint=mix(vec3(.82,.50,.27),vec3(.38,.53,.74),style);
-  if(lo.y>2.){
-    // Occupied rooms have warm ceilings and partly drawn curtains. Keep the
-    // microstructure out of windows too small to resolve in the distance.
-    float interior=(.54+.62*fract(cell.y))*(1.-.59*smoothstep(.09,.24,w.x));
-    glow*=mix(interior,1.,smoothstep(.045,.13,aa));
-    tint=mix(tint,vec3(.95,.69,.39),smoothstep(.62,.87,room)*.82);
+  float fine=1.-smoothstep(.04,.12,aa);
+  float v=abs(q.x);
+  float light=step(.38,room)*(.33+.60*room);
+  vec3 tint=mix(vec3(.47,.61,.83),vec3(1.,.66,.34),smoothstep(.45,.79,room));
+  // Offset the back wall behind the opening. Window frames stay on the
+  // outside while the lit curtains move in perspective with the viewer.
+  float slope=endWall?ray.x/max(.1,abs(ray.z)):ray.z/max(.1,abs(ray.x));
+  float back=q.x+clamp(slope,-3.,3.)*.058;
+  float draw=.04+.19*hash(floor(cell)+hi.zx);
+  float drape=smoothstep(draw,draw+.085,abs(back+.16*(room-.5)));
+  float interior=(.74+.47*q.y)*(1.-.59*drape);
+  float blind=vegasLine(q.y-room*.21-.045,.021,aa);
+  interior*=1.-.19*drape*fine*(.5+.5*cos(back*61.));
+  interior*=1.-blind*.47*fine;
+  vec3 col;
+  if(lo.y<.1){
+    // Street level: a vaulted gallery to the west and a glazed retail
+    // concourse to the east. Lit display cases sit behind the stone piers.
+    float h=p.y-.17;
+    float top=modern?2.14:1.48+sqrt(max(0.,.41*.41-v*v))*1.49;
+    float opening=max(v-.398,max((h-top)*.55,-h));
+    float inside=1.-smoothstep(-aa,aa,opening);
+    float pier=vegasLine(v-.48,.026,aa*.52);
+    float cove=exp(-abs(h-top+.16)*4.3);
+    float rim=vegasLine(opening-.027,.012,aa*.52);
+    float shelf=vegasLine(h-.42,.027,aa)+vegasLine(h-1.29,.024,aa);
+    float mullion=vegasLine(v,.018,aa*.51);
+    float pendant=exp(-length(vec2(back*2.6,(h-1.41)*1.6))*6.);
+    vec3 stone=modern?vec3(.067,.088,.13):vec3(.25,.14,.095);
+    vec3 gold=modern?vec3(.37,.74,.96):vec3(1.,.61,.24);
+    col=stone*(.62+.55*pier+.28*cove);
+    float display=hash(vec2(floor(cell.x),lo.z));
+    vec3 shop=mix(vec3(.078,.046,.068),gold,(.1+.41*cove)*(.49+.51*display));
+    shop+=vec3(.96,.61,.32)*(pendant+.10*shelf)*fine;
+    // Recessed, backlit display niches: the contents shift behind the
+    // mullions rather than sliding with the camera like painted highlights.
+    float niche=vegasLine(back,.26,aa)*vegasLine(h-.93,.53,aa);
+    float item=vegasLine(abs(back)-.13,.062,aa)*vegasLine(h-.84,.19+.21*display,aa);
+    float plinth=vegasLine(h-.58,.065,aa);
+    vec3 accent=mix(vec3(.86,.32,.14),vec3(.23,.44,.78),display);
+    shop+=niche*(accent*(.12+.38*item)+vec3(.31,.19,.11)*plinth)*fine;
+    shop*=1.-.56*mullion;
+    shop+=gold*.32*vegasLine(v-.048,.011,aa*.43)*vegasLine(h-.86,.15,aa)*fine;
+    col=mix(col,shop,inside)+gold*(.49*rim+.085*exp(-abs(opening)*9.));
+    col+=gold*vegasLine(h-2.26,.035,aa)*.45;
+    float frieze=vegasLine(h-2.69,.29,aa);
+    float fan=vegasLine(abs(h-2.69)+.63*v-.24,.014,aa*.48);
+    float rib=vegasLine(abs(v-.21)-.08,.012,aa*.45);
+    col+=gold*frieze*(modern?rib:fan)*.26*fine;
+    col+=gold*.21*vegasLine(h-3.08,.019,aa);
+    col+=gold*.16*exp(-abs(v-.465)*14.)*exp(-abs(h-2.1));
+    col*=.55+.45*smoothstep(.0,.39,h);
+  }else if(modern){
+    // Blue curtain glass: mirrored bands and broken silhouettes of the
+    // opposite buildings, interrupted at each floor and mullion.
+    float floorBand=vegasLine(abs(q.y)-.47,.033,aa*.68);
+    float frame=vegasLine(v-.48,.016,aa*.6);
+    float panel=hash(vec2(floor(cell.x),lo.z));
+    float az=(endWall?ray.x:ray.z)*32.+.18*panel;
+    float skyline=.08+.36*noise(vec2(az,lo.x));
+    float city=1.-smoothstep(skyline-.02,skyline+.02,ray.y);
+    float streak=exp(-abs(ray.y-.16+.025*sin(az))*16.);
+    vec3 glass=mix(vec3(.065,.131,.223),vec3(.039,.041,.093),city);
+    glass+=vec3(.24,.076,.13)*streak*city*(.4+.6*panel);
+    float window=(1.-smoothstep(.31,.39,v))*(1.-smoothstep(.21,.34,abs(q.y)));
+    col=glass*(.66+.49*panel)+window*light*interior*tint*.76;
+    col*=1.-.65*max(frame,floorBand);
+    col+=vec3(.105,.142,.19)*vegasLine(v-.431,.012,aa*.4)*fine;
+    col+=neon*.35*vegasLine(q.y+.406,.012,aa*.48)*(1.-step(1.,mod(floor(cell.y),3.)));
+  }else{
+    // Recessed arched windows and floodlit limestone pilasters.
+    float arch=max(max(v-.278,-q.y-.29),length(vec2(v,max(0.,q.y-.077)))-.278);
+    float opening=1.-smoothstep(-aa,aa,arch);
+    float casing=vegasLine(arch-.046,.018,aa*.56);
+    float column=smoothstep(.35,.42,v);
+    float uplight=exp(-abs(mod(cell.y+.5,3.)-1.)*1.25);
+    vec3 stone=vec3(.32,.202,.146)*(.47+.53*uplight);
+    col=stone*(.69+.55*column+.69*casing);
+    float mullion=vegasLine(q.x,.019,aa*.54);
+    vec3 lamp=mix(vec3(1.,.60,.29),vec3(.66,.72,.85),step(.87,room));
+    vec3 inside=vec3(.024,.023,.048)+lamp*light*interior;
+    col=mix(col,inside*(1.-.66*mullion),opening);
+    col+=vec3(.68,.41,.19)*column*uplight*.53;
+    float sill=vegasLine(q.y+.33,.029,aa*.6);
+    col+=vec3(.26,.17,.09)*sill*(1.-.83*column);
+    float bracket=vegasLine(v-.28,.032,aa*.5)*vegasLine(q.y+.408,.05,aa*.5);
+    col+=vec3(.14,.096,.067)*bracket*fine;
   }
-  float mullion=vegasLine(w.x,.027,aa*.75);
-  float floorBand=vegasLine(w.y-.47,.014,aa*.65);
-  float panel=hash(vec2(floor(cell.x*.5),floor(cell.y*.34))+lo.xz);
-  col=wall*(.79+.42*panel)+window*glow*tint*(1.-.66*mullion)*(endWall?.46:.75);
-  col+=floorBand*mix(vec3(.018,.012,.012),vec3(.012,.019,.031),style);
-  if(lo.y>2. && style>.5){
-    // Curtain wall glazing picks up cool sky above and warmer signs below.
-    float glass=(1.-smoothstep(.43,.43+aa,w.x))*(1.-smoothstep(.32,.32+aa,w.y));
-    float vertical=vegasLine(w.x-.48,.021,aa*.7);
-    float reflected=mix(.19,1.,smoothstep(-.32,.51,ray.y));
-    vec3 glassColor=mix(vec3(.087,.055,.093),vec3(.048,.091,.159),reflected);
-    col=mix(col,glassColor+window*glow*tint*.69,glass*.93);
-    col+=vec3(.105,.124,.17)*vertical*.47;
-  }else if(lo.y>2.){
-    // Masonry pilasters span several windows instead of mimicking curtain glass.
-    float pier=vegasLine(fract(cell.x*.5)-.5,.052,aa*.55);
-    col=mix(col,vec3(.128,.092,.081)*(.78+.22*panel),pier*.76);
-  }
+  if(!modern)col*=.92+.15*bandNoise(vec2(u,p.y)*14.,aa*14.);
+  if(endWall)col*=.76;
   float cap=vegasLine(p.y-hi.y+.2,.09,aa);
   float base=vegasLine(p.y-lo.y-.23,.075,aa);
   float wash=exp(-abs(p.y-hi.y+.2)*3.6);
@@ -1742,11 +1819,11 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
     float pane=abs(fract(lobby.x/(arcade?1.07:.58))-.5);
     float division=vegasLine(pane,.045,aa*.3);
     vec3 tone=arcade?vec3(.61,.36,.18):vec3(.19,.46,.63);
-    vec3 interior=mix(vec3(.102,.074,.083),tone,smoothstep(.24,1.8,lobby.y));
+    vec3 foyer=mix(vec3(.102,.074,.083),tone,smoothstep(.24,1.8,lobby.y));
     float transom=vegasLine(lobby.y-1.26,.025,aa);
     float downlight=exp(-abs(lobby.y-1.47)*5.)*pow(1.-pane,6.);
-    interior+=vec3(1.,.72,.42)*downlight*.82;
-    col=mix(col,interior*(1.-.77*max(division,transom)),entry);
+    foyer+=vec3(1.,.72,.42)*downlight*.82;
+    col=mix(col,foyer*(1.-.77*max(division,transom)),entry);
     float awning=arcade?vegasLine(arch-.65,.046,aa):vegasLine(lobby.y-2.05,.072,aa);
     float canopy=vegasLine(lobby.x,width+.21,aa)*awning;
     col+=canopy*(tone+neon*.34);
@@ -1767,11 +1844,9 @@ void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
     col=mix(col,vec3(.082,.020,.057),panel*.88);
     col+=gold*(trim*(.64+1.1*dotLight*sweep)+panel*(1.2*badge+.76*stripes)
       +.23*exp(-abs(border)*5.));
-
-
   }
 
-  col=mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
+  return mix(col,vec3(.112,.062,.145),smoothstep(24.,125.,d)*.68);
 }
 // Intersect a convex panel with the current ray interval.
 void vegasClip(float offset,float speed,inout vec2 range){
@@ -2002,6 +2077,7 @@ vec3 vegasStrip(vec2 uv){
     }
   }
   // Foreground podiums and setback towers expose different faces as the camera drifts.
+  VegasWall wall=VegasWall(vec3(0.),vec3(0.),vec3(0.),0.);
   for(int side=0;side<2;side++){
     float dir=side==0?-1.:1.;
     for(int block=0;block<5;block++){
@@ -2012,12 +2088,13 @@ vec3 vegasStrip(vec2 uv){
       float inner=6.8+seed*2.2;
       vec3 neon=side==0?vec3(.94,.16,.40):vec3(.18,.55,1.);
       neon=mix(neon,vec3(1.,.59,.21),step(.64,seed)*.78);
+      float style=block==0?float(side):block==1?1.-float(side):step(.48,seed);
       vec2 podium=vec2(dir*inner,dir*(inner+6.8));
       vec2 tower=vec2(dir*(inner+2.3),dir*(inner+7.5));
       vegasHotel(eye,ray,vec3(min(podium.x,podium.y),0.,z),
-        vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,0.,depth,c);
+        vec3(max(podium.x,podium.y),2.8+seed*1.4,z+12.),neon,style,depth,wall);
       vegasHotel(eye,ray,vec3(min(tower.x,tower.y),2.7,z+1.2+seed),
-        vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,step(.48,seed),depth,c);
+        vec3(max(tower.x,tower.y),7.+seed*11.,z+10.1),neon,style,depth,wall);
       // The closest casino entrances have projecting porte-cocheres.
       if(block<2){
         float frontage=min(podium.x,podium.y);
@@ -2029,6 +2106,7 @@ vec3 vegasStrip(vec2 uv){
         float awning=vegasBoxHit(eye,ray,low,high);
         if(awning<depth){
           depth=awning;
+          wall.hi.y=0.;
           vec3 pt=eye+ray*awning;
           float aa=max(.018,awning/uSize.y);
           float trim=vegasLine(pt.y-2.18,.027,aa*.65);
@@ -2041,12 +2119,13 @@ vec3 vegasStrip(vec2 uv){
         float roof=7.+seed*11.;
         float center=dir*(inner+4.9);
         vegasHotel(eye,ray,vec3(center-1.65,roof,z+3.0),
-          vec3(center+1.65,roof+1.2,z+8.6),neon*.63,1.,depth,c);
+          vec3(center+1.65,roof+1.2,z+8.6),neon*.63,style,depth,wall);
         vegasHotel(eye,ray,vec3(center-.84,roof+1.2,z+4.25),
-          vec3(center+.84,roof+2.35,z+7.55),neon*.45,1.,depth,c);
+          vec3(center+.84,roof+2.35,z+7.55),neon*.45,style,depth,wall);
       }
     }
   }
+  if(wall.hi.y>0.)c=vegasFacade(eye+ray*depth,ray,depth,wall);
   // Street lamps stand just behind the curb, in front of the hotel podiums.
   for(int side=0;side<2;side++){
     float dir=side==0?-1.:1.;
