@@ -1785,6 +1785,18 @@ vec3 vegasStrip(vec2 uv){
   float starSeed=hash(floor(starCell));
   float stars=step(.998,starSeed)*(1.-smoothstep(.08,.34,length(fract(starCell)-.5)));
   c+=stars*.12*smoothstep(.27,.65,ray.y)*(1.-cloud*skyBand);
+  // The boulevard opens onto a basin: a dim mountain ridge above distant city lights.
+  if(ray.y<.11){
+    float az=ray.x/max(.2,-ray.z);
+    float ridge=.038+.027*sin(az*9.+.8)+.013*sin(az*27.)+.007*sin(az*61.);
+    float feather=max(.0012,1.4/uSize.y);
+    float mountains=1.-smoothstep(ridge-feather,ridge+feather,ray.y);
+    c=mix(c,vec3(.068,.054,.105),mountains*.93);
+    vec2 blocks=vec2(az*240.,ray.y*380.);
+    float pin=hash(floor(blocks));
+    float lamp=(1.-smoothstep(.12,.49,length(fract(blocks)-.5)))*smoothstep(.68,.96,pin);
+    c+=vec3(.48,.27,.14)*lamp*(1.-smoothstep(.003,.024,ray.y))*mountains;
+  }
   float depth=160.;
   if(ray.y<-.001){
     float d=-eye.y/ray.y;
@@ -1876,6 +1888,8 @@ vec3 vegasStrip(vec2 uv){
   for(int side=0;side<2;side++){
     float dir=side==0?-1.:1.;
     for(int block=0;block<5;block++){
+      // The landmark resorts occupy their own lots, not the traffic lanes.
+      if(block==2 || (side==1 && block==3))continue;
       float j=float(block),z=-j*17.-9.;
       float seed=hash(vec2(dir,j+4.));
       float inner=6.8+seed*2.2;
@@ -1994,7 +2008,7 @@ vec3 vegasStrip(vec2 uv){
     if(panel>.5||post>.5)depth=signDepth;
   }
   // Stylized landmark arrangement, not a geographically exact street map.
-  vec3 apex=vec3(-2.7,5.95,-37.);
+  vec3 apex=vec3(-15.8,12.5,-38.);
   vec3 ro=eye-apex;
   float enter=0.,leave=depth;
   vec3 face=vec3(0.);
@@ -2025,10 +2039,10 @@ vec3 vegasStrip(vec2 uv){
     float beam=exp(-abs(q.x)/max(.043,q.y*.012+.043))*smoothstep(-.09,.19,q.y);
     c+=vec3(.33,.47,.74)*beam*exp(-max(0.,q.y)*.062);
   }
-  vec3 sphereCenter=vec3(8.1,4.6,-32.);
+  vec3 sphereCenter=vec3(11.6,5.6,-37.);
   vec3 toSphere=sphereCenter-eye;
   float along=dot(toSphere,ray);
-  float radius=4.4;
+  float radius=5.4;
   float disc=radius*radius-dot(toSphere-ray*along,toSphere-ray*along);
   if(disc>0.&&along>0.){
     float entry=along-sqrt(disc);
@@ -2053,11 +2067,11 @@ vec3 vegasStrip(vec2 uv){
     }
   }
   // Wheel and slender observation tower, separated in the skyline.
-  float d=(-43.-eye.z)/ray.z;
+  float d=(-57.-eye.z)/ray.z;
   if(d>0.&&d<depth){
     vec3 p=eye+ray*d;
     float aa=max(.018,d/uSize.y*1.45);
-    vec2 q=p.xy-vec2(3.3,11.4);
+    vec2 q=p.xy-vec2(10.2,14.4);
     float rad=length(q),a=atan(q.y,q.x)+.17*t;
     float rim=vegasLine(rad-5.0,.068,aa);
     float spoke=vegasLine(sin(a*8.)*rad,.038,aa)*(1.-smoothstep(4.96,5.06,rad));
@@ -2071,7 +2085,7 @@ vec3 vegasStrip(vec2 uv){
     float hub=1.-smoothstep(.16,.24+aa,rad);
     c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60+hub*.86)
       +vec3(.76,.28,.53)*shell*.80+vec3(1.,.68,.48)*window*.72;
-    vec2 tower=p.xy-vec2(-5.1,0.);
+    vec2 tower=p.xy-vec2(-7.7,0.);
     // The observation tower has a tapered shaft, stacked viewing decks and an antenna.
     float shaftWidth=mix(.46,.17,smoothstep(1.,15.,tower.y));
     float shaft=vegasLine(tower.x,shaftWidth,aa)*step(0.,tower.y)*step(tower.y,17.65);
