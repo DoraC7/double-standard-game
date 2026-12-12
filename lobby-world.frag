@@ -2131,6 +2131,22 @@ vec3 vegasStrip(vec2 uv){
 
       vec3 lo=vec3(x-.70,.10,z-1.27),hi=vec3(x+.70,.68,z+1.27);
       float body=vegasBoxHit(eye,ray,lo,hi);
+      // Keep the broad-phase box; only rays hitting it need the clipped bonnet
+      // and the two bevels across the visible bumper corners.
+      if(body<depth){
+        vec3 local=eye-vec3(x,0.,z);
+        vec3 farFace=max((lo-eye)/ray,(hi-eye)/ray);
+        float leave=min(farFace.x,min(farFace.y,farFace.z));
+        for(int bevel=0;bevel<3;bevel++){
+          vec3 n=bevel==0?vec3(0.,1.,.28):vec3(bevel==1?-1.:1.,0.,1.);
+          float limit=bevel==0?.86:1.78;
+          float off=dot(n,local)-limit, speed=dot(n,ray);
+          if(abs(speed)<.00001){if(off>0.)leave=-1.;}
+          else if(speed<0.)body=max(body,-off/speed);
+          else leave=min(leave,-off/speed);
+        }
+        if(body>leave)body=1e4;
+      }
       float cab=vegasCabin(eye,ray,vec3(x,0.,z));
       float d=min(body,cab);
       if(d<depth){
@@ -2144,10 +2160,17 @@ vec3 vegasStrip(vec2 uv){
           float pillar=vegasLine(abs(p.x-x)-.46,.025,aa);
           c=mix(vec3(.058,.081,.133)+glassGlint,paint,max(roof,pillar));
         }else{
-          bool rear=abs(p.z-hi.z)<.025;
-          float lamp=rear?vegasLine(abs(p.x-x)-.49,.109,aa)*vegasLine(p.y-.49,.065,aa):0.;
-          c=paint*(.55+.45*smoothstep(.27,.68,p.y));
-          c+=mix(vec3(1.,.84,.57),vec3(1.,.072,.17),step(0.,s))*lamp*.92;
+          float wx=abs(p.x-x),dz=p.z-z;
+          float fascia=smoothstep(1.04,1.24,dz);
+          float lensY=.425+.055*smoothstep(.30,.64,wx);
+          float lamp=fascia*vegasLine(wx-.47,.14,aa)*vegasLine(p.y-lensY,.038,aa);
+          float grille=fascia*vegasLine(p.x-x,.30,aa)*vegasLine(p.y-.32,.055,aa);
+          float tire=1.-smoothstep(.155,.178+aa,length(vec2(abs(dz)-.81,p.y-.19)));
+          c=paint*(.48+.69*smoothstep(.18,.68,p.y));
+          c*=1.-.74*max(grille,tire*smoothstep(.65,.69,wx));
+          c+=vec3(.11,.093,.13)*vegasLine(p.y-.27,.012,aa)*fascia;
+          c+=vec3(.10,.12,.16)*vegasLine(wx-.44,.045,aa)*smoothstep(.55,.67,p.y);
+          c+=mix(vec3(1.,.84,.57),vec3(1.,.072,.17),step(0.,s))*lamp;
         }
       }
     }
