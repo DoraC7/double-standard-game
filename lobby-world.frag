@@ -1964,9 +1964,20 @@ vec3 vegasStrip(vec2 uv){
     float phase=q.y*6.+q.x*3.;
     float bulbs=vegasLine(fract(phase)-.5,.13,.16)*(.76+.24*cos(floor(phase)-uTime*3.));
     float jewel=vegasLine(abs(q.x)+abs(q.y-.51)-.29,.045,aa);
-    float bars=vegasLine(abs(q.y+.33)-.17,.046,aa)*vegasLine(q.x,.36,aa);
+    // Six compact illuminated glyphs, evaluated only within the lettering band.
+    float lettering=0.;
+    vec2 grid=vec2((q.x+.54)*22.,(.13-q.y)*13.);
+    if(grid.x>=0.&&grid.x<23.&&grid.y>=0.&&grid.y<5.){
+      float letter=floor(grid.x*.25),column=mod(grid.x,4.);
+      float mask=letter<1.?29263.:letter<2.?23530.:letter<3.?31183.:letter<4.?29847.:letter<5.?24573.:31599.;
+      if(column<3.){
+        float bit=floor(grid.y)*3.+floor(column);
+        lettering=mod(floor(mask/exp2(bit)),2.);
+      }
+    }
+    float bars=vegasLine(q.y+.48,.023,aa)*vegasLine(q.x,.37,aa);
     c=mix(c,vec3(.088,.028,.057),max(panel,post));
-    c+=vec3(1.,.56,.14)*edge*(.45+bulbs*.65)+vec3(.97,.25,.36)*panel*(jewel+bars*.57);
+    c+=vec3(1.,.56,.14)*edge*(.45+bulbs*.65)+vec3(.97,.25,.36)*panel*(jewel+bars*.57)+vec3(1.,.78,.40)*lettering*panel*.85;
     if(panel>.5||post>.5)depth=signDepth;
   }
   // Stylized landmark arrangement, not a geographically exact street map.
