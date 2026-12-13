@@ -1,0 +1,244 @@
+(() => {
+  'use strict';
+  const {sin, cos, PI, min, max} = Math;
+  function oval(c, x, y, w, h, color, angle = 0) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.ellipse(x, y, w, h, angle, 0, PI * 2);
+    c.fill();
+  }
+  function ramp(gradient, ...colors) {
+    colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+    return gradient;
+  }
+
+  window.startSavanna = function(canvas, motion) {
+    const ctx = canvas.getContext('2d', {alpha:false});
+    const cache = document.createElement('canvas');
+    const land = cache.getContext('2d', {alpha:false});
+    const poster = document.querySelector('.feature-poster');
+    let w, h, left, top, width, height, sun, horizon, unit, seed;
+    let time = 0, previous = null, frame, layout;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const x = u => left + u * width;
+    const y = v => top + v * height;
+    const grass = [];
+    const herd = [
+      ['buffalo', .49, .485, .245, -1],
+      ['elephant', .195, .555, .345, 1],
+      ['rhino', .805, .56, .31, -1],
+      ['leopard', .66, .71, .28, -1],
+      ['lion', .31, .735, .305, 1]
+    ];
+
+    function acacia(px, py, size, distant) {
+      const c = land;
+      c.save();
+      c.translate(px, py);
+      c.scale(size / 100, size / 100);
+      const dark = distant ? '#855440' : '#39251f';
+      c.fillStyle = dark;
+      c.fill(new Path2D('M-11 0 Q-1 -3 -5 -31 L-3 -46 -13 -60 -4 -55 2 -45 9 -54 3 -33 Q1 -6 12 0Z'));
+      for (let i = 0; i < 10; i++) {
+        const end = i * 18 - 80 + random() * 9;
+        const dy = -95 + end * end * .004 + random() * 12;
+        const bend = end * .55;
+        c.fillStyle = dark;
+        c.beginPath();
+        c.moveTo(0,-36);
+        c.lineTo(bend,dy + 19);
+        c.lineTo(end,dy);
+        c.lineTo(bend,dy + 15);
+        c.lineTo(0,-47);
+        c.fill();
+        for (let j = 0; j < 6; j++) {
+          c.strokeStyle = dark;
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(bend,dy + 17);
+          c.quadraticCurveTo(end,dy + 12,end + random()*38-19,dy-2);
+          c.stroke();
+        }
+        for (let j = 0; j < (distant ? 8 : 95); j++) {
+          const dx = random()*46-23, rise = random()*13;
+          const color = distant ? dark : rise > 11 ? '#977034' : rise > 7 ? '#625427' : '#393822';
+          oval(c,end+dx,dy-rise+dx*dx*.009,random()*7+2,2+random()*3,color);
+        }
+      }
+      c.restore();
+    }
+
+    function landscape() {
+      seed = 463;
+      grass.length = 0;
+      const c = land;
+      const vertical = (a,b,...colors) => ramp(c.createLinearGradient(0,a,0,b),...colors);
+      const sy = y(.204);
+      c.fillStyle = vertical(0,horizon,'#243451','#88627a','#ed8962','#ffce70');
+      c.fillRect(0,0,w,h);
+      const glow = ramp(c.createRadialGradient(sun,sy,0,sun,sy,unit*.55),
+        '#fffdd8','#ffd968c0','#ff972d49','#ff912000');
+      c.fillStyle = glow;
+      c.fillRect(0,0,w,h);
+      oval(c,sun,sy,unit*.072,unit*.072,'#ffffd9');
+
+      ['#c3765e','#95535a','#67404a'].forEach((color,i) => {
+        c.fillStyle = vertical(y(.16),horizon,color,'#e59b61');
+        c.beginPath();
+        c.moveTo(0,horizon);
+        for(let p=0;p<=w+2;p+=2) {
+          const a = p/unit + i*11;
+          const noise = sin(11*a)+.42*sin(28*a)+.23*sin(64*a)+random()*.17;
+          c.lineTo(p,y(.265+i*.043 + noise*(.044-i*.014)));
+        }
+        c.lineTo(w,horizon);
+        c.fill();
+      });
+      for(let i=0;i<42;i++) acacia(random()*w,horizon,unit*(.012+random()*.055),true);
+      c.fillStyle = vertical(horizon,y(1.18),'#ffc855','#db8a36','#b9612d','#623222','#312129','#171622');
+      c.fillRect(0,horizon-1,w,h);
+      for(let i=0;i<3100;i++) {
+        const d = random();
+        oval(c,random()*w,horizon+d*d*height,unit*random()*.09,.4+d*2,
+          random()>.48?'#ffda742e':'#52211a24');
+      }
+      // A shallow inlet, with broken reflections of the western sky.
+      c.save();
+      c.translate(sun,y(.409));
+      c.scale(width/600,height/500);
+      const pool = new Path2D('M-315 -22 Q-160 -40 141 -31 L280 -20 175 -11 243 -7 Q270 3 107 9 L158 20 Q164 32 -34 39 L-149 32 -94 23 Q-330 16 -191 -3Z');
+      c.strokeStyle='#ffe496';
+      c.lineWidth=4;
+      c.stroke(pool);
+      c.clip(pool);
+      c.fillStyle=vertical(-34,38,'#935044','#ffbf62','#ffdf98','#8b8273','#405762');
+      c.fillRect(-350,-45,700,95);
+      for(let i=0;i<800;i++) {
+        const p = random()*560-280;
+        c.fillStyle = Math.abs(p)<random()*55 ? '#fffaca' : random()<.5?'#fff2ae60':'#7e424132';
+        c.fillRect(p,random()*76-35,random()*26,random()*2);
+      }
+      c.restore();
+      acacia(x(-.54),y(.51),unit*.52);
+      acacia(x(.95),y(.45),unit*.343);
+      acacia(x(.024),y(.42),unit*.213);
+      c.fillStyle=glow;
+      c.fillRect(0,0,w,y(.81));
+      oval(c,sun,sy,unit*.068,unit*.068,'#ffffef');
+      // Tufts grow larger and more closely spaced towards the viewer.
+      for(let i=0;i<2200;i++) {
+        const px=random()*w, d=random(), py=y(.525)+d*(h-y(.525));
+        const near = py>y(.79);
+        const size=unit*(near?.024:.006)*(random()+.35)*(1+d*3);
+        const tint=random()>.6 ? (near?'#c88938':'#ffdd74') : (near?'#3e261d':'#8d481f');
+        if (near && i%11===0) grass.push([px,py,size,tint]);
+        else tuft(c,px,py,size,tint,random()*.4);
+      }
+      c.fillStyle = vertical(y(.76),y(1.35),'#190e1d00','#21122199','#151323e6');
+      c.fillRect(0,y(.76),w,h);
+      if (w>660) {
+        c.fillStyle=ramp(c.createLinearGradient(0,0,left+width*.08,0),'#130f20bb','#160f1c77','#21142300');
+        c.fillRect(0,0,w,h);
+      }
+    }
+
+    function tuft(c,px,py,size,color,wind) {
+      c.fillStyle=color;
+      c.beginPath();
+      for(let i=-3;i<=3;i++) {
+        const dx=(i*.23+wind)*size, dy=size*(.72+.28*sin(px+i*5));
+        c.moveTo(px+i*.45,py);
+        c.quadraticCurveTo(px+dx*.3,py-dy*.7,px+dx,py-dy);
+        c.lineTo(px+i*.45+size*.075,py);
+      }
+      c.fill();
+    }
+
+    function draw() {
+      const c=ctx;
+      c.drawImage(cache,0,0,w,h);
+      for(let i=0;i<12;i++) {
+        const px=(i*.381*w+time*(2+i%4))%(w+unit*.7)-unit*.35;
+        const py=y(.12+.119*sin(8*i));
+        for(let j=0;j<8;j++) {
+          oval(c,px+unit*.031*j,py-unit*.008*sin(j+i),unit*.082,unit*(.007+.006*cos(j)),'#ffe3ba31');
+        }
+      }
+      for(let i=0;i<7;i++) {
+        const px=(x(.31)+time*unit*.047+i*unit*.046)%(w+50)-25;
+        const py=y(.087+.025*sin(i*7+time*.8)+.014*i);
+        const wing=unit*.011;
+        c.beginPath();
+        c.moveTo(px-wing,py-wing*sin(4*time+i));
+        c.quadraticCurveTo(px-wing*.4,py-wing*.5,px,py);
+        c.quadraticCurveTo(px+wing*.4,py-wing*.5,px+wing,py-wing*sin(4*time+i));
+        c.strokeStyle='#54323c';
+        c.lineWidth=max(.9,unit*.0025);
+        c.stroke();
+      }
+      c.fillStyle='#fffbd8';
+      for(let j=0;j<22;j++) {
+        c.fillRect(sun+sin(j*51)*unit*.04,y(.37+.004*j),unit*.028*(1+sin(time*3+j)),1);
+      }
+      for(const [species,u,v,span,direction] of herd) {
+        const scale=min(width,height*1.37)*span/200;
+        c.save();
+        c.translate(x(u),y(v));
+        c.scale(scale,scale);
+        oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
+        oval(c,0,2,82,9,'#4019227a');
+        oval(c,0,0,64,5,'#34171aaf');
+        c.scale(direction,1);
+        window.drawSavannaAnimal(c,species,time);
+        c.restore();
+      }
+      for(const [px,py,size,color] of grass) {
+        tuft(c,px,py,size,color,.24+.22*sin(2*time+px*.021));
+      }
+    }
+
+    function resize() {
+      w=canvas.clientWidth || innerWidth;
+      h=canvas.clientHeight || innerHeight;
+      const box=poster?.getBoundingClientRect();
+      left=box?.left ?? (w>660?w*.45:w*.04);
+      top=box ? box.top+scrollY : h*.11;
+      width=box?.width || w-left-w*.04;
+      height=max(100,min(box?.height || h*(w>660?.66:.36),h-top));
+      const ratio=min(devicePixelRatio,2,Math.sqrt(2400000/(w*h)));
+      const key=[w,h,left,top,width,height,ratio].join();
+      if(layout===key) return;
+      layout=key;
+      unit=min(width,height);
+      horizon=y(.37);
+      sun=x(.55);
+      cache.width=canvas.width=Math.round(w*ratio);
+      cache.height=canvas.height=Math.round(h*ratio);
+      for(const c of [land,ctx]) c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+      landscape();
+      draw();
+    }
+    function tick(now) {
+      if(previous===null) previous=now;
+      if(now-previous>=1000/30-1) {
+        time+=(now-previous)/1000;
+        previous=now;
+        draw();
+      }
+      frame=requestAnimationFrame(tick);
+    }
+    function playback() {
+      cancelAnimationFrame(frame);
+      previous=null;
+      if(!motion.matches && !document.hidden && !document.body.classList.contains('arcade-still')) frame=requestAnimationFrame(tick);
+    }
+    document.body.classList.add('world-rendered');
+    resize();
+    window.addEventListener('resize',resize);
+    if(poster && window.ResizeObserver) new ResizeObserver(resize).observe(poster);
+    motion.addEventListener('change',playback);
+    new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('visibilitychange',playback);
+    playback();
+  };
+})();

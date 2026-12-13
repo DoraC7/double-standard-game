@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,8 +28,10 @@
     return next;
   }
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台'];
-  const world = chooseWorld();
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站'];
+  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna']
+    .indexOf(new URLSearchParams(location.search).get('scene'));
+  const world = preview < 0 ? chooseWorld() : preview;
   body.dataset.world = String(world);
   label.textContent = worlds[world];
   document.querySelector("#world-dial").textContent = instruments[world];
@@ -698,7 +700,14 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=119', scriptURL))
+  if (world === 9) {
+    Promise.all([import('./lobby-savanna-fauna.js?v=1'), import('./lobby-savanna.js?v=1')])
+      .then(() => window.startSavanna(canvas, motion))
+      .catch(error => console.warn('Savanna:', error.message));
+    return;
+  }
+
+  fetch(new URL('lobby-world.frag?v=120', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

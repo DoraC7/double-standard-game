@@ -9,6 +9,7 @@
     [40,780,.32,34,3,82], [140,920,.23,58,4,220],
     [350,2300,.12,0,4,1550], [640,3600,.14,0,2,2300],
     [120,1100,.22,0,6,630], [65,1150,.22,48,5,255], [95,1280,.13,55,6,360],
+    [210,1650,.15,0,6,1170],
   ];
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
@@ -73,7 +74,7 @@
     function accent() {
       if (!enabled || document.hidden) return;
       const base = pitch * (.83 + Math.random() * .34);
-      const birds = world === 4 || world === 5;
+      const birds = world === 4 || world === 5 || world === 9;
       if (underwater) {
         // Soft ascending bubbles over the continuous filtered water bed.
         voice('sine', base * .76, base * 1.19, .052, .23, master);

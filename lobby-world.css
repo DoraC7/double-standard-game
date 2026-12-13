@@ -16,6 +16,7 @@ body[data-world="3"]{--world-accent:#ffe1a1;--world-back:#28213b}
 body[data-world="4"]{--world-accent:#f7e1ab;--world-back:#29483c}
 body[data-world="5"]{--world-accent:#c7eda6;--world-back:#263c24}
 body[data-world="6"]{--world-accent:#d4f6cb;--world-back:#2f4855}
+body[data-world="9"]{--world-accent:#ffda8f;--world-back:#78452b}
 body[data-world="7"]{--world-accent:#ffda93;--world-back:#4d4231}
 #lobby-world{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2;visibility:hidden}
 .world-rendered #lobby-world{visibility:visible}
