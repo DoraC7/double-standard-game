@@ -2780,13 +2780,14 @@ vec3 vegasStrip(vec2 uv){
     }
   }
   // Stylized landmark arrangement, not a geographically exact street map.
-  vec3 apex=vec3(-15.8,12.5,-38.);
+  vec3 apex=vec3(-19.4,21.6,-38.);
+  const float slope=.62; // Inner edge x=-6.008 stays outside the carriageway.
   vec3 ro=eye-apex;
   float enter=0.,leave=depth;
   vec3 face=vec3(0.);
   for(int side=0;side<4;side++){
     float signSide=mod(float(side),2.)<.5?-1.:1.;
-    vec3 n=side<2?vec3(signSide,.72,0.):vec3(0.,.72,signSide);
+    vec3 n=side<2?vec3(signSide,slope,0.):vec3(0.,slope,signSide);
     float origin=dot(ro,n),velocity=dot(ray,n);
     if(abs(velocity)<.0001){if(origin>0.)leave=-1.;}
     else if(velocity<0.){
@@ -2801,7 +2802,7 @@ vec3 vegasStrip(vec2 uv){
       float aa=max(.02,depth/uSize.y*1.5);
       float light=.35+.65*max(0.,dot(normalize(face),normalize(vec3(-.7,.5,.45))));
       float across=face.x==0.?q.x:q.z;
-      float seam=vegasLine(abs(across)+q.y*.72,.019,aa);
+      float seam=vegasLine(abs(across)+q.y*slope,.019,aa);
       float row=vegasLine(fract(q.y*1.5)-.5,.026,aa*.5);
       float panel=hash(floor(vec2(across*.93,q.y*1.5)));
       vec3 tint=face.x==0.?vec3(.075,.106,.174):vec3(.29,.126,.075);
@@ -2813,8 +2814,14 @@ vec3 vegasStrip(vec2 uv){
   float monument=(apex.z-eye.z)/ray.z;
   if(monument>0.&&monument<depth){
     vec3 q=eye+ray*monument-apex;
-    float beam=exp(-abs(q.x)/max(.043,q.y*.012+.043))*smoothstep(-.09,.19,q.y);
-    c+=vec3(.33,.47,.74)*beam*exp(-max(0.,q.y)*.062);
+    // The narrow core remains visible through a wider cone of suspended dust.
+    float height=max(0.,q.y);
+    float width=.069+.013*height;
+    float cone=abs(q.x)/width;
+    float haze=exp(-cone*.24)*(.75+.25*noise(vec2(height*.39,t*.066)));
+    float beam=exp(-cone*cone)+.28*haze;
+    c+=vec3(.54,.69,.98)*beam*exp(-height*.068)*smoothstep(-.06,.12,q.y);
+    c+=vec3(1.,.91,.72)*exp(-length(q)*3.2);
   }
   vec3 sphereCenter=vec3(11.6,5.6,-37.);
   vec3 toSphere=sphereCenter-eye;
