@@ -245,15 +245,17 @@
     ctx.translate(256, 256);
     ctx.scale(.92, .92);
     ctx.lineCap = 'round';
-    for (let i = 0; i < 22; i++) {
+    // Older fronds hang behind the green canopy, close to the trunk.
+    for (let i = -4; i < 22; i++) {
+      const older = i < 0;
       const angle = 2.4*i, side = Math.sign(Math.cos(angle));
-      const span = Math.cos(angle)*(185+42*Math.sin(i*7));
-      const drop = Math.sin(angle)*134+24;
-      const arch = 48+36*Math.cos(i*3.7);
+      const span = Math.cos(angle)*(older ? 88 : 185+42*Math.sin(i*7));
+      const drop = older ? 156+43*Math.sin(angle) : Math.sin(angle)*134+24;
+      const arch = older ? 21 : 48+36*Math.cos(i*3.7);
       const x = t => t*span;
       const y = t => drop*t-4*arch*t*(1-t);
       const lit = Math.sin(i*5.7)*.5+.5;
-      const hue = 73+lit*44;
+      const hue = older ? 34+lit*22 : 73+lit*44;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(span*.5, drop*.5-2*arch, span, drop);
@@ -261,16 +263,18 @@
       ctx.lineWidth = 2.4;
       ctx.stroke();
       for (let j = 0; j < 44; j++) {
+        if (older && j%3 !== 0) continue;
         const t = .09+j*.0205;
-        const length = (18+28*Math.sin(t*Math.PI))*(1-.55*t);
-        const fold = j%2 ? 1 : -.52;
+        const length = (older ? .64 : 1)*(18+28*Math.sin(t*Math.PI))*(1-.55*t)*(.94+.21*Math.sin(j*13+i));
+        const fold = older ? .94 : j%2 ? 1 : -.52;
         const tipX = x(t)+side*length*(.6+fold*.27);
         const tipY = y(t)+length*(fold+.22*Math.sin(j*31+i));
         ctx.beginPath();
         ctx.moveTo(x(t), y(t));
         ctx.quadraticCurveTo(tipX, y(t)+fold*6, tipX, tipY);
         ctx.quadraticCurveTo(tipX-side*5, y(t)+fold*6, x(t+.031), y(t+.031));
-        ctx.fillStyle = `hsl(${hue},42%,${12+lit*18+fold*5+7*Math.sin(j*17)+t*12}%)`;
+        const shade = older ? 10+lit*6+4*Math.sin(j) : 12+lit*18+fold*5+7*Math.sin(j*17)+t*12;
+        ctx.fillStyle = `hsl(${hue},42%,${shade}%)`;
         ctx.fill();
       }
     }
@@ -683,7 +687,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=117', scriptURL))
+  fetch(new URL('lobby-world.frag?v=118', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

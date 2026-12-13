@@ -2725,11 +2725,19 @@ vec3 vegasStrip(vec2 uv){
       float axis=p.x-.15*dir*level*level;
       float width=mix(.15,.078,level)+.06*smoothstep(.85,1.,level);
       if(abs(axis)<width+aa&&p.y<h+.06){
-        float ring=fract(p.y*7.6+.14*sin(axis*23.));
-        float bark=.74+.24*ring+.25*noise(vec2(axis*33.,p.y*19.));
+        // Staggered leaf scars wrap around a tapering trunk.
+        float side=clamp(axis/width,-1.,1.);
+        float band=p.y*6.7+.31*side*side+seed;
+        float cell=fract(side*1.4+.5*floor(band))-.5;
+        float scar=fract(band+.76*abs(cell));
+        float relief=smoothstep(.05,.28,scar)-smoothstep(.68,.97,scar);
+        float bark=.62+.46*relief+.32*noise(vec2(axis*33.,p.y*19.));
         float trunk=vegasLine(axis,width,aa)*smoothstep(.14,.19,p.y);
         vec3 wood=mix(vec3(.065,.031,.030),vec3(.46,.25,.102),.5-.5*dir*axis/width);
         wood+=vec3(.44,.23,.067)*exp(-level*6.);
+        vec3 rim=dir<0.?vec3(.64,.075,.17):vec3(.035,.35,.59);
+        wood+=rim*smoothstep(.32,1.,dir*side)*(.25+.64*level);
+        wood*=1.-.56*smoothstep(.82,.99,level);
         wood*=.24+.76*smoothstep(.17,.53,p.y);
         c=mix(c,wood*bark,trunk);
         if(trunk>.5)depth=d;
@@ -2740,10 +2748,13 @@ vec3 vegasStrip(vec2 uv){
         float phase=t*.91+seed*6.;
         q.x+=.047*sin(phase+q.y*2.)*q.y;
         q.y+=.056*sin(phase+q.x*3.)*q.x;
+        q.x+=.019*sin(phase*2.3+q.x*8.+q.y*5.)*dot(q,q);
         vec4 fan=texture2D(uPalm,.5+q*vec2(.5,-.5));
         float uplight=smoothstep(-.22,.75,-q.y);
         vec3 leaves=fan.rgb*mix(vec3(.57,.68,.68),vec3(1.68,1.31,.66),uplight);
         leaves+=vec3(.34,.15,.045)*exp(-dot(q,q)*9.);
+        vec3 spill=dir<0.?vec3(.84,.14,.29):vec3(.09,.56,.92);
+        leaves+=spill*fan.g*smoothstep(.04,.83,q.x)*.83;
         c=mix(c,leaves,fan.a);
         if(fan.a>.5)depth=d;
       }
