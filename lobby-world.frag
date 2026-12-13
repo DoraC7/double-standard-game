@@ -2739,6 +2739,39 @@ vec3 vegasStrip(vec2 uv){
   float along=dot(toSphere,ray);
   float radius=5.4;
   float disc=radius*radius-dot(toSphere-ray*along,toSphere-ray*along);
+  // An illuminated circular concourse under the display shell. The roof
+  // overhang and the recessed glass have separate intersections.
+  if(along>0.&&disc> -20.&&ray.y<0.){
+    vec2 offset=eye.xz-sphereCenter.xz;
+    float planar=dot(ray.xz,ray.xz);
+    float axis=-dot(offset,ray.xz)/planar;
+    vec2 closest=offset+axis*ray.xz;
+    float gap=dot(closest,closest);
+    for(int k=0;k<2;k++){
+      float r=k==0?4.72:5.08;
+      if(gap>=r*r)continue;
+      float entry=axis-sqrt((r*r-gap)/planar);
+      float ceiling=k==0?1.61:1.86;
+      entry=max(entry,(ceiling-eye.y)/ray.y);
+      if(entry>=depth)continue;
+      vec3 local=eye+ray*entry-vec3(sphereCenter.x,0.,sphereCenter.z);
+      if(local.y<(k==0?.08:1.61)||dot(local.xz,local.xz)>r*r)continue;
+      depth=entry;
+      float angle=atan(local.x,local.z);
+      float bay=fract(angle*7.64);
+      float aa=clamp(entry/uSize.y,.02,.19);
+      if(k==0){
+        float frame=vegasLine(bay-.5,.05,aa);
+        float glow=exp(-abs(local.y-1.27)*2.7);
+        c=mix(vec3(.032,.09,.18),vec3(.92,.59,.28),glow*(.67+.29*cos(angle*48.)));
+        c*=1.-.8*frame;
+        c+=vec3(.12,.26,.43)*vegasLine(local.y-.32,.04,aa);
+      }else{
+        c=vec3(.036,.064,.125)+vec3(.19,.59,.94)*vegasLine(local.y-1.69,.03,aa);
+        c+=vec3(.18,.32,.52)*vegasLine(bay-.5,.065,aa);
+      }
+    }
+  }
   if(disc>0.&&along>0.){
     float entry=along-sqrt(disc);
     if(entry<depth){
@@ -2765,7 +2798,12 @@ vec3 vegasStrip(vec2 uv){
       led=mix(led,vec3(.80,.88,1.),cloud*.67);
       float rim=pow(1.-clamp(dot(n,-ray),0.,1.),2.);
       float top=.65+.35*smoothstep(-.68,.70,n.y);
-      c=led*top+rim*vec3(.10,.36,.72);
+      // Keep the lower service ring and shell joints fixed in world space.
+      float joint=vegasLine(fract(n.y*11.)-.5,.014,.09);
+      float skirt=smoothstep(-.708,-.596,n.y);
+      c=led*top*(1.-.052*joint)+rim*vec3(.10,.36,.72);
+      c=mix(vec3(.034,.052,.125),c,skirt);
+      c+=vec3(.14,.43,.85)*vegasLine(n.y+.636,.009,.013);
     }
   }
   // Wheel and slender observation tower, separated in the skyline.
@@ -2774,19 +2812,38 @@ vec3 vegasStrip(vec2 uv){
     vec3 p=eye+ray*d;
     float aa=max(.018,d/uSize.y*1.45);
     vec2 q=p.xy-vec2(10.2,14.4);
-    float rad=length(q),a=atan(q.y,q.x)+.17*t;
-    float rim=vegasLine(rad-5.0,.068,aa);
-    float spoke=vegasLine(sin(a*8.)*rad,.038,aa)*(1.-smoothstep(4.96,5.06,rad));
-    // Capsules stay upright as they travel around the fixed wheel supports.
-    float station=floor(a/0.39269908+.5)*0.39269908-.17*t;
-    vec2 capsule=q-5.03*vec2(cos(station),sin(station));
-    float shell=1.-smoothstep(1.,1.+aa*4.,length(capsule/vec2(.225,.145)));
-    float window=shell*vegasLine(capsule.y-.025,.047,aa*.7);
-    float leg=vegasLine(abs(q.x)-max(0.,-q.y)*.24,.10,aa)
-      *smoothstep(.04,.30,-q.y)*smoothstep(-.08,.15,p.y);
-    float hub=1.-smoothstep(.16,.24+aa,rad);
-    c+=vec3(.38,.62,1.)*(rim*.92+spoke*.34+leg*.60+hub*.86)
-      +vec3(.76,.28,.53)*shell*.80+vec3(1.,.68,.48)*window*.72;
+    float rad=length(q);
+    if(rad<5.88||abs(q.x)<3.84){
+      // Fixed A-frame and axle. Only the rim, cables and pod centres turn.
+      float brace=abs(q.x)+q.y*.24;
+      float leg=vegasLine(brace,.106,aa)*smoothstep(.04,.3,-q.y)*smoothstep(.0,.24,p.y);
+      c=mix(c,vec3(.23,.33,.51)+vec3(.23,.32,.42)*vegasLine(brace+.07,.018,aa),leg);
+      if(rad<5.88){
+        const float pitch=6.2831853/28.;
+        float spin=.031*t;
+        float angle=atan(q.y,q.x+.00001)+spin;
+        float index=floor(angle/pitch+.5);
+        float station=index*pitch-spin;
+        vec2 normal=vec2(cos(station),sin(station));
+        vec2 pod=q-5.26*normal;
+        float rim=vegasLine(rad-5.,.057,aa);
+        float inner=vegasLine(rad-4.77,.025,aa*.7);
+        float cable=vegasLine(sin(angle*14.)*rad,.041,aa*1.6)*(1.-smoothstep(4.7,4.85,rad));
+        float pin=vegasLine(length(q-4.96*normal),.12,aa);
+        float hub=vegasLine(rad,.305,aa);
+        vec3 steel=vec3(.29,.58,1.);
+        c+=steel*(.82*rim+.35*inner+.17*cable+.38*pin);
+        c=mix(c,vec3(.11,.19,.34)+steel*vegasLine(rad-.217,.033,aa),hub);
+        // Glazing and floor are level in every cabin, even at the sides.
+        float shell=1.-smoothstep(1.,1.+aa*3.,length(pod/vec2(.275,.199)));
+        float window=vegasLine(pod.y-.025,.061,aa*.55);
+        float divider=vegasLine(pod.x,.014,aa*.42);
+        float band=vegasLine(pod.y+.117,.023,aa*.55);
+        vec3 cabin=mix(vec3(.11,.14,.28),vec3(.86,.62,.49),window*(1.-.73*divider));
+        cabin+=mix(steel,vec3(.97,.23,.58),.5+.5*cos(index*pitch*4.+t*.63))*band;
+        c=mix(c,cabin,shell);
+      }
+    }
     vec2 tower=p.xy-vec2(-7.7,0.);
     // The observation tower has a tapered shaft, stacked viewing decks and an antenna.
     float shaftWidth=mix(.59,.20,smoothstep(2.,17.,tower.y));
