@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let ctx, master, timer, enabled = false, interacted = false;
+  let ctx, master, timer, pondListener, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -82,6 +82,7 @@
       const generator = source.noise || source;
       generator.start(at, source.noise ? random(0, 3) : 0);
       generator.stop(at + duration + .02);
+      return generator;
     }
 
     function repeat(min, max, phrase) {
@@ -182,19 +183,55 @@
     }
 
     function worksite() {
-      const diesel = wave(73, 'triangle');
-      modulate(diesel.frequency, 3.8, 2);
-      layer(diesel, .057, 12, .42);
-      layer(band(151, 2), .66, .38);
-      repeat(5, 7, t => {
-        event(band(480, 6), t, 2.7, .79, .91, 1300);
-        event(wave(109, 'triangle'), t, 2.8, .05, 1.1, 175);
-        event(band(720, .63), t + 1.95, 1.54, .45, .18, 150);
-        for (const delay of [2, 2.21, 2.59]) {
-          event(band(290, 1), t + delay, .31, .65, .008, 100);
-          event(wave(318), t + delay, .4, .037, .006, 297);
+      // Short laps at the bund, with quiet gaps instead of a looping bed.
+      let nextCall = 0;
+      repeat(2.1, 6.8, t => {
+        const shore = random(-.4, .4);
+        event(band(random(430, 760), 1.1), t, random(1.1, 2.5), .29, .22, 240, shore);
+        const drops = Math.floor(random(2, 8));
+        for (let i = 0; i < drops; i++) {
+          const hz = random(440, 1220);
+          const at = t + random(.08, 1.25);
+          event(band(hz, 3), at, .16, random(.04, .12), .014, hz * 1.4, shore);
+          event(wave(hz), at, random(.035, .09), random(.003, .012), .004, hz * 1.35, shore);
+        }
+        if (Math.random() < .48) {
+          event(band(random(240, 470), .72), t + random(.4, 1.6), random(3, 6), .21, 1.6, 650, -.42);
+        }
+        if (t < nextCall) return;
+        nextCall = t + random(6, 17);
+        const bird = Math.random() < .62;
+        const pitch = bird ? random(1750, 2650) : random(3900, 4750);
+        const side = random(-.65, .65);
+        const notes = Math.floor(bird ? random(2, 5) : random(4, 10));
+        let at = t + random(.6, 2);
+        for (let i = 0; i < notes; i++) {
+          if (bird) {
+            event(wave(pitch * random(.86, 1.16)), at, random(.11, .24), random(.005, .012), .03, pitch * random(.7, 1.4), side);
+          } else {
+            event(band(pitch, 24), at, .065, .048, .009, pitch * 1.04, side);
+          }
+          at += bird ? random(.16, .37) : random(.07, .105);
         }
       });
+
+      // No machinery timer. Cut even queued grains on pause or contact exit.
+      let grains = [];
+      pondListener = ({detail}) => {
+        for (const grain of grains) grain.stop();
+        grains = [];
+        if (!detail || document.hidden || ctx.state !== 'running') return;
+        const dig = detail === 'dig';
+        const t = ctx.currentTime;
+        const count = Math.floor(random(3, 7));
+        grains.push(event(band(random(190, 330), 1), t, .79, .26, dig ? .24 : .07, 120));
+        for (let i = 0; i < count; i++) {
+          const delay = random(.02, .62);
+          grains.push(event(band(random(280, 860), 1.4), t + delay, random(.1, .26),
+            random(.05, .16), dig ? .05 : .012, random(120, 270)));
+        }
+      };
+      document.addEventListener('pond-contact', pondListener);
     }
 
     function vegas() {
@@ -233,6 +270,8 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    if (pondListener) document.removeEventListener('pond-contact', pondListener);
+    pondListener = null;
     if (master) {
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setValueAtTime(0, ctx.currentTime);

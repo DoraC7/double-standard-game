@@ -6,6 +6,7 @@ uniform vec4 uCars[6];
 uniform vec4 uBrakes[6];
 uniform vec2 uSize;
 uniform float uTime;
+uniform float uWorkPass;
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
 uniform sampler2D uBark;
@@ -83,7 +84,7 @@ vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
 // Three passes from one bank into one waiting truck. The site does not
 // rewind: at the end the truck leaves and the remaining bank stays low.
 vec4 earthCycle(){
-  float cycle=min(uTime/7.4,3.);
+  float cycle=min(uWorkPass,3.);
   float passIndex=min(2.,floor(cycle));
   float f=cycle-passIndex;
   return vec4(f,passIndex,smoothstep(.145,.285,f),smoothstep(.655,.79,f));
@@ -529,7 +530,7 @@ vec2 workMachine(vec3 p){
 
 const float WorkTruckYaw=-.44;
 float workTruckTravel(){
-  float drive=max(0.,uTime-22.3);
+  float drive=max(0.,uWorkPass-3.4);
   return drive*2.8-2.8*(1.-exp(-drive));
 }
 vec3 workTruckPosition(){

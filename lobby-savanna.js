@@ -24,11 +24,11 @@
     const y = v => top + v * height;
     const grass = [];
     const herd = [
-      ['buffalo', .49, .485, .245, -1],
-      ['elephant', .195, .555, .345, 1],
-      ['rhino', .805, .56, .31, -1],
-      ['leopard', .66, .71, .28, -1],
-      ['lion', .31, .735, .305, 1]
+      ['buffalo', .533, .425, .245, -1],
+      ['elephant', .189, .57, .345, 1],
+      ['rhino', .815, .57, .31, -1],
+      ['leopard', .721, .738, .28, -1],
+      ['lion', .256, .767, .305, 1]
     ];
 
     function acacia(px, py, size, distant, preview) {
@@ -200,13 +200,14 @@
       for(const [species,u,v,span,direction] of herd) {
         const scale=min(width,height*1.37)*span/200;
         c.save();
-        c.translate(x(u),y(v));
+        const pose=window.savannaPose(species,time);
+        c.translate(x(u)+direction*scale*(pose.offset-16),y(v));
         c.scale(scale,scale);
         oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
         oval(c,0,2,82,9,'#4019227a');
         oval(c,0,0,64,5,'#34171aaf');
         c.scale(direction,1);
-        window.drawSavannaAnimal(c,species,time);
+        window.drawSavannaAnimal(c,species,time,pose);
         c.restore();
       }
       for(const [px,py,size,color] of grass) {

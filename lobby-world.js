@@ -441,6 +441,23 @@
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const size = gl.getUniformLocation(program, 'uSize');
     const time = gl.getUniformLocation(program, 'uTime');
+    // Only the loader clock rests. Each integer is a parked empty bucket;
+    // after the last pass the clock counts seconds for the truck departure.
+    const workPass = world === 7 && gl.getUniformLocation(program, 'uWorkPass');
+    function loaderClock(t) {
+      if (t < 14) return Math.min(1, t / 8);
+      if (t < 34) return 1 + Math.min(1, (t - 14) / 9.5);
+      if (t < 41.5) return 2 + (t - 34) / 7.5;
+      return 3 + t - 41.5;
+    }
+    let contact = '';
+    function soundContact(pass) {
+      const f = pass < 3 ? pass % 1 : 0;
+      const next = f >= .145 && f < .285 ? 'dig' : f >= .655 && f < .79 ? 'dump' : '';
+      if (next === contact) return;
+      contact = next;
+      document.dispatchEvent(new CustomEvent('pond-contact', {detail: next}));
+    }
     const traffic = world === 8 ? {
       positions: new Float32Array(24), braking: new Float32Array(24),
       cars: gl.getUniformLocation(program, 'uCars[0]'),
@@ -567,6 +584,8 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
       gl.uniform1f(time, elapsed);
+      const pass = workPass && loaderClock(elapsed);
+      if (workPass) gl.uniform1f(workPass, pass);
       if (traffic) {
         stripTraffic(elapsed, traffic.positions, traffic.braking);
         gl.uniform4fv(traffic.cars, traffic.positions);
@@ -591,6 +610,7 @@
           gl.bindTexture(gl.TEXTURE_2D,null);
         }
       }
+      if (workPass) soundContact(still ? 0 : pass);
       body.classList.add('world-rendered');
     }
     // Only load maps used by this world. Procedural materials are the fallback
@@ -668,6 +688,7 @@
       anchor = null;
       frame = -1;
       sampledAt = null;
+      if (!active()) soundContact(0);
       if (active()) request = requestAnimationFrame(tick);
       else draw();
     }
@@ -681,6 +702,7 @@
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       lost = true;
+      soundContact(0);
       cancelAnimationFrame(request);
       observer.disconnect();
       listeners.abort();
@@ -701,13 +723,13 @@
   }
 
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=1'), import('./lobby-savanna.js?v=2')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=2'), import('./lobby-savanna.js?v=3')])
       .then(() => window.startSavanna(canvas, motion))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=120', scriptURL))
+  fetch(new URL('lobby-world.frag?v=121', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
