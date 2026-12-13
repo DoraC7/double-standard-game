@@ -2008,7 +2008,11 @@ void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,float model,bool taxi,f
 }
 
 // Multiple cars may overlap on the horizon. Shade the nearest shell just once.
-vec3 vegasFinish(VegasCarHit hit,float d){
+// One pair of amber lanterns per 18 m of pavement, starting at z=0.
+const vec3 stripLamp=vec3(6.18,3.77,0.);
+const vec3 lampTint=vec3(1.,.666,.317);
+float lampSpan(float z){return mod(z-stripLamp.z+9.,18.)-9.;}
+vec3 vegasFinish(VegasCarHit hit,float d,float worldX){
   float worldZ=hit.p.z-hit.originZ+12.;
   vec3 p=hit.p,col;
   float seed=hit.seed,brake=hit.brake;
@@ -2115,6 +2119,14 @@ vec3 vegasFinish(VegasCarHit hit,float d){
     }
     col+=face*(light*(lamp+.27*exp(-length(vec2(wx-.46,y-lensY))*8.))+vec3(.13,.12,.16)*trim);
   }
+  // A broad wash slides along the bonnet, followed by a narrower reflection
+  // on the windscreen as each vehicle moves past a fixed pool of light.
+  float dz=lampSpan(worldZ);
+  float across=abs(worldX)-stripLamp.x;
+  float incident=exp(-.044*across*across-.135*dz*dz);
+  float ridge=vegasLine(wx-.43,.042,.115);
+  float spec=exp(-abs(dz+p.x*sign(worldX)*1.4)*2.15);
+  col+=lampTint*incident*smoothstep(.24,.69,y)*(.13+.26*ridge*spec+.27*spec*(hit.glass?.7:.26));
   return col;
 }
 // The two curbside streams pass the camera in opposite directions. Select
@@ -2204,7 +2216,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     locks=vegasLimb(p,neck+vec2(.066,.15),neck+vec2(.104,.004),.049,aa);
     locks=max(locks,vegasLimb(p,neck+vec2(-.072,.15),neck+vec2(-.084,-.004),.042,aa));
   }
-  float light=exp(-abs(mod(foot.y+10.,18.)-9.)*.85);
+  float light=exp(-abs(lampSpan(foot.y))*.65);
   if(moving&&foot.x>0.)hair=1.;
   float shape=max(hands,max(max(leg,arm),max(max(head,skin),max(torso,shoe))));
   vec3 fabric=mix(vec3(.065,.15,.25),vec3(.66,.156,.118),smoothstep(.24,.56,seed));
@@ -2348,6 +2360,20 @@ vec3 vegasStrip(vec2 uv){
       float lampPools=.28+.72*pow(.5+.5*cos((p.z+3.)*.37),3.);
       vec3 spill=mix(vec3(.24,.045,.095),vec3(.048,.109,.26),step(0.,p.x));
       c+=spill*wet*fresnel*streak*lampPools*exp(-abs(abs(p.x)-4.2)*.51);
+      // The nearest luminaire casts a grazing, irregular highlight on the
+      // asphalt. Resolve the reflected lamp row in mirror space, not at p.z.
+      if(abs(p.x)<5.42&&p.z<6.){
+        float dx=abs(p.x)-stripLamp.x;
+        float dz=lampSpan(p.z);
+        float pool=exp(-.17*dx*dx-.126*dz*dz);
+        c+=lampTint*pool*(.109+.164*wet)*(.49+.74*grit);
+        float reflectedZ=p.z+(p.z-eye.z)*stripLamp.y/eye.y;
+        float along=lampSpan(reflectedZ);
+        float crosswise=(p.x-eye.x)*(1.+stripLamp.y/eye.y)+eye.x
+          -sign(p.x)*stripLamp.x+.9*(aggregate-.35);
+        float glimmer=exp(-2.6*crosswise*crosswise-.067*along*along);
+        c+=lampTint*glimmer*streak*(.084+.29*wet)*smoothstep(.24,.48,aggregate);
+      }
       // Reflect the sign centres across the road plane. Rough aggregate breaks
       // the reflection up much more along the viewing direction than across it.
       vec3 light=p.x<0.?luckySign:oasisSign;
@@ -2390,9 +2416,13 @@ vec3 vegasStrip(vec2 uv){
         float dots=1.-smoothstep(.12,.31,length(fract(p.xz*vec2(10.,12.))-.5));
         c=mix(c,vec3(.30,.222,.114)*(.76+.24*dots),pad*.85);
       }
-      float lightZ=mod(p.z+10.,18.)-9.;
-      vec2 lightOffset=vec2(abs(p.x)-5.95,lightZ);
-      c+=vec3(.23,.142,.077)*exp(-dot(lightOffset,lightOffset)*.36);
+      float lightZ=lampSpan(p.z);
+      vec2 lightOffset=vec2(abs(p.x)-stripLamp.x,lightZ);
+      float lit=exp(-dot(lightOffset,lightOffset)*.201);
+      c+=lampTint*(.19+.19*grain)*lit*(1.-.17*seam);
+      float footplate=length(lightOffset);
+      c*=1.-.76*exp(-footplate*6.);
+      c+=lampTint*.14*vegasLine(footplate-.198,.019,aa*.5);
       // Match the canopy above this pavement, not a repeating screen-space glow.
       float block=floor((3.-p.z)/17.);
       if(block>=0.&&block<2.){
@@ -2427,6 +2457,17 @@ vec3 vegasStrip(vec2 uv){
       if(abs(p.x)<6.23){
         vec2 walker=vegasWalker(p.z,sign(p.x),t);
         vec2 delta=p.xz-vec2(sign(p.x)*5.67,walker.x);
+        // Project the guest away from the lamp. The head is farther from
+        // the receiver than the feet, so the penumbra widens at the tip.
+        vec2 fromLamp=vec2(sign(p.x)*(5.67-stripLamp.x),lampSpan(walker.x));
+        if(abs(fromLamp.y)<4.35){
+          float height=1.34*(.87+.18*walker.y);
+          vec2 shadowVector=fromLamp*(height/(stripLamp.y-.17-height));
+          float u=clamp(dot(delta,shadowVector)/dot(shadowVector,shadowVector),0.,1.);
+          float radius=.12+.12*u;
+          float shade=1.-smoothstep(radius*.4,radius+.048,length(delta-u*shadowVector));
+          c*=1.-.52*shade*(1.-smoothstep(1.5,4.35,abs(fromLamp.y)))*(1.-smoothstep(22.,26.,-walker.x));
+        }
         if(abs(delta.y)<.93){
           float shade=.45*exp(-dot(delta*vec2(4.9,2.7),delta*vec2(4.9,2.7)));
           for(int i=0;i<2;i++){
@@ -2536,23 +2577,46 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
-  // Street lamps stand just behind the curb, in front of the hotel podiums.
-  for(int side=0;side<2;side++){
-    float dir=side==0?-1.:1.;
-    float px=dir*5.95;
-    float d=(px-eye.x)/ray.x;
-    if(d>0.&&d<depth){
-      vec3 p=eye+ray*d;
-      if(p.z<6.&&p.z>-72.){
-        float z=mod(p.z+10.,18.)-9.;
-        float aa=max(.018,d/uSize.y);
-        float pole=vegasLine(z,.067,aa)*smoothstep(.17,.23,p.y)*(1.-smoothstep(3.7,3.88,p.y));
-        float housing=vegasLine(z,.30,aa)*vegasLine(p.y-3.83,.09,aa);
-        float bulb=vegasLine(z,.22,aa)*vegasLine(p.y-3.77,.037,aa);
-        c=mix(c,vec3(.12,.105,.10),max(pole,housing));
-        float halo=exp(-length(vec2(z*.62,p.y-3.77))*3.5);
-        c+=vec3(1.,.69,.33)*(bulb+halo*.45);
-      }
+  // Face the lamps down the avenue. The flared base, bronze crossarm,
+  // tapered milk glass and pointed caps share one depth at each post.
+  if(abs(ray.x)*depth>stripLamp.x-abs(eye.x)-1.14){
+    float side=sign(ray.x);
+    float reach=stripLamp.x-side*eye.x;
+    float across=abs(ray.x)/(-ray.z);
+    for(int i=0;i<4;i++){
+      float ahead=eye.z-stripLamp.z+18.*float(i);
+      float d=ahead/(-ray.z);
+      float x=ahead*across-reach;
+      if(d>=depth||x>1.14)break;
+      if(x< -1.14)continue;
+      float y=eye.y+ray.y*d;
+      if(y<.155||y>4.93)continue;
+      float aa=max(.011,d/uSize.y*1.09);
+      float ax=abs(x);
+      float base=1.-smoothstep(.36,.66,y);
+      float width=.047+.073*base+.018*(1.-smoothstep(.5,3.5,y));
+      float post=vegasLine(x,width,aa)*smoothstep(.154,.19,y)*(1.-smoothstep(3.71,3.82,y));
+      float collar=max(vegasLine(y-.28,.054,aa),vegasLine(y-3.26,.057,aa))*vegasLine(x,width+.039,aa);
+      float arm=vegasLine(y-3.43,.031,aa)*vegasLine(x,.397,aa);
+      arm=max(arm,vegasLine(y-3.09-ax*.90,.022,aa)*vegasLine(x,.354,aa));
+      float h=y-stripLamp.y;
+      float offset=ax-.348;
+      float box=vegasLine(offset,.132+.098*clamp(h,-.225,.225),aa);
+      float frame=box*vegasLine(h,.231,aa);
+      float cap=vegasLine(h-.245,.036,aa)*vegasLine(offset,.193,aa);
+      cap=max(cap,vegasLine(abs(offset)*.77+h-.411,.074,aa)*vegasLine(h-.352,.08,aa));
+      float socket=vegasLine(offset,.072,aa)*vegasLine(h+.286,.071,aa);
+      float bronze=max(max(arm,collar),max(post,max(frame,max(cap,socket))));
+      vec3 metal=vec3(.058,.039,.046)+lampTint*(.11+.19*base)*vegasLine(x+.024,.012,aa);
+      float bevel=vegasLine(h-.224,.013,aa)+vegasLine(h+.218,.012,aa);
+      metal+=lampTint*(.32*collar+.15*arm+.11*cap+.22*socket+.32*bevel*box);
+      c=mix(c,metal,bronze);
+      float pane=vegasLine(offset,.106+.09*clamp(h,-.2,.2),aa*.72)*vegasLine(h,.199,aa*.73);
+      float halo=exp(-length(vec2(offset,h*.88))*4.6);
+      float glow=1.-smoothstep(.012,.19,length(vec2(offset,h*.82)));
+      float bar=vegasLine(abs(offset)-.066,.011,aa*.7);
+      c+=mix(vec3(.86,.47,.14),vec3(1.,.91,.71),glow)*pane*(1.-bar*.56)+lampTint*.38*halo;
+      if(bronze>.5)depth=d;
     }
   }
   // Stagger the two rows so the near crowns frame rather than hide the signs.
@@ -2792,7 +2856,7 @@ vec3 vegasStrip(vec2 uv){
         vegasVehicle(eye-vec3(x,0.,z),ray,front,seed,model,taxi,brake,depth,c,hit);
       }
     }
-    if(hit.model>=0.)c=vegasFinish(hit,depth);
+    if(hit.model>=0.)c=vegasFinish(hit,depth,eye.x+ray.x*depth);
   }
   if(roadVisible&&abs(asphalt-depth)<.001){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
