@@ -2933,6 +2933,8 @@ vec3 vegasStrip(vec2 uv){
         float z=uCars[car][lane];
         float brake=uBrakes[car][lane];
         float offset=z-roadPoint.z;
+        bool taxi=(lane==2&&car==0)||(lane==3&&car==1);
+        float model=taxi?1.:mod(float(car+lane)-floor(float(lane)*.5),3.);
         if(lit&&abs(offset)<9.8){
           vec2 under=max(vec2(across-.54,abs(offset)-1.17),0.);
           if(abs(asphalt-depth)<.001)c*=1.-.82*exp(-dot(under,under)*9.);
@@ -2942,14 +2944,23 @@ vec3 vegasStrip(vec2 uv){
           float behind=-ahead-2.92;
           float tail=smoothstep(0.,.32,behind)*(1.-smoothstep(.6,2.8,behind))
             *(1.-smoothstep(.22,.92,across));
-          float track=vegasLine(across-.46,.06,.35);
-          lampSpill+=vec3(.19,.167,.122)*pool*(.79+.54*track)
-            +vec3(.19,.022,.037)*tail*(.66+1.33*brake)*(.61+.93*track);
+          lampSpill+=vec3(.161,.143,.106)*pool
+            +vec3(.14,.016,.025)*tail*(.66+1.33*brake);
+          // Extend the viewing ray below the street to the two virtual lenses.
+          // Rough aggregate breaks up the image; the diffuse beam stays on axis.
+          float h=front?.46:.491;
+          if(model>1.5)h=front?.54:.559;
+          vec2 mirror=roadPoint.xz+(roadPoint.xz-eye.xz)*(h/eye.y);
+          float lateral=abs(mirror.x-x+.21*(aggregate-.35))-.46;
+          float longitudinal=mirror.y-z-1.46;
+          float spread=.13+.008*min(asphalt,23.);
+          vec2 delta=vec2(lateral/spread,longitudinal/(.61+.074*asphalt));
+          float glint=exp(-dot(delta,delta))*smoothstep(1.39,1.87,-offset)
+            *(1.-smoothstep(7.,9.8,-offset));
+          lampSpill+=glint*(front?vec3(.68,.59,.43):vec3(.52,.026,.042)*(.68+1.45*brake));
         }
         if(!canHit||z<eye.z+ray.z*range.y-1.46||z>eye.z+ray.z*range.x+1.46)continue;
-        bool taxi=(lane==2&&car==0)||(lane==3&&car==1);
         float seed=hash(vec2(float(car+lane*6)+4.,s));
-        float model=taxi?1.:mod(float(car+lane)-floor(float(lane)*.5),3.);
         vegasVehicle(eye-vec3(x,0.,z),ray,front,seed,model,taxi,brake,depth,c,hit);
       }
     }
@@ -2957,7 +2968,10 @@ vec3 vegasStrip(vec2 uv){
   }
   if(roadVisible&&abs(asphalt-depth)<.001){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
-    c+=lampSpill*wet;
+    float tracks=abs(mod(abs(roadPoint.x)-.11,2.4)-1.2);
+    float polish=1.-smoothstep(.035,.27,abs(tracks-.49));
+    c*=1.-.093*polish*(1.-smoothstep(9.,32.,asphalt));
+    c+=lampSpill*wet*(.88+.32*polish);
     c*=clamp(1.+(aggregate-.35)*2.55,.47,1.75);
   }
   // A shallow urban light dome softens the distant horizon without bleaching the foreground.
