@@ -2928,24 +2928,35 @@ vec3 vegasStrip(vec2 uv){
     }
     vec2 tower=p.xy-vec2(-7.7,0.);
     // The observation tower has a tapered shaft, stacked viewing decks and an antenna.
-    float shaftWidth=mix(.59,.20,smoothstep(2.,17.,tower.y));
+    float shaftWidth=mix(.74,.38,smoothstep(2.,17.,tower.y));
     float shaft=vegasLine(tower.x,shaftWidth,aa)*step(0.,tower.y)*step(tower.y,18.);
     float side=tower.x/shaftWidth;
     float uplight=.47+.42*smoothstep(10.,17.,tower.y);
     vec3 concrete=mix(vec3(.13,.10,.15),vec3(.84,.60,.37),smoothstep(-.2,.9,side));
     concrete+=vec3(.37,.39,.54)*vegasLine(side+.64,.16,aa/shaftWidth);
+    // Outboard piers converge into the core below the lookout.
+    float rise=smoothstep(1.,15.6,tower.y);
+    float pierX=mix(2.15,.31,rise);
+    float pier=vegasLine(abs(tower.x)-pierX,.19,aa)*step(0.,tower.y)*step(tower.y,17.7);
+    vec3 stone=mix(vec3(.37,.39,.56),vec3(.95,.72,.44),step(0.,tower.x));
+    c=mix(c,stone*(.42+.54*rise),pier);
+    concrete*=1.-.52*vegasLine(side-.14,.12,aa/shaftWidth);
     c=mix(c,concrete*uplight,shaft);
     // A splayed concrete collar carries the gold restaurant and glazed lookout.
     vec2 qDeck=vec2(abs(tower.x),tower.y-18.4);
-    float span=1.53-max(0.,-qDeck.y-.17)*1.05-max(0.,qDeck.y-.35)*1.4;
-    float deck=vegasLine(qDeck.x,max(.01,span),aa)*vegasLine(qDeck.y,1.02,aa);
+    float span=1.76-max(0.,-qDeck.y-.17)*.96-max(0.,qDeck.y-.35)*1.4;
+    float deck=vegasLine(qDeck.x,max(.01,span),aa)*vegasLine(qDeck.y+.18,1.23,aa);
     float glass=vegasLine(qDeck.y-.10,.20,aa*.55);
     float ribs=vegasLine(fract(tower.x*2.7)-.5,.065,aa*1.1);
     float cornice=vegasLine(qDeck.y+.21,.046,aa)+vegasLine(qDeck.y-.42,.044,aa);
     vec3 shellColor=mix(vec3(.17,.105,.16),vec3(.91,.54,.23),smoothstep(-1.,-.18,qDeck.y));
-    shellColor=mix(shellColor,vec3(.36,.54,.83)*(1.-.62*ribs),glass);
+    shellColor=mix(shellColor,vec3(.23,.54,.91)*(1.-.76*ribs),glass);
     c=mix(c,shellColor+vec3(.99,.66,.31)*cornice,deck);
-    c+=vec3(.45,.17,.04)*exp(-dot(qDeck,qDeck)*.39);
+    c+=vec3(.17,.066,.018)*exp(-dot(qDeck,qDeck)*.39);
+    float crown=vegasLine(qDeck.x,.47,aa)*vegasLine(qDeck.y-1.18,.20,aa);
+    c=mix(c,vec3(.41,.37,.47),crown);
+    float mast=vegasLine(tower.x,.17,aa)*vegasLine(qDeck.y-2.06,.71,aa);
+    c=mix(c,vec3(.51,.38,.32),mast);
     float aerial=vegasLine(tower.x,.049,aa*.72)*step(19.3,tower.y)*step(tower.y,23.6);
     float tip=length(tower-vec2(0.,23.6));
     c+=vec3(.87,.65,.48)*aerial*.83+vec3(1.,.09,.03)*exp(-tip*3.1);
