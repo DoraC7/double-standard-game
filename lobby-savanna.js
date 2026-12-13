@@ -31,7 +31,7 @@
       ['lion', .31, .735, .305, 1]
     ];
 
-    function acacia(px, py, size, distant) {
+    function acacia(px, py, size, distant, preview) {
       const c = land;
       c.save();
       c.translate(px, py);
@@ -52,6 +52,10 @@
         c.lineTo(0,-47);
         c.fill();
         for (let j = 0; j < 6; j++) {
+          if (preview) {
+            random();
+            continue;
+          }
           c.strokeStyle = dark;
           c.lineWidth = 1;
           c.beginPath();
@@ -62,13 +66,14 @@
         for (let j = 0; j < (distant ? 8 : 95); j++) {
           const dx = random()*46-23, rise = random()*13;
           const color = distant ? dark : rise > 11 ? '#977034' : rise > 7 ? '#625427' : '#393822';
-          oval(c,end+dx,dy-rise+dx*dx*.009,random()*7+2,2+random()*3,color);
+          const rx=random()*7+2, ry=2+random()*3;
+          if (!preview || j%5===0) oval(c,end+dx,dy-rise+dx*dx*.009,rx,ry,color);
         }
       }
       c.restore();
     }
 
-    function landscape() {
+    function* landscape(preview) {
       seed = 463;
       grass.length = 0;
       const c = land;
@@ -94,13 +99,18 @@
         c.lineTo(w,horizon);
         c.fill();
       });
-      for(let i=0;i<42;i++) acacia(random()*w,horizon,unit*(.012+random()*.055),true);
+      for(let i=0;i<42;i++) {
+        if (!preview && i%7===0) yield;
+        acacia(random()*w,horizon,unit*(.012+random()*.055),true,preview);
+      }
       c.fillStyle = vertical(horizon,y(1.18),'#ffc855','#db8a36','#b9612d','#623222','#312129','#171622');
       c.fillRect(0,horizon-1,w,h);
       for(let i=0;i<3100;i++) {
-        const d = random();
-        oval(c,random()*w,horizon+d*d*height,unit*random()*.09,.4+d*2,
-          random()>.48?'#ffda742e':'#52211a24');
+        if (!preview && i%400===0) yield;
+        // Sample the same sequence for both passes so the details line up.
+        const d=random(), px=random()*w, radius=unit*random()*.09;
+        const tint=random()>.48?'#ffda742e':'#52211a24';
+        if (!preview || i%8===0) oval(c,px,horizon+d*d*height,radius,.4+d*2,tint);
       }
       // A shallow inlet, with broken reflections of the western sky.
       c.save();
@@ -119,20 +129,27 @@
         c.fillRect(p,random()*76-35,random()*26,random()*2);
       }
       c.restore();
-      acacia(x(-.54),y(.51),unit*.52);
-      acacia(x(.95),y(.45),unit*.343);
-      acacia(x(.024),y(.42),unit*.213);
+      if (!preview) yield;
+      acacia(x(-.54),y(.51),unit*.52,false,preview);
+      if (!preview) yield;
+      acacia(x(.95),y(.45),unit*.343,false,preview);
+      if (!preview) yield;
+      acacia(x(.024),y(.42),unit*.213,false,preview);
       c.fillStyle=glow;
       c.fillRect(0,0,w,y(.81));
       oval(c,sun,sy,unit*.068,unit*.068,'#ffffef');
       // Tufts grow larger and more closely spaced towards the viewer.
       for(let i=0;i<2200;i++) {
+        if (!preview && i%160===0) yield;
         const px=random()*w, d=random(), py=y(.525)+d*(h-y(.525));
         const near = py>y(.79);
         const size=unit*(near?.024:.006)*(random()+.35)*(1+d*3);
         const tint=random()>.6 ? (near?'#c88938':'#ffdd74') : (near?'#3e261d':'#8d481f');
         if (near && i%11===0) grass.push([px,py,size,tint]);
-        else tuft(c,px,py,size,tint,random()*.4);
+        else {
+          const wind=random()*.4;
+          if (!preview || i%8===0) tuft(c,px,py,size,tint,wind);
+        }
       }
       c.fillStyle = vertical(y(.76),y(1.35),'#190e1d00','#21122199','#151323e6');
       c.fillRect(0,y(.76),w,h);
@@ -197,6 +214,23 @@
       }
     }
 
+    // Paint all five animals immediately. Refine the offscreen cache between
+    // frames, never copying a partially rebuilt landscape to the visible canvas.
+    let refining=false, revision=0;
+    function refine(key, steps) {
+      if (revision!==key) return;
+      const deadline=performance.now()+6;
+      do {
+        if (steps.next().done) {
+          refining=false;
+          draw();
+          playback();
+          return;
+        }
+      } while (performance.now()<deadline);
+      requestAnimationFrame(()=>refine(key,steps));
+    }
+
     function resize() {
       w=canvas.clientWidth || innerWidth;
       h=canvas.clientHeight || innerHeight;
@@ -215,8 +249,12 @@
       cache.width=canvas.width=Math.round(w*ratio);
       cache.height=canvas.height=Math.round(h*ratio);
       for(const c of [land,ctx]) c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
-      landscape();
+      cancelAnimationFrame(frame);
+      refining=true;
+      landscape(true).next();
       draw();
+      const steps=landscape(false), id=++revision;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>refine(id,steps)));
     }
     function tick(now) {
       if(previous===null) previous=now;
@@ -230,9 +268,19 @@
     function playback() {
       cancelAnimationFrame(frame);
       previous=null;
-      if(!motion.matches && !document.hidden && !document.body.classList.contains('arcade-still')) frame=requestAnimationFrame(tick);
+      if(!refining && !motion.matches && !document.hidden && !document.body.classList.contains('arcade-still')) frame=requestAnimationFrame(tick);
     }
     document.body.classList.add('world-rendered');
+    // Keep the automatic opening above the herd; replay still uses the full poster.
+    const cast=poster?.querySelector('svg');
+    if (cast) {
+      cast.style.transformOrigin='top center';
+      cast.style.transform='scale(.32)';
+      document.querySelector('#opening-replay')?.addEventListener('click',()=>{
+        cast.style.transform='';
+        cast.style.transformOrigin='';
+      },{once:true});
+    }
     resize();
     window.addEventListener('resize',resize);
     if(poster && window.ResizeObserver) new ResizeObserver(resize).observe(poster);
