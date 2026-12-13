@@ -113,6 +113,25 @@
       light.addColorStop(1, color + '00');
       rect(x-radius, y-radius, radius*2, radius*2, light);
     }
+    // Broken ridgelines above the valley. The more distant range catches
+    // the glow of the city; the nearer one retains a darker silhouette.
+    for (let layer = 0; layer < 2; layer++) {
+      const rock = ctx.createLinearGradient(0, 344, 0, 429);
+      rock.addColorStop(0, layer ? '#151127' : '#312039');
+      rock.addColorStop(1, layer ? '#452138' : '#693541');
+      ctx.beginPath();
+      ctx.moveTo(0, 460);
+      for (let x = 0; x <= 1024; x++) {
+        const u = x + layer*87;
+        const ridge = 371 + layer*24 + 9*Math.sin(u*.033) + 5*Math.sin(u*.092)
+          + 2.3*Math.cos(u*.25) + 1.3*Math.sin(u*.61) + .6*Math.cos(u*1.47);
+        ctx.lineTo(x, ridge);
+      }
+      ctx.lineTo(1024, 460);
+      ctx.closePath();
+      ctx.fillStyle = rock;
+      ctx.fill();
+    }
     // Sodium-lit valley and low buildings, leaving a sightline to the hills.
     const haze = ctx.createLinearGradient(0, 359, 0, 465);
     haze.addColorStop(0, '#ff684000');
@@ -126,6 +145,30 @@
         if (random() < .58) rect(x+random()*2, y, 1.6, 1.1, random()<.8 ? '#ffad57' : '#99b4ff');
       }
     }
+
+    // A separate seed keeps the existing hotels and distant traffic stable.
+    // Two receding rows of low-rise buildings frame the valley sightline.
+    const savedSeed = state;
+    for (let layer = 0; layer < 2; layer++) {
+      const base = 440 + layer*6;
+      for (let x = 207; x < 819;) {
+        const width = 6 + Math.floor(random()*14);
+        const rise = Math.min(1, Math.abs(x-512)/58);
+        const top = base - 9 - Math.floor((9+rise*36)*random()) - 7*layer;
+        const wall = layer ? '#291e35' : '#493047';
+        rect(x, top, width, base-top, wall);
+        rect(x+width*.73, top, width*.27, base-top, layer ? '#151329' : '#39273e');
+        rect(x+width*.18, top-3, width*.38, 3, wall);
+        if (width > 12) rect(x, top, width, 1, layer ? '#ffad77ad' : '#ac99db88');
+        for (let y = top+3; y < base; y += 4) {
+          for (let col = x+1; col < x+width-1; col += 3) {
+            if (random() < .4) rect(col, y, 1.4, 1, layer ? '#ffb377bd' : '#ffd6a978');
+          }
+        }
+        x += width + 1;
+      }
+    }
+    state = savedSeed;
 
     // Stepped casino wings: shaded end walls, lit cornices and vertical fins.
     function hotel(x, y, width, trim, step) {
