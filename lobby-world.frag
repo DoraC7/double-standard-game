@@ -2327,6 +2327,23 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
 }
 // The first palms sit in flush tree grates, staggered across the two pavements.
 const vec2 palmRow=vec2(-5.8,.8);
+vec2 palmWind(vec2 q,float t,float seed){
+  float phase=t*.91+seed*6.;
+  q.x+=.047*sin(phase+q.y*2.)*q.y;
+  q.y+=.056*sin(phase+q.x*3.)*q.x;
+  q.x+=.019*sin(phase*2.3+q.x*8.+q.y*5.)*dot(q,q);
+  return q;
+}
+// Intersect the ray back to each lantern with the lower trunk. At the
+// trunk plane, the apparent lantern radius grows with the blocked fraction.
+float palmOcclusion(vec2 tree,vec2 toLamp,float aa){
+  vec2 ray=toLamp-tree;
+  float u=clamp(-dot(tree,ray)/dot(ray,ray),0.,1.);
+  float radius=.15-.045*u;
+  float blur=aa+.13*u;
+  return (1.-smoothstep(radius-blur,radius+blur,length(tree+ray*u)))
+    *(1.-smoothstep(.62,.9,u));
+}
 const vec3 luckySign=vec3(-6.32,5.46,-12.9);
 const vec3 oasisSign=vec3(6.32,5.28,-5.38);
 vec3 vegasSky(vec3 eye,vec3 ray,float t){
@@ -2461,6 +2478,24 @@ vec3 vegasStrip(vec2 uv){
       float lightZ=lampSpan(p.z);
       vec2 lightOffset=vec2(abs(p.x)-stripLamp.x,lightZ);
       float lit=exp(-dot(lightOffset,lightOffset)*.201);
+      vec2 tree=vec2(abs(p.x)-6.45,p.z-(p.x<0.?palmRow.x:palmRow.y));
+      if(abs(tree.y)<3.2&&abs(tree.x)<2.4){
+        // High hotel lighting reaches the pavement from above and outside
+        // the row. Only shade this ambient layer, never the lower lamps.
+        float seed=hash(vec2(6.,sign(p.x)));
+        float h=5.32+1.14*seed;
+        vec2 q=(tree-vec2(.15,0.)+vec2(.14,.06)*(h-.17))/(1.70+.26*seed);
+        if(max(abs(q.x),abs(q.y))<1.){
+          q=palmWind(q,t,seed);
+          c*=1.-.25*texture2D(uPalm,.5+q*vec2(.5,-.5),2.).a;
+        }
+        if(lit>.01){
+          vec2 post=tree-lightOffset;
+          vec2 arm=vec2(.348,0.);
+          float shade=palmOcclusion(tree,post-arm,aa)+palmOcclusion(tree,post+arm,aa);
+          lit*=1.-.46*shade*(1.-smoothstep(2.4,3.2,abs(tree.y)));
+        }
+      }
       c+=lampTint*(.19+.19*grain)*lit*(1.-.17*seam);
       float footplate=length(lightOffset);
       c*=1.-.76*exp(-footplate*6.);
@@ -2487,7 +2522,6 @@ vec3 vegasStrip(vec2 uv){
           }
         }
       }
-      vec2 tree=vec2(abs(p.x)-6.45,p.z-(p.x<0.?palmRow.x:palmRow.y));
       if(abs(tree.x)<1.15&&abs(tree.y)<1.15){
         float dist=length(tree);
         float boxEdge=max(abs(tree.x),abs(tree.y));
@@ -2745,10 +2779,7 @@ vec3 vegasStrip(vec2 uv){
       vec2 q=(p-vec2(.15*dir,h))/(1.70+.26*seed);
       if(max(abs(q.x),abs(q.y))<1.07){
         q.x*=dir;
-        float phase=t*.91+seed*6.;
-        q.x+=.047*sin(phase+q.y*2.)*q.y;
-        q.y+=.056*sin(phase+q.x*3.)*q.x;
-        q.x+=.019*sin(phase*2.3+q.x*8.+q.y*5.)*dot(q,q);
+        q=palmWind(q,t,seed);
         vec4 fan=texture2D(uPalm,.5+q*vec2(.5,-.5));
         float uplight=smoothstep(-.22,.75,-q.y);
         vec3 leaves=fan.rgb*mix(vec3(.57,.68,.68),vec3(1.68,1.31,.66),uplight);
