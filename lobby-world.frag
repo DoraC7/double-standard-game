@@ -1736,28 +1736,59 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
     float pier=vegasLine(v-.48,.026,aa*.52);
     float cove=exp(-abs(h-top+.16)*4.3);
     float rim=vegasLine(opening-.027,.012,aa*.52);
-    float shelf=vegasLine(h-.42,.027,aa)+vegasLine(h-1.29,.024,aa);
-    float mullion=vegasLine(v,.018,aa*.51);
-    float pendant=exp(-length(vec2(back*2.6,(h-1.41)*1.6))*6.);
+    float mullion=vegasLine(v,.013,aa*.51);
     vec3 stone=modern?vec3(.067,.088,.13):vec3(.25,.14,.095);
     vec3 gold=modern?vec3(.37,.74,.96):vec3(1.,.61,.24);
     col=stone*(.62+.55*pier+.28*cove);
     float display=hash(vec2(floor(cell.x),lo.z));
-    vec3 shop=mix(vec3(.078,.046,.068),gold,(.1+.41*cove)*(.49+.51*display));
-    shop+=vec3(.96,.61,.32)*(pendant+.10*shelf)*fine;
-    // Recessed, backlit display niches: the contents shift behind the
-    // mullions rather than sliding with the camera like painted highlights.
-    float niche=vegasLine(back,.26,aa)*vegasLine(h-.93,.53,aa);
-    float item=vegasLine(abs(back)-.13,.062,aa)*vegasLine(h-.84,.19+.21*display,aa);
-    float plinth=vegasLine(h-.58,.065,aa);
-    vec3 accent=mix(vec3(.86,.32,.14),vec3(.23,.44,.78),display);
-    shop+=niche*(accent*(.12+.38*item)+vec3(.31,.19,.11)*plinth)*fine;
-    shop*=1.-.56*mullion;
+    // Panes reflect the opposite frontage. The reflected ray meets a
+    // virtual wall across the boulevard, not the wall inside this shop.
+    float run=(endWall?ray.x:ray.z)/max(.15,abs(endWall?ray.z:ray.x));
+    float mirror=u+run*14.;
+    float reflected=h+ray.y*14./max(.15,abs(endWall?ray.z:ray.x));
+    vec3 opposite=modern?vec3(.97,.18,.39):vec3(.16,.55,1.);
+    float blue=exp(-abs(reflected-2.4)*1.7)*(.63+.37*cos(mirror*1.7));
+    float strip=vegasLine(fract(mirror*.18)-.5,.027,.07)*smoothstep(.0,2.,reflected);
+    vec3 shop=mix(vec3(.066,.037,.049),gold,(.08+.34*cove)*(.49+.51*display));
+    if(fine>0.){
+      // Alternate chandelier bays with pairs of pendant lamps. A dark
+      // pedestal and lit plinth anchor the display behind the glazing.
+      float lampX=display>.48?abs(back)-.183:back;
+      float lampY=h-1.26-.22*display;
+      float cord=vegasLine(lampX,.006,aa*.45)*smoothstep(.06,.12,lampY);
+      float shade=vegasLine(lampX,.084-.32*clamp(lampY,-.09,.09),aa*.6)
+        *vegasLine(lampY,.086,aa*.6);
+      float pool=exp(-abs(lampX)*8.-abs(lampY)*4.);
+      float plinth=vegasLine(back,.29,aa)*vegasLine(h-.54,.043,aa);
+      float stand=vegasLine(back,.211,aa)*vegasLine(h-.32,.16,aa);
+      float vase=vegasLine(back,.037+.06*exp(-abs(h-.74)*12.),aa*.5)
+        *vegasLine(h-.79,.19,aa);
+      vec3 enamel=mix(vec3(.68,.16,.08),vec3(.08,.34,.53),display);
+      shop*=1.-fine*(.65*stand+.78*cord);
+      shop+=fine*(vec3(1.,.73,.37)*(.34*pool+.78*shade+.41*plinth)
+        +vase*enamel*(.56+.42*cos(back*46.+1.)));
+    }
+    shop+=opposite*(.22*blue+.16*strip);
+    shop*=1.-.78*mullion;
     shop+=gold*.32*vegasLine(v-.048,.011,aa*.43)*vegasLine(h-.86,.15,aa)*fine;
     col=mix(col,shop,inside)+gold*(.49*rim+.085*exp(-abs(opening)*9.));
     col+=gold*vegasLine(h-2.26,.035,aa)*.45;
     float frieze=vegasLine(h-2.69,.29,aa);
-    float fan=vegasLine(abs(h-2.69)+.63*v-.24,.014,aa*.48);
+    // Scalloped bronze fanlights set into the stone panels.
+    vec2 trans=vec2(q.x*.76,h-2.52);
+    float radius=length(trans);
+    float fan=vegasLine(radius-.271,.015,aa*.55);
+    fan+=vegasLine(abs(trans.y)-abs(trans.x)*1.42,.013,aa)*fine;
+    fan+=vegasLine(q.x,.014,aa)*fine;
+    fan*=smoothstep(2.48,2.55,h)*(1.-smoothstep(.27,.30,radius));
+    if(!modern){
+      float joint=vegasLine(fract(h*3.6)-.5,.035,aa*1.8);
+      col*=1.-.29*joint*(1.-inside)*fine;
+      float cap=vegasLine(h-1.65,.061,aa)+vegasLine(h-.28,.12,aa);
+      col+=gold*vegasLine(v-.47,.094,aa)*(.28*cap+.12*pier);
+      col+=gold*vegasLine(v,.046,aa)*vegasLine(h-2.15,.109,aa)*.37;
+      col+=gold*.22*vegasLine(h-2.49,.02,aa);
+    }
     float rib=vegasLine(abs(v-.21)-.08,.012,aa*.45);
     col+=gold*frieze*(modern?rib:fan)*.26*fine;
     col+=gold*.21*vegasLine(h-3.08,.019,aa);
@@ -1781,23 +1812,51 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
     col+=vec3(.105,.142,.19)*vegasLine(v-.431,.012,aa*.4)*fine;
     col+=neon*.35*vegasLine(q.y+.406,.012,aa*.48)*(1.-step(1.,mod(floor(cell.y),3.)));
   }else{
-    // Recessed arched windows and floodlit limestone pilasters.
-    float arch=max(max(v-.278,-q.y-.29),length(vec2(v,max(0.,q.y-.077)))-.278);
+    // The central loggia and the two wings have different window orders.
+    // Repeat the stone string course every three storeys, not every room.
+    float axis=abs(floor(cell.x)+.5-.5*bays);
+    float tier=mod(floor(cell.y),3.);
+    bool suite=axis<1.1;
+    bool roundTop=suite || tier>1.5;
+    float width=suite?.342:.273;
+    float foot=suite?-.39:-.252;
+    float head=roundTop?length(vec2(v,max(0.,q.y-.036)))-width:max(v-width,q.y-.258);
+    float arch=max(foot-q.y,head);
     float opening=1.-smoothstep(-aa,aa,arch);
-    float casing=vegasLine(arch-.046,.018,aa*.56);
-    float column=smoothstep(.35,.42,v);
+    float casing=vegasLine(arch-.041,.017,aa*.56);
+    float column=smoothstep(.363,.436,v);
     float uplight=exp(-abs(mod(cell.y+.5,3.)-1.)*1.25);
-    vec3 stone=vec3(.32,.202,.146)*(.47+.53*uplight);
-    col=stone*(.69+.55*column+.69*casing);
-    float mullion=vegasLine(q.x,.019,aa*.54);
+    vec3 stone=vec3(.35,.229,.162)*(.46+.58*uplight);
+    float groove=vegasLine(v-.416,.015,aa*.5);
+    float seam=vegasLine(fract(cell.y*4.)-.5,.032,aa*2.);
+    col=stone*(.79+.39*column+.77*casing-.47*groove-.23*seam*fine);
+    col+=vec3(.63,.39,.19)*column*uplight*(suite?.25:.55);
+    // The jamb and soffit occlude the inside in the direction of the view.
+    float reveal=max(abs(q.x+clamp(slope,-2.,2.)*.047)-width,arch+.024);
+    float glass=1.-smoothstep(-aa,aa,reveal);
+    float mullion=vegasLine(suite?v-.117:q.x,.015,aa*.54);
+    float crossbar=vegasLine(q.y-(roundTop?.067:.16),.015,aa*.5);
     vec3 lamp=mix(vec3(1.,.60,.29),vec3(.66,.72,.85),step(.87,room));
-    vec3 inside=vec3(.024,.023,.048)+lamp*light*interior;
-    col=mix(col,inside*(1.-.66*mullion),opening);
-    col+=vec3(.68,.41,.19)*column*uplight*.53;
-    float sill=vegasLine(q.y+.33,.029,aa*.6);
-    col+=vec3(.26,.17,.09)*sill*(1.-.83*column);
-    float bracket=vegasLine(v-.28,.032,aa*.5)*vegasLine(q.y+.408,.05,aa*.5);
-    col+=vec3(.14,.096,.067)*bracket*fine;
+    float shade=vegasLine(back-.14,.069,aa)*vegasLine(q.y+.057,.046,aa);
+    vec3 inside=vec3(.026,.028,.054)+lamp*light*(interior+.66*shade*fine);
+    inside+=neon*(.028+.068*max(0.,-q.y))*(1.-light);
+    inside*=1.-.72*max(mullion,crossbar);
+    col=mix(col,mix(stone*.28,inside,glass),opening);
+    float ledge=vegasLine(q.y-foot+.035,.027,aa*.6)*(1.-.77*column);
+    col+=vec3(.32,.217,.122)*ledge;
+    if(suite || tier<.5){
+      // Wrought iron guards with a continuous brass handrail.
+      float rail=vegasLine(q.y+.158,.018,aa*.6);
+      float baluster=vegasLine(fract(q.x*10.+.5)-.5,.088,aa*5.)*fine;
+      float grille=baluster*vegasLine(q.y+.277,.12,aa);
+      col=mix(col,vec3(.053,.034,.028),max(grille,rail)*.92);
+      col+=vec3(.43,.255,.096)*vegasLine(q.y+.141,.008,aa*.47);
+    }
+    if(tier<.5){
+      float course=vegasLine(q.y+.45,.046,aa*.58);
+      col=mix(col,vec3(.50,.306,.148),course*.83);
+      col*=1.-.51*vegasLine(q.y+.382,.023,aa*.58);
+    }
   }
   if(!modern)col*=.92+.15*bandNoise(vec2(u,p.y)*14.,aa*14.);
   if(endWall)col*=.76;
