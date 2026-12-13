@@ -2435,6 +2435,8 @@ vec3 vegasStrip(vec2 uv){
         vec2 pool=vec2((abs(p.x)-inner+1.05)*.82,(p.z-entrance)*.57);
         float spill=exp(-dot(pool,pool))*(1.-smoothstep(inner,inner+.10,abs(p.x)));
         c+=vec3(.28,.153,.061)*spill*(.7+.3*grain);
+        float postDistance=length(vec2(abs(p.x)-max(inner-1.82,6.12),abs(p.z-entrance)-1.32));
+        c*=1.-.72*exp(-postDistance*7.);
         if(block==0.){
           for(int i=0;i<2;i++){
             vec2 foot=vegasDropOff(inner,entrance,float(i));
@@ -2525,16 +2527,54 @@ vec3 vegasStrip(vec2 uv){
         float entrance=mix(z,z+12.,mix(.33,.63,kind));
         vec2 span=vec2(dir*(inner-2.15),dir*inner);
         vec3 low=vec3(min(span.x,span.y),2.08,entrance-1.56);
-        vec3 high=vec3(max(span.x,span.y),2.28,entrance+1.56);
+        vec3 high=vec3(max(span.x,span.y),2.55,entrance+1.56);
         float awning=vegasBoxHit(eye,ray,low,high);
         if(awning<depth){
           depth=awning;
           wall.hi.y=0.;
           vec3 pt=eye+ray*awning;
           float aa=max(.018,awning/uSize.y);
-          float trim=vegasLine(pt.y-2.18,.027,aa*.65);
-          float bulbs=vegasLine(fract(pt.z*5.)-.5,.12,min(.25,aa));
-          c=vec3(.105,.055,.045)+vec3(.62,.31,.092)*trim*(.52+.48*bulbs);
+          vec3 accent=side==0?vec3(1.,.23,.095):vec3(.08,.67,.94);
+          bool endFace=abs(pt.z-high.z)<.002;
+          float u=endFace?pt.x-low.x:pt.z-low.z;
+          float h=pt.y-low.y;
+          float bevel=vegasLine(abs(h-.235)-.207,.016,aa*.56);
+          float bulb=vegasLine(abs(h-.235)-.158,.018,aa*.47);
+          float socket=u*7.5;
+          float chase=.73+.27*cos(floor(socket)*.66-uTime*2.8);
+          float lamps=vegasLine(fract(socket)-.5,.127,min(.23,aa*2.));
+          c=vec3(.054,.025,.039)+accent*.11;
+          if(!endFace&&h<.469){
+            float along=side==0?1.-u/3.12:u/3.12;
+            vec2 uv=vec2(along,.625+float(side)*.25-(h-.235)*.44);
+            c=texture2D(uSigns,uv).rgb;
+          }else if(h>.469){
+            float edge=min(abs(pt.x)-inner+2.15,1.56-abs(pt.z-entrance));
+            c=vec3(.073,.049,.079)+accent*.24*exp(-edge*8.);
+            c*=1.-.23*vegasLine(fract(u*3.)-.5,.035,aa);
+          }else{
+            float emblem=vegasLine(abs(u-1.075)*.5+abs(h-.235)-.114,.016,aa*.52);
+            float ribbon=vegasLine(abs(h-.235)-.047,.011,aa*.48)*smoothstep(.27,.39,abs(u-1.075));
+            c+=accent*(emblem+.68*ribbon);
+          }
+          c+=accent*.83*bevel+vec3(1.,.72,.34)*bulb*(.16+1.23*chase*lamps);
+        }
+        // Recess the bronze posts from the fascia and keep the kerbside
+        // pedestrian path clear even at the narrowest hotel frontage.
+        float supportX=dir*max(inner-1.82,6.12);
+        for(int post=0;post<2;post++){
+          vec3 axis=vec3(supportX,1.14,entrance+(post==0?-1.32:1.32));
+          vec3 halfSize=vec3(.092,.97,.092);
+          float hitPost=vegasBoxHit(eye,ray,axis-halfSize,axis+halfSize);
+          if(hitPost>=depth)continue;
+          vec3 local=eye+ray*hitPost-axis;
+          float aa=max(.012,hitPost/uSize.y);
+          float rib=min(abs(local.x),abs(local.z));
+          float band=vegasLine(abs(local.y)-.835,.043,aa);
+          c=vec3(.107,.068,.052)+vec3(.72,.396,.155)*(.48*band+.39*vegasLine(rib-.054,.009,aa));
+          c+=vec3(.73,.42,.19)*exp(-abs(local.y-.96)*3.4);
+          depth=hitPost;
+          wall.hi.y=0.;
         }
       }
       // Only selected towers have stepped penthouses. Leave the rest flat.
@@ -2688,7 +2728,7 @@ vec3 vegasStrip(vec2 uv){
     if(support>.5)depth=d;
     if(max(abs(q.x),abs(q.y))<1.){
       vec2 st=vec2((q.x+1.)*.25+float(side)*.5,.5-.5*q.y);
-      vec4 signFace=texture2D(uSigns,st);
+      vec4 signFace=texture2D(uSigns,st*vec2(1.,.5));
       float row=left?abs(q.x)-.9:abs(q.x)-.77;
       float pitch=q.y*15.;
       float chase=vegasLine(row,.023,aa)*vegasLine(fract(pitch)-.5,.09,.22)

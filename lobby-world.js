@@ -38,7 +38,8 @@
   // halves of this power-of-two atlas share a mip chain for distant lettering.
   function stripSigns(gl, program) {
     const sheet = document.createElement('canvas');
-    sheet.width = sheet.height = 512;
+    sheet.width = 512;
+    sheet.height = 1024;
     const ctx = sheet.getContext('2d');
     if (!ctx) return;
     ctx.textAlign = 'center';
@@ -89,6 +90,20 @@
     neon(blade, '#11dbe6', 9);
     neon(new Path2D('M29 108 V407 M227 108 V407 M128 10 V72 M97 29 V72 M159 29 V72'), '#ff3195', 7);
     [...'OASIS'].forEach((ch, i) => label(ch, 'bold 82px sans-serif', 124 + i * 69, '#23eaff'));
+    // The lower half of the same atlas holds both forward-facing marquees.
+    ctx.resetTransform();
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < 2; i++) {
+      const y = 640 + i*256;
+      ctx.fillStyle = i ? '#051a30' : '#3b0a21';
+      ctx.fillRect(0, y-120, 512, 240);
+      ctx.font = i ? 'bold 130px sans-serif' : 'bold 135px serif';
+      ctx.shadowColor = i ? '#23eaff' : '#ff4174';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = i ? '#aafaff' : '#ffe2a1';
+      ctx.fillText(i ? 'OASIS' : 'LUCKY', 256, y+4, 450);
+      ctx.shadowBlur = 0;
+    }
     stripMap(gl, program, sheet, 'uSigns', 0);
   }
 
@@ -668,7 +683,7 @@
     sync();
   }
 
-  fetch(new URL('lobby-world.frag?v=112', scriptURL))
+  fetch(new URL('lobby-world.frag?v=113', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
