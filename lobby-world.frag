@@ -1965,6 +1965,9 @@ void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,float model,bool taxi,f
     vegasClip(side*ro.x+ro.z-1.97,side*ray.x+ray.z,shell);
     vegasClip(side*ro.x-ro.z-1.97,side*ray.x-ray.z,shell);
     vegasClip(side*ro.x+.55*(ro.y-.51)-.69,side*ray.x+.55*ray.y,shell);
+    // Roll the bumper lips under the body and soften the deck corners.
+    vegasClip(side*ro.z-.58*(ro.y-.252)-1.46,side*ray.z-.58*ray.y,shell);
+    vegasClip(side*ro.z+.65*(ro.y-shape.belt+.118)-1.46,side*ray.z+.65*ray.y,shell);
     float rake=side*facing>0.?shape.frontRake:shape.rearRake;
     vegasClip(side*cabin.z+rake*(cabin.y-baseY)-shape.halfLength,side*ray.z+rake*ray.y,glass);
     vegasClip(side*cabin.x+shape.taper*(cabin.y-baseY)-.586,side*ray.x+shape.taper*ray.y,glass);
@@ -1985,21 +1988,44 @@ void vegasVehicle(vec3 ro,vec3 ray,bool front,float seed,float model,bool taxi,f
       return;
     }
   }
+  // Cylindrical tread remains visible end-on underneath the bumper.
+  float tire=suv?.243:.215;
   float wheel=(sign(ro.x)*.695-ro.x)/ray.x;
   if(abs(ro.x)>.695&&wheel>0.&&wheel<min(d,depth)){
     vec3 hub=ro+wheel*ray;
-    float tire=suv?.243:.215;
-    vec2 spoke=vec2(abs(hub.z)-.91,hub.y-tire);
+    vec2 spoke=vec2(hub.z-sign(hub.z)*.91,hub.y-tire);
     float radius=length(spoke)*(.215/tire);
     if(radius<.215){
       hit.model=-1.;
       depth=wheel;
-      float aa=max(.012,wheel/uSize.y);
-      col=vec3(.015,.014,.023)+vec3(.29,.27,.32)*vegasLine(radius-.12,.014,aa)
-          +vec3(.12,.11,.15)*(1.-smoothstep(.04,.09,radius));
-      float alloy=vegasLine(sin(atan(spoke.y,spoke.x+.00001)*5.)*radius,.007,aa*.65);
-      col+=vec3(.27,.26,.26)*alloy*(1.-smoothstep(.091,.12,radius));
+      float aa=max(.008,wheel/uSize.y);
+      // The camera stays at z=12. Use distance, not time, so traffic
+      // that slows to a stop also stops turning its wheels.
+      float angle=atan(spoke.y,spoke.x+.00001)+(12.-ro.z)/tire;
+      float blades=vegasLine(sin(angle*3.)*radius,.009,aa);
+      blades=mix(blades,.36,smoothstep(.014,.036,aa));
+      float rim=vegasLine(radius-.128,.011,aa);
+      float disc=1.-smoothstep(.106,.13,radius);
+      float shine=.55+.42*clamp(spoke.y/tire+.45,0.,1.);
+      col=vec3(.019,.018,.028)+vec3(.063,.061,.074)*vegasLine(radius-.175,.009,aa);
+      col+=vec3(.48,.46,.51)*shine*(rim+disc*(.18+.65*blades)+.45*vegasLine(radius,.024,aa));
       return;
+    }
+  }
+  if(ray.y<-.01&&ro.y+ray.y*min(d,depth)<2.*tire){
+    for(int j=0;j<2;j++){
+      vec2 q=ro.yz-vec2(tire,j==0?.91:-.91);
+      float a=dot(ray.yz,ray.yz),b=dot(q,ray.yz);
+      float det=b*b-a*(dot(q,q)-tire*tire);
+      if(det<0.)continue;
+      float t=(-b-sqrt(det))/a;
+      float x=abs(ro.x+t*ray.x);
+      if(t>0.&&t<min(d,depth)&&x>.52&&x<.695){
+        hit.model=-1.;
+        depth=t;
+        float ribs=vegasLine(abs(x-.608)-.036,.009,.009);
+        col=vec3(.052,.048,.059)*(.52+.48*smoothstep(0.,tire,ro.y+t*ray.y))*(1.-.63*ribs);
+      }
     }
   }
   if(d<=0.||d>=depth)return;
@@ -2045,6 +2071,11 @@ vec3 vegasFinish(VegasCarHit hit,float d,float worldX){
     float sweep=.5+.5*cos(worldZ*.67+p.x*2.5);
     float reflection=vegasLine(h+.29*p.x-.29-.56*sweep,.025,aa*4.);
     vec3 pane=mix(vec3(.012,.015,.033),vec3(.094,.155,.258),smoothstep(.1,1.,h));
+    // Headrests sit behind the reflections and below the tinted header.
+    float seat=length(vec2((wx-.264)/.128,(h-.33)/.245));
+    float interior=max(1.-smoothstep(.81,1.12,seat),1.-smoothstep(.12,.24,h));
+    pane*=1.-.66*interior*(1.-smoothstep(.48,.57,edge));
+    pane+=vec3(.12,.14,.19)*smoothstep(.69,1.,h)*(.44+.56*stripe);
     pane+=glint*(reflection*.68+smoothstep(.31,.54,edge)*.41);
     pane*=.72+.28*smoothstep(.05,.22,abs(p.x));
     vec3 roofPaint=paint*(.52+.27*stripe)+glint*(.13+.59*smoothstep(.39,.57,edge));
@@ -2066,6 +2097,8 @@ vec3 vegasFinish(VegasCarHit hit,float d,float worldX){
     float face=smoothstep(1.23,1.41,p.z);
     float shoulder=vegasLine(wx+.55*(y-.51)-.65,.036,aa);
     col=paint*(.27+.63*smoothstep(.24,.64,y))*(1.-.37*smoothstep(.62,.69,wx));
+    float corner=smoothstep(.47,.67,wx)*smoothstep(1.21,1.44,abs(p.z));
+    col*=1.-.31*corner-.24*(1.-smoothstep(.16,.275,y));
     col+=glint*(shoulder+.17*vegasLine(y-.45,.018,aa));
     float crown=vegasLine(wx-.38-.065*p.z*facing,.014,aa);
     float flank=step(.681,wx);
@@ -2111,7 +2144,16 @@ vec3 vegasFinish(VegasCarHit hit,float d,float worldX){
       col+=vec3(.16,.11,.14)*vegasLine(y-(suv?.665:.58),.016,aa)*face;
       if(suv){
         lamp+=vegasLine(wx-.55,.039,aa)*vegasLine(y-.51,.102,aa);
+        // Tailgate seam curves under the lamp cluster into the bumper.
+        float jamb=.417+.084*smoothstep(.37,.68,y);
+        float seam=max(wx-jamb,.245-y);
+        col*=1.-.58*vegasLine(seam,.006,aa*.73)*face;
+        float recess=vegasLine(p.x,.173,aa)*vegasLine(y-.397,.014,aa);
+        col=mix(col,vec3(.042,.035,.048),recess*face);
+        col+=vec3(.45,.38,.25)*vegasLine(wx-.093,.028,aa)*vegasLine(y-.385,.007,aa)*face;
         col*=1.-.69*vegasLine(y-.195,.06,aa)*face;
+        col+=vec3(.42,.027,.018)*vegasLine(wx-.484,.076,aa)*vegasLine(y-.204,.012,aa)*face;
+        lamp*=.64+.36*smoothstep(.008,.023,abs(y-.536));
       }else{
         lamp+=vegasLine(y-.491,.011,aa)*vegasLine(p.x,.31,aa)*.48;
         if(coupe)lamp*=.35+.65*vegasLine(abs(wx-.463)-.071,.028,aa);
