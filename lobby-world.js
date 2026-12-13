@@ -293,28 +293,39 @@
     gl.uniform1i(gl.getUniformLocation(program, uniform), unit);
   }
 
-  // Each row is one lane. The six offsets wrap over 136 scene units, beyond the
-  // readable traffic. Even opposite speed fluctuations leave more than 10 units between centres.
-  const stripLanes = [
-    [3.34, 18, 34, 61, 82, 97, 126],
-    [3.11, 23, 45, 59, 87, 112, 132],
-    [2.56, 29, 50, 76, 92, 114, 135],
-    [2.32, 14, 27, 56, 77, 104, 123]
-  ];
-
-  // Compute the entire fleet once per frame, not per pixel. Both the vehicle
-  // and its pools on the asphalt consume the same position and braking signal.
+  // Three 18 s waves per 136-unit lap. At the main zebra (z=-27),
+  // one driver stops per wave; the next arrives during the open interval.
+  // Other zebras are uncontrolled; vegasWalker stays on the pavement.
+  const stripReaction = [.12, .35, .78, .59];
   function stripTraffic(seconds, positions, braking) {
-    for (let lane = 0; lane < stripLanes.length; lane++) {
-      const row = stripLanes[lane];
-      const direction = lane % 2 ? 1 : -1;
+    for (let lane = 0; lane < 4; lane++) {
+      const direction = lane % 2 ? -1 : 1;
       for (let car = 0; car < 6; car++) {
         const index = 4*car + lane;
-        const phase = seconds*.69 + index*2.4;
-        const travel = seconds*row[0] + 1.32*Math.sin(phase);
-        const location = row[car+1] + direction*travel;
-        positions[index] = 18 - (location - 136*Math.floor(location/136));
-        braking[index] = Math.max(0, (Math.sin(phase)-.72)/.28);
+        const wave = Math.floor(car/2);
+        const t = (seconds + 10 + 18*wave) % 54;
+        let distance;
+        braking[index] = 0;
+        if (car % 2) {
+          const arrival = 6.2 + .55*((wave + 2*lane) % 5);
+          distance = (t - arrival)*136/54;
+        } else {
+          // Integrate linear speed ramps analytically so a redraw or a
+          // resumed frame needs no prior state. Both ends meet at rest.
+          const delay = stripReaction[lane] + .09*wave;
+          const launch = 3.6 + .24*lane;
+          const stop = 50 - .16*((wave + lane) % 3);
+          const speed = 136/(stop - delay - (launch + 3)/2);
+          const dt = Math.max(0, t - delay);
+          const remaining = Math.max(0, stop - t);
+          if (dt < launch) distance = speed*dt*dt/(2*launch);
+          else if (remaining < 3) distance = 136 - speed*remaining*remaining/6;
+          else distance = speed*(dt - launch/2);
+          braking[index] = Math.max(1 - dt*8, Math.min(1, Math.max(0, (3 - remaining)*6)));
+          distance -= 3.05 + .08*((lane + wave) % 3);
+        }
+        const z = -27 + direction*distance;
+        positions[index] = z - 136*Math.floor((z + 118)/136);
       }
     }
   }

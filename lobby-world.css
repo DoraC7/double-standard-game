@@ -289,6 +289,11 @@ body[data-world="7"]{--world-accent:#ffda93;--world-back:#4d4231}
  border-radius:22px;background:#10232bf5;color:#f8fffe;
  box-shadow:0 4px 16px #030a1580;font-size:.82rem;font-weight:700;text-decoration:none;
 }
+@media (max-width:760px){
+ .arcade-lobby{display:flex;flex-direction:column}
+ .arcade-lobby main{width:100%}
+ .lobby-scroll-cue{position:static;order:-1;align-self:flex-end;margin:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0}
+}
 .lobby-scroll-cue svg{color:var(--world-accent)}
 .lobby-scroll-cue:hover{background:#244149}
 .lobby-scroll-cue:focus-visible{outline:2px solid #fff;outline-offset:3px}
