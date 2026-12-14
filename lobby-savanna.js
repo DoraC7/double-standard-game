@@ -281,7 +281,7 @@
       top=box ? box.top+scrollY : h*.11;
       width=box?.width || w-left-w*.04;
       height=max(100,min(box?.height || h*(w>660?.66:.36),h-top));
-      const ratio=min(devicePixelRatio,2,Math.sqrt(2400000/(w*h)));
+      const ratio=min(devicePixelRatio,min(w,h)<=540 ? 1.5 : 2,Math.sqrt(2400000/(w*h)));
       const key=[w,h,left,top,width,height,ratio].join();
       if(layout===key) return;
       layout=key;
