@@ -171,7 +171,41 @@
       c.fill();
     }
 
-    function draw() {
+    // Cache foreground grass by depth after first paint. Group by root,
+    // not by clipping rectangle: blades can sway across a band boundary.
+    const bands=[];
+    let nextBand=0;
+    function prepareGrass() {
+      const sy=canvas.height/h;
+      // Larger blades cost more to rasterize. Balance the work while
+      // preserving the original paint order inside each group.
+      const ordered=grass.slice().sort((a,b)=>a[1]-b[1]);
+      const budget=ordered.reduce((sum,item)=>sum+item[2],0)/3;
+      let cost=0, lower=-Infinity;
+      for(let i=0;i<3;i++) {
+        while(ordered.length && cost<budget*(i+1)) cost+=ordered.shift()[2];
+        const upper=i===2 || !ordered.length ? Infinity : ordered[0][1];
+        const items=grass.filter(([,py])=>py>=lower && py<upper);
+        lower=upper;
+        if(!items.length) continue;
+        const top=Math.floor(min(...items.map(([,py,size])=>py-size))*sy)-1;
+        const bottom=Math.ceil(max(...items.map(([,py])=>py))*sy)+1;
+        const layer=document.createElement('canvas');
+        layer.width=canvas.width;
+        layer.height=bottom-top;
+        const brush=layer.getContext('2d');
+        brush.setTransform(canvas.width/w,0,0,sy,0,-top);
+        bands.push({layer,brush,items,top:top/sy,height:layer.height/sy});
+      }
+    }
+
+    function drawGrass(c,items) {
+      for(const [px,py,size,color] of items) {
+        tuft(c,px,py,size,color,.24+.22*sin(2*time+px*.021));
+      }
+    }
+
+    function draw(full=false) {
       const c=ctx;
       c.drawImage(cache,0,0,w,h);
       for(let i=0;i<12;i++) {
@@ -210,9 +244,15 @@
         window.drawSavannaAnimal(c,species,time,pose);
         c.restore();
       }
-      for(const [px,py,size,color] of grass) {
-        tuft(c,px,py,size,color,.24+.22*sin(2*time+px*.021));
+      if(!bands.length) return drawGrass(c,grass);
+      for(const band of bands) {
+        if(full || band===bands[nextBand]) {
+          band.brush.clearRect(0,band.top,w,band.height);
+          drawGrass(band.brush,band.items);
+        }
+        c.drawImage(band.layer,0,band.top,w,band.height);
       }
+      nextBand=(nextBand+1)%bands.length;
     }
 
     // Paint all five animals immediately. Refine the offscreen cache between
@@ -224,7 +264,8 @@
       do {
         if (steps.next().done) {
           refining=false;
-          draw();
+          prepareGrass();
+          draw(true);
           playback();
           return;
         }
@@ -251,6 +292,8 @@
       cache.height=canvas.height=Math.round(h*ratio);
       for(const c of [land,ctx]) c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
       cancelAnimationFrame(frame);
+      bands.length=0;
+      nextBand=0;
       refining=true;
       landscape(true).next();
       draw();

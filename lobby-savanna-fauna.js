@@ -42,6 +42,37 @@
   // control point according to its distance from hip/shoulder and sole.
   const outlines=new Map();
   const commands={M:'moveTo',L:'lineTo',Q:'quadraticCurveTo',C:'bezierCurveTo',Z:'closePath'};
+  // The upper coat is static in local coordinates. Rasterize once at 4x
+  // rather than constructing and stroking every rosette on every frame.
+  let coat;
+  function leopardCoat() {
+    if (coat) return coat;
+    coat=document.createElement('canvas');
+    coat.width=120*4;
+    coat.height=40*4;
+    const g=coat.getContext('2d');
+    g.scale(4,4);
+    g.translate(60,68);
+    g.lineCap='round';
+    g.lineWidth=1.32;
+    g.strokeStyle='#381a16';
+    g.fillStyle='#241619';
+    for(let i=0;i<5;i++) for(let j=0;j<17;j++){
+      const x=-56+j*7+(i%2)*3+Math.cos(j*4+i), y=-61+i*6.5+Math.sin(j*7+i);
+      const a=j+i;
+      g.beginPath();
+      if(j>14) g.ellipse(x,y,1.6,1,i,0,Math.PI*2);
+      else {
+        g.ellipse(x,y,2.1+.4*Math.sin(a),1.7+.3*Math.cos(i*j),a,0,4.6);
+        g.stroke();
+        g.beginPath();
+        g.arc(x+2*Math.cos(a),y+2*Math.sin(a),1,0,Math.PI*2);
+      }
+      g.fill();
+    }
+    return coat;
+  }
+
   window.drawSavannaAnimal = function (c, species, time = 0, pose=window.savannaPose(species,time)) {
     const ink = '#241619', light = '#ffd692', shade = '#27141b66', glint = '#ffcd885e';
     const {feet,root,reach}=pose;
@@ -102,10 +133,26 @@
       fill('M-9 36 Q-9 47 -16 54 L-13 53 L-16 58 Q-4 52 -9 36', ink);
       c.restore();
     }
+    // Clip in the same transform as each fill, never the head's pivot
+    // for the torso. Separate clips also avoid winding cancellation.
+    function fur(path, paws=false) {
+      c.save();
+      c.clip(path);
+      c.imageSmoothingQuality='high';
+      c.drawImage(leopardCoat(),-60,-68,120,40);
+      if(paws) {
+        for(let i=5;i<9;i++) for(const j of [0,1,2,3,4,11,12,13,14,15]){
+          const [x,y]=joint(-56+j*7+(i%2)*3+Math.cos(j*4+i),-61+i*6.5+Math.sin(j*7+i));
+          spot(x,y,1.6,1,ink,i);
+        }
+      }
+      c.restore();
+    }
     function ribs(d, color) {
       c.save();
       c.scale(1, 1 + .006 * wave);
       fill(d, color);
+      if(species==='leopard') fur(shape(d));
       c.restore();
     }
 
@@ -232,6 +279,7 @@
       fill(walking,leg);
       fill(legs('M-52 -51 Q-42 -63 -33 -50 Q-44 -54 -43 -38 L-47 -31 Q-45 -44 -52 -51 M23 -52 Q34 -58 38 -44 L32 -24 Q35 -46 23 -52'),glint);
       line(legs('M-46 -1 L-47 -4 M-41 -1 L-43 -4 M41 -1 L40 -4 M46 -1 L44 -4 M-51 -22 L-40 -31'),shade);
+      if(!lion) fur(walking,true);
       const scan=lion?-.28*reach+.18*wave:.36*reach+.16*wave;
       pivot(32,-49,scan);
       if(lion) {
@@ -240,22 +288,9 @@
         fill('M3 -53 Q26 -78 48 -70 L31 -62 L38 -62 Q16 -48 15 -23 L12 -44 L8 -37 L12 -55 M28 -10 Q32 -32 44 -37 L36 -25 L42 -29Z',shade);
         line('M13 -60 Q22 -69 33 -70 M17 -45 Q20 -54 28 -58 M25 -22 Q26 -39 35 -46 M40 -13 L47 -24',glint,1.5);
       } else {
-        fill('M28 -57 Q44 -65 57 -64 L57 -41 L38 -31Z',gold);
-        c.save();
-        const markings=new Path2D(shape(body+'M28 -57 Q44 -65 57 -64 L57 -41 L38 -31Z'));
-        markings.addPath(walking);
-        c.clip(markings);
-        for(let i=0;i<9;i++) for(let j=0;j<17;j++){
-          const x=-56+j*7+(i%2)*3+Math.cos(j*4+i), y=-61+i*6.5+Math.sin(j*7+i);
-          if(i>4 || j>14) spot(x,y,1.6,1,ink,i);
-          else {
-            const ring = new Path2D();
-            ring.ellipse(x,y,2.1+.4*Math.sin(j+i),1.7+.3*Math.cos(i*j),j+i,0,4.6);
-            line(ring,"#381a16",1.32);
-            spot(x+2*Math.cos(j+i),y+2*Math.sin(j+i),1,1,ink);
-          }
-        }
-        c.restore();
+        const neck=shape('M28 -57 Q44 -65 57 -64 L57 -41 L38 -31Z');
+        fill(neck,gold);
+        fur(neck);
       }
       pivot(50,-52,.095*wave);
       pivot(51,-60,.2*flick);
