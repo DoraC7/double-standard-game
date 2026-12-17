@@ -231,13 +231,14 @@
 
     function worksite() {
       // Short laps at the bund, with quiet gaps instead of a looping bed.
-      let nextCall = 0;
+      let nextCall = 0, firstRipple = true;
       repeat(2.1, 6.8, t => {
         const shore = random(-.4, .4);
-        if (Math.random()<.48) {
+        if (firstRipple || Math.random()<.48) {
+          firstRipple = false;
           // Water breaks the surface, followed by two smaller ripples.
-          event(wave(365), t, .18, .071, .008, 760, shore);
-          event(band(1450, .8), t+.06, .41, .19, .02, 380, shore);
+          event(wave(365), t, .18, .085, .008, 760, shore);
+          event(band(1450, .8), t+.06, .41, .27, .02, 380, shore);
           for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .1, .03, .004, 1150);
         }
         event(band(random(430, 760), 1.1), t, random(1.1, 2.5), .14, .22, 240, shore);
