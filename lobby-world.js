@@ -564,6 +564,24 @@
     let lost = false;
     const detailWorld = [3, 4, 5, 6].includes(world);
     const frameInterval = 1000 / 30;
+    // Evaluate delivered frame cadence, never force a GPU readback in production.
+    const tiers = [960, 1280, 1600, 1920];
+    const high = new URLSearchParams(location.search).get('quality') === 'high';
+    let tier = 1, sampleStart = 0, samples = 0, stable = 0;
+    const desktop = () => canvas.clientWidth >= 960 && canvas.clientHeight >= 540;
+    function tune(now) {
+      if (high || !desktop()) return;
+      if (!sampleStart) { sampleStart = now; return; }
+      samples++;
+      const span = now - sampleStart;
+      if (span < 1800) return;
+      const ms = span / samples;
+      stable = ms < 36 ? stable + 1 : 0;
+      if (ms > 45 && tier > 0) tier--;
+      else if (stable >= 2 && tier < tiers.length - 1) { tier++; stable = 0; }
+      sampleStart = now;
+      samples = 0;
+    }
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
     function draw() {
@@ -576,7 +594,10 @@
       const still = !active();
       const maxWidth = still ? 1120 : detailWorld ? 960 : 800;
       const maxHeight = portrait ? (still ? 1100 : 900) : still ? 660 : detailWorld ? 580 : 480;
-      const scale = Math.min(1, maxWidth / width, maxHeight / height);
+      const limit = still ? 2560 : high ? 1920 : tiers[tier];
+      const scale = desktop()
+        ? Math.min(window.devicePixelRatio || 1, limit / width, limit * .625 / height)
+        : Math.min(1, maxWidth / width, maxHeight / height);
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if(renderWidth!==w||renderHeight!==h)resize(w,h);
@@ -675,6 +696,7 @@
       if (anchor === null) anchor = now - elapsed * 1000;
       const next = Math.floor((now - anchor + 1) / frameInterval);
       if (next > frame) {
+        tune(now);
         elapsed += sampledAt === null ? 0 : Math.min(now - sampledAt, 50) / 1000;
         sampledAt = now;
         frame = next;
@@ -688,6 +710,7 @@
       anchor = null;
       frame = -1;
       sampledAt = null;
+      sampleStart = samples = stable = 0;
       if (!active()) soundContact(0);
       if (active()) request = requestAnimationFrame(tick);
       else draw();

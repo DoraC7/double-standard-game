@@ -289,9 +289,8 @@
     }
 
     function vegas() {
-      layer(band(350, 1.2), .39, .29);
-      layer(band(890, 2), .17, .44);
-      repeat(4, 7, t => {
+      // Only pitched notes with quiet gaps; no filtered noise or hiss.
+      repeat(3.8, 5.8, t => {
         if (Math.random() < .45) {
           // Metallic tokens at the entrance, with inharmonic overtones.
           for (const delay of [0,.14,.37,.44]) {
@@ -304,7 +303,7 @@
         const root = Math.random() < .5 ? 110 : 146.83;
         [0, .5, 1.25, 2].forEach((delay, i) => {
           event(wave(i === 2 ? root * 1.5 : root), t + delay, .54, .058, .025, root * .94);
-          event(band(3100, 1), t + delay + .24, .136, .096, .005, 1660);
+          event(wave(root * 2), t + delay + .24, .16, .031, .012, root * 1.5);
         });
         [4, 5, 6, 9].forEach((ratio, i) =>
           event(wave(root * ratio, 'triangle'), t + .76 + i * .12, .73, .021, .012, root * ratio));
