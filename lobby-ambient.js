@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let ctx, master, timer, pondListener, enabled = false, interacted = false;
+  let ctx, master, timer, pondListener, releaseSteps, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -55,6 +55,8 @@
 
     function layer(source, level, rate, depth = .45) {
       const gain = ctx.createGain();
+      // Reserve headroom for foreground details, especially on phone speakers.
+      level *= .32;
       gain.gain.value = level;
       (source.filter || source).connect(gain).connect(master);
       modulate(gain.gain, rate, level * depth);
@@ -94,11 +96,32 @@
       timer = setTimeout(next, 350);
     }
 
+    // A second, quieter voice at a distance; vary the gaps independently.
+    function birds(t, pitch, side) {
+      for (const [delay, ratio, length] of [[0,1,.22],[.24,1.25,.31],[random(.84,1.4),.77,.43]]) {
+        const note = wave(pitch * ratio);
+        modulate(note.frequency, 21, pitch * .035, t + delay + length);
+        event(note, t + delay, length, delay > .6 ? .021 : .042, .038,
+          pitch * ratio * (delay ? .72 : 1.46), delay > .6 ? -side : side);
+      }
+    }
+
     function ocean() {
       layer(band(135, .65), .72, .13);
       layer(band(490, 2), .25, .27);
-      repeat(2.3, 4.6, t => {
-        event(band(260, 2), t, 1.6, .53, .34, 640);
+      let nextSong = 0;
+      repeat(3, 6, t => {
+        if (t >= nextSong) {
+          nextSong = t + random(12, 21);
+          const f = random(235, 285);
+          for (const k of [1, 2.02]) {
+            const voice = wave(f*k);
+            modulate(voice.frequency, 3, 4*k, t+3.6);
+            event(voice, t, 3.5, .093/(k*k), .84, f*.58*k, -.48);
+            voice.frequency.exponentialRampToValueAtTime(f*1.43*k, t+.92);
+          }
+        }
+        event(band(260, 2), t, 1.6, .23, .34, 640);
         for (let i = 0; i < 6; i++) {
           const f = random(240, 480) + i * 65;
           event(wave(f), t + i * .14 + random(0, .09), .145, random(.023, .064), .008, f * 1.7);
@@ -111,7 +134,11 @@
       layer(wave(82.4), .038, .074);
       layer(wave(82.7), .023, .11);
       layer(wave(123.47), .027, .051, .8);
-      repeat(6, 10, t => {
+      repeat(7, 13, t => {
+        // A navigation pulse and its fading return inside the cabin.
+        const ping = random(680, 890);
+        for (let i=0; i<3; i++)
+          event(wave(ping), t+i*.42, .55, .052/(1+i*2), .015, ping*.99, i%2 ? -.55 : .55);
         const root = Math.random() < .5 ? 164.81 : 220;
         [1, 1.5, 2.01, 2.5].forEach((ratio, i) =>
           event(wave(root * ratio), t + i * .48, 6, .033 / (1 + i * .45), 1.8, root * ratio * 1.008, .6));
@@ -121,8 +148,12 @@
     function volcano() {
       layer(band(88, .76), 1.1, .21, .65);
       layer(band(330, 1), .25, .39);
-      repeat(1.4, 3.7, t => {
-        event(band(180, .65), t, 1.7, 1.25, .18, 58);
+      repeat(2.5, 6.5, t => {
+        // Rock fragments bounce with shorter intervals and less energy.
+        const rock = random(245, 410);
+        [0,.31,.5,.61].forEach((delay,i) =>
+          event(wave(rock+i*22,'triangle'), t+.48+delay, .16, .09/(1+i), .004, rock*.42, .33));
+        event(band(180, .65), t, 1.7, .64, .18, 58);
         event(wave(124, 'triangle'), t, .8, .072, .052, 39);
         for (let i = 0; i < 5; i++)
           event(band(random(950, 2900), 1), t + random(.12, 1), random(.07, .19), .19, .004, 450);
@@ -132,11 +163,18 @@
     function taipei() {
       layer(band(235, .85), .48, .17);
       layer(wave(96, 'triangle'), .024, .42);
-      repeat(3.4, 5.5, t => {
+      let nextHorn = 0;
+      repeat(4, 8, t => {
+        if (t >= nextHorn) {
+          nextHorn = t + random(19, 32);
+          for (const hz of [405, 508])
+            for (const delay of [0,.23])
+              event(wave(hz,'triangle'), t+.95+delay, .21, .046, .036, hz*.98, -.2);
+        }
         const side = Math.random() < .5 ? .82 : -.82;
         const engine = random(138, 205);
         event(wave(engine, 'triangle'), t, 3.4, .078, 1.32, engine * .67, side);
-        event(band(1050, .7), t, 3.5, .39, 1.53, 420, side);
+        event(band(1050, .7), t, 3.5, .21, 1.53, 420, side);
         if (Math.random() < .45) event(band(2400, 1), t + 2.4, .72, .14, .08, 850);
       });
     }
@@ -147,17 +185,25 @@
       modulate(cicadas.filter.frequency, 4, 85);
       layer(cicadas, .21, .34, .93);
       repeat(3.2, 6, t => {
+        if (Math.random() < .55) return birds(t, random(1420,1910), .57);
         const f = random(1260, 1610);
         [0, .21, .62].forEach((offset, i) =>
           event(wave(f), t + offset, i === 2 ? .38 : .18, .024, .05, f * (i === 2 ? .66 : 1.48)));
-        event(band(345, .75), t + .8, 3, .38, 1.35, 180, -.5);
+        event(band(345, .75), t + .8, 3, .17, 1.35, 180, -.5);
       });
     }
 
     function amazon() {
       layer(band(1520, .72), .16, .25);
       layer(band(430, 1.1), .29, .11);
-      repeat(2, 3.6, t => {
+      repeat(2.6, 5.4, t => {
+        if (Math.random() < .4) {
+          for (let i=0; i<5; i++) {
+            const drop = random(440,1100);
+            event(wave(drop),t+random(0,1.3),.14,.046,.006,drop*1.85,.5);
+          }
+          return;
+        }
         const frog = random(390, 550);
         for (let i = 0; i < 4; i++)
           event(wave(frog, 'triangle'), t + i * .107, .12, .048, .028, frog * .62, -.38);
@@ -174,11 +220,12 @@
       layer(ridge, .61, .093, .88);
       layer(band(174, .67), .43, .21);
       repeat(4.8, 8, t => {
-        event(band(680, .75), t, 5, .32, 1.95, 1480, -.78);
+        if (Math.random()<.35) return birds(t, random(880,1150), -.7);
+        event(band(680, .75), t, 5, .13, 1.95, 1480, -.78);
         const bell = random(510, 640);
         for (const delay of [0, random(.35, .92)])
           [1, 1.47, 2.73].forEach((ratio, i) =>
-            event(wave(bell * ratio), t + delay, 1.7 / (i + 1), .025 / (1 + i), .009, bell * ratio));
+            event(wave(bell * ratio), t + delay, 1.7 / (i + 1), .054 / (1 + i), .009, bell * ratio));
       });
     }
 
@@ -187,7 +234,13 @@
       let nextCall = 0;
       repeat(2.1, 6.8, t => {
         const shore = random(-.4, .4);
-        event(band(random(430, 760), 1.1), t, random(1.1, 2.5), .29, .22, 240, shore);
+        if (Math.random()<.48) {
+          // Water breaks the surface, followed by two smaller ripples.
+          event(wave(365), t, .18, .071, .008, 760, shore);
+          event(band(1450, .8), t+.06, .41, .19, .02, 380, shore);
+          for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .1, .03, .004, 1150);
+        }
+        event(band(random(430, 760), 1.1), t, random(1.1, 2.5), .14, .22, 240, shore);
         const drops = Math.floor(random(2, 8));
         for (let i = 0; i < drops; i++) {
           const hz = random(440, 1220);
@@ -237,7 +290,16 @@
     function vegas() {
       layer(band(350, 1.2), .39, .29);
       layer(band(890, 2), .17, .44);
-      repeat(3.9, 5.2, t => {
+      repeat(4, 7, t => {
+        if (Math.random() < .45) {
+          // Metallic tokens at the entrance, with inharmonic overtones.
+          for (const delay of [0,.14,.37,.44]) {
+            const ring = random(900,1340);
+            for (const ratio of [1,2.38])
+              event(wave(ring*ratio),t+delay,.38,.041/ratio,.004,ring*ratio*.996,.4);
+          }
+          return;
+        }
         const root = Math.random() < .5 ? 110 : 146.83;
         [0, .5, 1.25, 2].forEach((delay, i) => {
           event(wave(i === 2 ? root * 1.5 : root), t + delay, .54, .058, .025, root * .94);
@@ -251,15 +313,36 @@
     function savanna() {
       layer(band(810, .94), .22, .168);
       layer(band(3700, 19), .14, 6.1, .74);
-      repeat(4.1, 7.6, t => {
-        // Distant herd rumble with a rough, falling harmonic and dry footfalls.
-        const call = wave(random(158, 190), 'triangle');
-        modulate(call.frequency, 8, 6, t + 2.65);
-        event(call, t, 2.6, .055, .54, 86);
-        event(band(124, 2), t, 2.8, .99, .48, 76);
-        for (const delay of [1.2, 1.53, 2.23, 2.62]) {
-          event(band(165, .8), t + delay, .38, .74, .023, 85);
-          event(band(1400, .9), t + delay, .23, .11, .04, 680);
+      let steps = [];
+      function rest() {
+        for (const node of steps) node.stop();
+        steps = [];
+      }
+      function step() {
+        if (document.hidden || ctx.state !== 'running') return;
+        const t = ctx.currentTime;
+        steps = [
+          event(wave(random(155,190),'triangle'), t, .21, .082, .014, 62, -.32),
+          event(band(970,1), t, .24, .14, .023, 340, -.32)
+        ];
+      }
+      document.addEventListener('savanna-step', step);
+      document.addEventListener('savanna-rest', rest);
+      releaseSteps = () => {
+        rest();
+        document.removeEventListener('savanna-step', step);
+        document.removeEventListener('savanna-rest', rest);
+      };
+      let herdCall = true;
+      repeat(5, 10, t => {
+        herdCall = !herdCall;
+        if (!herdCall) return birds(t, random(720,980), .62);
+        const base = random(170,210);
+        for (const k of [1,2,3]) {
+          const voice = wave(base*k, 'triangle');
+          modulate(voice.frequency, 10, 8*k, t+2.2);
+          event(voice,t,2.1,.076/k,.42,base*.69*k,-.25);
+          voice.frequency.exponentialRampToValueAtTime(base*1.52*k,t+.52);
         }
       });
     }
@@ -270,6 +353,8 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    releaseSteps?.();
+    releaseSteps = null;
     if (pondListener) document.removeEventListener('pond-contact', pondListener);
     pondListener = null;
     if (master) {

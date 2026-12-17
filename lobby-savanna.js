@@ -205,6 +205,7 @@
       }
     }
 
+    let lifted = 0;
     function draw(full=false) {
       const c=ctx;
       c.drawImage(cache,0,0,w,h);
@@ -235,6 +236,11 @@
         const scale=min(width,height*1.37)*span/200;
         c.save();
         const pose=window.savannaPose(species,time);
+        if (species==='elephant') {
+          const air=pose.feet.reduce((mask,foot,i)=>foot.up>.001 ? mask|(1<<i) : mask,0);
+          if (lifted & ~air) document.dispatchEvent(new Event('savanna-step'));
+          lifted=air;
+        }
         c.translate(x(u)+direction*scale*(pose.offset-16),y(v));
         c.scale(scale,scale);
         oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
@@ -310,6 +316,7 @@
       frame=requestAnimationFrame(tick);
     }
     function playback() {
+      document.dispatchEvent(new Event('savanna-rest'));
       cancelAnimationFrame(frame);
       previous=null;
       if(!refining && !motion.matches && !document.hidden && !document.body.classList.contains('arcade-still')) frame=requestAnimationFrame(tick);
