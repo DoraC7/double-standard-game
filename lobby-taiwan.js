@@ -35,7 +35,7 @@ export function startTaiwan(canvas, motion, market) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
-    const jump=skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
+    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
       run?2.6-3*cos(2*pace-2.25):dribble?-2+2*sin(pace):Math.abs(step);
     const skin=market?'#cc8061':'#e7a36d',hair=i%3?'#292237':'#49312c';
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
@@ -46,7 +46,13 @@ export function startTaiwan(canvas, motion, market) {
     for(const s of [-1,1]) {
       let stride=s*step, knee=stride*5+3, foot=stride*8+s*3;
       let fy=jump-5*Math.max(0,-cos(pace)*s);
-      if(run){
+      if(market && action!=='vendor'){
+        const phase=(pace/tau+(s<0?.5:0))%1;
+        const u=Math.max(0,(phase-.56)/.44);
+        foot=strideLength*(.28-phase+u*u*(3-2*u));
+        fy=jump-5*sin(PI*u)**2;
+        knee=foot*.52+2+4*sin(PI*u)**2;
+      }else if(run){
         // Plant for 36% of a stride, then fold the heel and drive the knee.
         const phase=(pace/tau+(s<0?.5:0))%1;
         const u=Math.max(0,(phase-.36)/.64);
@@ -69,9 +75,10 @@ export function startTaiwan(canvas, motion, market) {
     if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     for(const s of [-1,1]) {
       const pump=s*cos(pace+.32);
-      const ex=skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
-      const hx=skip?15*s+2*cos(pace):dribble&&s===1?20:ex+(run?8-3*pump:2);
-      const hy=skip?waist+1+2*sin(pace):dribble&&s===1?waist-5-10*sin(pace):waist+(run?-9+6*pump:1);
+      const grip=action==='umbrella'&&s===1;
+      const ex=grip?8:market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
+      const hx=grip?12:market?ex+3-pump*4:skip?15*s+2*cos(pace):dribble&&s===1?20:ex+(run?8-3*pump:2);
+      const hy=grip?-39:market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):dribble&&s===1?waist-5-10*sin(pace):waist+(run?-9+6*pump:1);
       path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
       path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
     }
@@ -211,24 +218,23 @@ export function startTaiwan(canvas, motion, market) {
       for(let j=y+7;j<240;j+=21)for(let k=0;k<4;k++)
         box(x+4+k*14,j,10,14,rand()>.65?'#ffbf6988':'#44507a88');
     }
-    // Temple eaves and the lantern-lined aisle.
-    box(194,165,172,104,'#9a2833');
-    for(let i=0;i<6;i++){box(205+i*28,196,17,70,'#4b1831');box(206+i*28,198,2,68,'#ffb53e');}
-    for(let i=0;i<2;i++){
-      const y=122+i*55,w=78+36*i;
-      for(const side of [-1,1]){
-        c.save();c.translate(280,y);c.scale(side,1);
-        path('#17424d',0,-1,-26,w*.72,-3,w,-14,w-10,10,0,22);
-        for(let j=0;j<12;j++)path('#509997',2,j*w*.056,-24+j*2,j*w*.079,19-j*.9);
-        path('#ef9741',5,0,18,w*.66,14,w,0,w+4,-14);
-        path('#ffe191',2,0,14,w*.66,10,w-3,-3,w+4,-19);
-        path('#cf5140',5,0,-27,w*.66,-7,w*.82,-19);
-        oval(w*.82,-20,4,6,'#ffcb59');c.restore();
-      }
-      box(225,y+17,110,20,'#7e2230');
-      for(let j=0;j<10;j++)oval(232+j*11,y+25,3,4,'#ffcc61');
+    // Waterfront shops recede towards the port.
+    box(190,194,180,66,ramp(194,260,'#302449','#ed8260'));
+    for(let j=0;j<7;j++){
+      const x=189+j*27,y=104+(j*31)%59;
+      box(x,y,26,250-y,j%2?'#253350':'#352748');
+      box(x+5,y-6,14,6,'#1b223f');
+      for(let h=y+6;h<208;h+=14)for(let k=0;k<3;k++)
+        box(x+3+k*7,h,5,8,(h+k+j)%3?'#556684':'#ffb97b');
+      box(x,209,26,50,'#391e33');
+      box(x+2,222,22,23,'#ffa356');
+      box(x,209,26,10,j%2?'#ee6554':'#43b5ad');
+      box(x+4,229,13,16,'#733442');
     }
-    box(240,179,80,29,'#ffc561');box(242,181,76,25,'#312439');text('奠濟宮',280,201,19,'#ffda72');
+    for(const x of [213,343])box(x,145,4,115,'#281731');
+    box(209,143,142,39,'#ffaf65');box(212,146,136,33,'#182840');
+    text('基隆夜市',280,171,24,'#ffdfa2');
+    for(let j=0;j<9;j++)lantern(216+j*16,188+10*sin(j*PI/8),5);
     box(-2400,260,4800,2000,ramp(260,640,'#773e55','#352839','#111932'));
     for(let i=0;i<3600;i++){
       const y=260+rand()**2*580,x=280+(rand()-.5)*(680+2*(y-260));
@@ -260,7 +266,7 @@ export function startTaiwan(canvas, motion, market) {
       for(let j=-1;j<=1;j++){
         glow(x+59*j,196,45,'#ffda6288');oval(x+59*j,196,5,7,'#fff8d7');
       }
-      person(x+19,290,1.12,4,0);
+      person(x+19,290,1.12,4,0,'vendor');
       box(x-89,276,178,71,'#912e2b');box(x-90,270,180,10,'#ffe5a1');
       for(let j=0;j<13;j++)box(x-83+j*13,283,9,59,'#3f18338c');
       text(side<0?'手工現做':'現點現炸',x,320,21,'#ffd991');
@@ -292,23 +298,39 @@ export function startTaiwan(canvas, motion, market) {
       const a=(t*.52+j*.161+x)%1;
       oval(x+9*sin(6*a+x),249-51*a,3+7*a,8+6*a,'rgba(255,244,202,'+(.19*(1-a))+')',sin(a*7)*.44);
     }
-    for(let i=0;i<11;i++)person(205+((i*39+t*14)%151),271+(i%4)*9,.59+i%4*.065,i,t*4+i);
-    for(let i=0;i<19;i++){
-      const x=(i*107+t*32+856)%2033-952;
-      person(x,358+sin(i*71)*6,1.34,i+1,t*4.4+i);
-    }
-    for(let i=0;i<11;i++){
-      const x=710-(i*176+t*53)%1936;
-      oval(x,450,15,55,'#ffb75715');
-      person(x,426,1.72,i+4,t*4.9+i,'walk',-1);
-      if(i%2===0){
-        const y=294+2*sin(t*5+i);
-        path('#edbf94',2,x,y,x,362);
-        oval(x,y,57,17,i?'#903359':'#2e6c87');
-        for(let j=-2;j<=2;j++)oval(x+j*21,y+8,11,6,i?'#bf5472':'#5099ad');
-        path('#fff4dcaa',2,x-49,y-7,x-20,y-15,x+7,y-16);
+    // Enumerate only visible walkers on an unbounded street. Their identity
+    // and step phase never wrap at a viewport edge.
+    function lane(left,right,gap,speed,y,size,dir,offset){
+      const scroll=t*speed;
+      const start=Math.floor((left-dir*scroll-100)/gap);
+      for(let n=start;n*gap+dir*scroll<right+100;n++){
+        const i=((n+offset)%101+101)%101;
+        const k=size*(1+.064*sin(i*7));
+        const d=scroll+gap*.16*sin(i*13+t*(.46+.04*(i%5)))+gap*.12*cos(i*3);
+        const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
+        const stride=33+5*cos(i*5);
+        const pace=((d/(stride*k)+i*.37)%1+1)*tau;
+        const umbrella=size>1.5&&i%2===0;
+        person(x,ground,k,i,pace,umbrella?'umbrella':'walk',dir,stride);
+        if(umbrella){
+          c.save();
+          c.translate(x+dir*12*k,ground-(39+1.1*(1-cos(2*pace)))*k);
+          c.rotate(.04*sin(pace)+.09);
+          path('#edbf94',2,0,4,0,-67);
+          oval(0,-67,57,17,i%4?'#903359':'#2e6c87');
+          for(let j=-2;j<=2;j++)oval(j*21,-59,11,6,i%4?'#bf5472':'#5099ad');
+          path('#fff4dcaa',2,-49,-74,-20,-82,7,-83);
+          c.restore();
+        }
       }
     }
+    c.save();c.beginPath();c.rect(181,185,198,131);c.clip();
+    lane(181,379,42,17,268,.55,-1,7);
+    lane(181,379,53,21,295,.76,1,18);
+    c.restore();
+    const left=-ox/scale,right=(canvas.width-ox)/scale;
+    lane(left,right,107,38,359,1.28,1,11);
+    lane(left,right,176,54,426,1.64,-1,5);
   }
 
   let scale,ox,oy;
