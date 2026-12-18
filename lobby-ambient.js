@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
+  let courtHit, ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -292,6 +292,41 @@
       document.addEventListener('pond-contact', pondListener);
     }
 
+    // Distant conversational walla: overlapping voiced syllables, no words.
+    const vowels = [[730,1090],[310,2110],[530,1840],[430,870],[360,1090]];
+    function chatter(at, pitch, pan) {
+      const voice = wave(pitch,'sawtooth');
+      const place = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+      if (place.pan) place.pan.value = pan;
+      place.connect(master);
+      const filters = [0,1].map(i=>{
+        const filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+        filter.type='bandpass';
+        filter.Q.value=5+i*2;
+        gain.gain.value=0;
+        voice.connect(filter).connect(gain).connect(place);
+        return {filter,gain};
+      });
+      let start=at;
+      const count=Math.floor(random(5,10));
+      for(let j=0;j<count;j++) {
+        const formants=vowels[Math.floor(random(0,vowels.length))];
+        const length=random(.095,.25);
+        const fundamental=pitch*random(.91,1.18);
+        voice.frequency.setValueAtTime(fundamental,start);
+        voice.frequency.linearRampToValueAtTime(fundamental*(j===count-1?.79:random(.92,1.12)),start+length);
+        filters.forEach(({filter,gain},i)=>{
+          filter.frequency.linearRampToValueAtTime(formants[i],start+.024);
+          gain.gain.setValueAtTime(0,start);
+          gain.gain.linearRampToValueAtTime(random(.14,.25),start+length*.29);
+          gain.gain.linearRampToValueAtTime(0,start+length);
+        });
+        start+=length+random(.005,.052);
+      }
+      voice.start(at);
+      voice.stop(start);
+    }
+
     function vegas() {
       let passing = [];
       function rest() {
@@ -310,40 +345,6 @@
         document.removeEventListener('strip-rest', rest);
       };
 
-      // Distant conversational walla: overlapping voiced syllables, no words.
-      const vowels = [[730,1090],[310,2110],[530,1840],[430,870],[360,1090]];
-      function chatter(at, pitch, pan) {
-        const voice = wave(pitch,'sawtooth');
-        const place = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-        if (place.pan) place.pan.value = pan;
-        place.connect(master);
-        const filters = [0,1].map(i=>{
-          const filter=ctx.createBiquadFilter(), gain=ctx.createGain();
-          filter.type='bandpass';
-          filter.Q.value=5+i*2;
-          gain.gain.value=0;
-          voice.connect(filter).connect(gain).connect(place);
-          return {filter,gain};
-        });
-        let start=at;
-        const count=Math.floor(random(5,10));
-        for(let j=0;j<count;j++) {
-          const formants=vowels[Math.floor(random(0,vowels.length))];
-          const length=random(.095,.25);
-          const fundamental=pitch*random(.91,1.18);
-          voice.frequency.setValueAtTime(fundamental,start);
-          voice.frequency.linearRampToValueAtTime(fundamental*(j===count-1?.79:random(.92,1.12)),start+length);
-          filters.forEach(({filter,gain},i)=>{
-            filter.frequency.linearRampToValueAtTime(formants[i],start+.024);
-            gain.gain.setValueAtTime(0,start);
-            gain.gain.linearRampToValueAtTime(random(.14,.25),start+length*.29);
-            gain.gain.linearRampToValueAtTime(0,start+length);
-          });
-          start+=length+random(.005,.052);
-        }
-        voice.start(at);
-        voice.stop(start);
-      }
       repeat(3.8, 6.4, t => {
         const side=Math.random()<.5 ? -.56 : .56;
         chatter(t,random(105,142),side);
@@ -406,12 +407,44 @@
       });
     }
 
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna];
+    function school() {
+      courtHit = () => {
+        if (document.hidden || ctx.state!=='running') return;
+        const t=ctx.currentTime;
+        event(wave(178,'triangle'),t,.19,.095,.007,73,.24);
+        event(band(820,2),t,.062,.12,.005,280,.22);
+      };
+      document.addEventListener('court-bounce',courtHit);
+      repeat(3.4,6.8,t=>{
+        chatter(t,random(235,305),-.42);
+        chatter(t+.68,random(211,254),.38);
+        if(Math.random()<.6) birds(t+1.4,1560,.6);
+        else for(let i=0;i<3;i++)event(wave(1090+i*35),t+1.1+i*.135,.12,.023,.025,1450);
+      });
+    }
+    function keelung() {
+      repeat(2.9,5.2,t=>{
+        const side=Math.random()<.5 ? .55 : -.55;
+        chatter(t,random(112,157),side);
+        chatter(t+.38,random(175,224),-side);
+        chatter(t+1.3,random(129,188),side*.55);
+        for(const delay of [.12,.31,.75]) {
+          const hz=random(1120,1490);
+          event(wave(hz),t+delay,.34,.037,.004,hz*.99,side);
+          event(wave(hz*1.74),t+delay,.17,.014,.002,hz*1.74,side);
+        }
+        for(let i=0;i<12;i++)
+          event(band(random(1800,3300),1.7),t+1.5+random(0,.62),random(.04,.11),.08,.006,910,-side);
+      });
+    }
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    if(courtHit) document.removeEventListener('court-bounce',courtHit);
+    courtHit=null;
     releaseTraffic?.();
     releaseTraffic = null;
     releaseSteps?.();

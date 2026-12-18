@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆廟口夜市'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,8 +28,8 @@
     return next;
   }
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站'];
-  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna']
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '廟口食光'];
+  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung']
     .indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   body.dataset.world = String(world);
@@ -52,7 +52,7 @@
     viewFrame = 0;
     angle += (targetAngle-angle) * (motion.matches || drag ? 1 : .24);
     if (Math.abs(targetAngle-angle)<.005) angle=targetAngle;
-    if (world===9) {
+    if (world>=9) {
       canvas.style.transform=angle ? 'translateX('+(-angle*4)+'%) scale('+(1+.09*Math.abs(angle))+')' : '';
     } else document.dispatchEvent(new Event('lobby-view'));
     if (angle!==targetAngle) viewFrame=requestAnimationFrame(shiftView);
@@ -815,6 +815,12 @@
     sync();
   }
 
+  if (world >= 10) {
+    import('./lobby-taiwan.js?v=1')
+      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11))
+      .catch(error => console.warn('Taiwan scene:', error.message));
+    return;
+  }
   if (world === 9) {
     Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=7')])
       .then(() => window.startSavanna(canvas, motion))

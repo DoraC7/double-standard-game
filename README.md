@@ -752,3 +752,5 @@ Linux 明確區分 GNOME／Files 與 KDE Plasma／Dolphin 預設；macOS 的 Ret
 桌機 WebGL 大廳會依畫面更新速度調整解析度。可用 `?scene=vegas&quality=high` 固定播放畫質上限為 1920×1200；手機保留原設定。
 
 在首頁場景名稱旁按左右箭頭切換視角，按「回正」復原。也能在推薦卡左右拖曳微調，輕點仍會開啟遊戲。
+
+新增「國小操場」（`?scene=school`）及「基隆廟口夜市」（`?scene=keelung`），共十二種輪替背景。可拖曳推薦卡看左右、開關動畫與環境音。
