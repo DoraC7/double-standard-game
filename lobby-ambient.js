@@ -423,18 +423,18 @@
       });
     }
     function keelung() {
-      repeat(2.9,5.2,t=>{
+      // Brief ceramic taps and irregular oil pops, without synthetic voices.
+      repeat(3.6,5.7,t=>{
         const side=Math.random()<.5 ? .55 : -.55;
-        chatter(t,random(112,157),side);
-        chatter(t+.38,random(175,224),-side);
-        chatter(t+1.3,random(129,188),side*.55);
-        for(const delay of [.12,.31,.75]) {
-          const hz=random(1120,1490);
-          event(wave(hz),t+delay,.34,.037,.004,hz*.99,side);
-          event(wave(hz*1.74),t+delay,.17,.014,.002,hz*1.74,side);
+        const base=random(940,1320);
+        for(const delay of [.08,random(.2,.39)]){
+          event(band(970,1.1),t+delay,.09,.47,.002,520,side);
+          event(wave(base),t+delay,.21,.102,.003,base*.98,side);
+          event(wave(base*1.64),t+delay,.13,.039,.002,base*1.63,side);
         }
-        for(let i=0;i<12;i++)
-          event(band(random(1800,3300),1.7),t+1.5+random(0,.62),random(.04,.11),.08,.006,910,-side);
+        const oil=t+random(.05,1.75);
+        for(let i=0;i<17;i++)
+          event(band(random(1600,3800),1.2),oil+random(.36,1.55),random(.035,.14),random(.16,.35),.005,910,-side);
       });
     }
     const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung];

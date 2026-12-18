@@ -4,7 +4,11 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   const layer=document.createElement('canvas');
   const sphere=market&&marketSphere(canvas,camera);
   if(sphere)ready();
-  let sector=0;
+  let sector=0, paintedAngle=0, culled=false;
+  function behind(x,margin){
+    const d=x-256-paintedAngle*512;
+    return culled && Math.abs(d-2048*Math.round(d/2048))>510+margin;
+  }
   const strip=sphere?document.createElement('canvas'):canvas;
   const live=strip.getContext('2d',{alpha:false});
   const background=layer.getContext('2d',{alpha:false});
@@ -366,6 +370,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
         const k=size*(1+.064*sin(i*7));
         const d=scroll+gap*.16*sin(i*13+t*(.46+.04*(i%5)))+gap*.12*cos(i*3);
         const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
+        if(sphere && behind(ox+x,65))continue;
         const stride=33+5*cos(i*5);
         const pace=((d/(stride*k)+i*.37)%1+1)*tau;
         const umbrella=size>1.5&&i%2===0;
@@ -439,7 +444,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     oval(310,321,56,56,'#121a2b');oval(310,321,51,51,'#534050');
     for(let i=-3;i<=3;i++){const h=Math.sqrt(43*43-i*i*100);path('#1d1b30',5,310+i*10,321-h,310+i*10,321+h);}
     c.restore();sphere.upload(1,caps);
-    layer.width=strip.width=2048;layer.height=strip.height=640;
+    layer.width=strip.width=2048;layer.height=640;strip.height=288;
     scale=1;oy=74;c=background;seed=517;
     c.lineCap=c.lineJoin=live.lineCap=live.lineJoin='round';
     for(sector=0;sector<4;sector++){
@@ -447,17 +452,21 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(sector*512,0,512,640);c.clip();
       night();c.restore();
     }
+    sphere.upload(0,layer);
   }
   let scale,ox,oy;
   function paint(){
-    c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,0);
+    c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,sphere?-240:0);
     c.setTransform(scale,0,0,scale,ox,oy);
     if(sphere){
+      const [a,b]=camera();
+      paintedAngle=a;culled=Math.abs(b)<.18;
+      oy=74-240;
       for(sector=0;sector<4;sector++){
         ox=sector*512-24;
-        marketLife();
+        if(sector===3||!behind(ox+280,256))marketLife();
       }
-      sphere.upload(0,strip);sphere.draw();
+      sphere.update(strip);sphere.draw();
     }else if(market)marketLife();else recess();
   }
   function resize(){
@@ -484,7 +493,12 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     canvas.addEventListener('webglcontextrestored',()=>{sphere.init();buildSphere();paint();});
   }
   if(market)document.addEventListener('market-camera',()=>{
-    if(sphere){sphere.draw();return;}
+    if(sphere){
+      const [a,b]=camera();
+      if(culled && (Math.abs(a-paintedAngle)>.18 || Math.abs(b)>=.18))paint();
+      else sphere.draw();
+      return;
+    }
     [yaw,pitch]=camera();
     c=background;seed=517;
     night();
@@ -579,5 +593,9 @@ function marketSphere(canvas,camera){
     gl.uniform3f(view,(a%4)*Math.PI/2,b*Math.PI/2,z);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  return {init,upload,draw};
+  function update(img){
+    gl.activeTexture(gl.TEXTURE0);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,240,gl.RGBA,gl.UNSIGNED_BYTE,img);
+  }
+  return {init,upload,update,draw};
 }
