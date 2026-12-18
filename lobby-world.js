@@ -75,10 +75,11 @@
     tilt=approach(tilt,targetTilt);
     zoom=approach(zoom,targetZoom);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
-    const x=world>=9 ? -angle*(4+24*(zoom-1)) : 0;
-    const y=world>=9 ? tilt*(7+23*(zoom-1)) : 0;
+    const x=world>=9 && world!==11 ? -angle*(4+24*(zoom-1)) : 0;
+    const y=world>=9 && world!==11 ? tilt*(7+23*(zoom-1)) : 0;
     const scale=Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
     canvas.style.transform=scale===1?'':'translate('+x+'%,'+y+'%) scale('+scale+')';
+    if(world===11 && (previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
     if(world<9 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
@@ -852,8 +853,8 @@
   }
 
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=3')
-      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11))
+    import('./lobby-taiwan.js?v=4')
+      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt]))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }

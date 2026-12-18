@@ -1,5 +1,5 @@
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
-export function startTaiwan(canvas, motion, market) {
+export function startTaiwan(canvas, motion, market, camera) {
   const poster=document.querySelector('.feature-poster');
   const layer=document.createElement('canvas');
   const live=canvas.getContext('2d',{alpha:false});
@@ -210,7 +210,19 @@ export function startTaiwan(canvas, motion, market) {
     }
     if(r>9)text('基隆',x,y+r*.24,r*.76,'#a44323');
   }
+  // Project each depth plane around the street centre. Near planes move
+  // further during the camera arc; the far skyline remains in the distance.
+  let yaw=0,pitch=0;
+  function plane(depth){
+    const pan=-(114+depth*55)*Math.tan(yaw*.72);
+    const rise=(76+depth*12)*pitch;
+    c.setTransform(scale,0,0,scale,ox,oy);
+    c.translate(280+pan,228+rise);
+    c.scale(1+.08*yaw*yaw,1+.035*pitch*pitch);
+    c.translate(-280,-228);
+  }
   function night(){
+    plane(0);
     box(-2400,-1700,4800,4400,ramp(-210,280,'#131333','#503358','#ef765e'));
     for(let x=-1500;x<1800;x+=59){
       const y=rand()*148-32+155*Math.exp(-Math.abs(x-271)/108);
@@ -235,6 +247,7 @@ export function startTaiwan(canvas, motion, market) {
     box(209,143,142,39,'#ffaf65');box(212,146,136,33,'#182840');
     text('基隆夜市',280,171,24,'#ffdfa2');
     for(let j=0;j<9;j++)lantern(216+j*16,188+10*sin(j*PI/8),5);
+    plane(.45);
     box(-2400,260,4800,2000,ramp(260,640,'#773e55','#352839','#111932'));
     for(let i=0;i<3600;i++){
       const y=260+rand()**2*580,x=280+(rand()-.5)*(680+2*(y-260));
@@ -253,7 +266,22 @@ export function startTaiwan(canvas, motion, market) {
         box(x-16,y-52,32,23,'#ffb555');box(x-12,y-48,24,18,'#984234');
         text(String(15+i),x,y-61,12,'#821e29');
       }
+      plane(1);
       const x=side<0?88:472;
+      c.save();
+      c.translate(x,260);
+      c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
+      c.translate(-x,-260);
+      const edge=x-89*side, w=-34*yaw;
+      if(side*w<0){
+        path('#602333',0,edge,122,edge+w,149,edge+w,319,edge,347);
+        path('#e6a454',0,edge,171,edge+w,189,edge+w,254,edge,270);
+        for(let j=1;j<5;j++){
+          const q=j/5;
+          path('#783a36',2,edge+w*q,171+18*q,edge+w*q,270-16*q);
+        }
+        path('#ffd68c',3,edge,122,edge+w,149,edge+w,167,edge,150);
+      }
       box(x-87,137,174,204,'#471d29');box(x-84,146,168,135,ramp(150,270,'#722d2e','#ffc470','#fff0b4'));
       for(let j=0;j<12;j++)box(x-78+13*j,167,8,77,'#57223932');
       box(x-93,120,186,47,'#952732');box(x-90,123,180,40,'#ffe7aa');
@@ -279,11 +307,14 @@ export function startTaiwan(canvas, motion, market) {
       for(const j of [-1,1])box(x+j*83,183,4,91,'#5b3041');
       box(x+side*75-19,94,38,127,'#ffcb53');box(x+side*75-16,97,32,121,'#a6282c');
       [...(side<0?'泡泡冰':'天婦羅')].forEach((ch,j)=>text(ch,x+side*75,129+j*37,26,'#fff3ac'));
+      c.restore();
+      plane(.45);
       for(let i=0;i<7;i++){
         const px=280+side*(63+i*19+i*i*3.1),py=109-i*3-i*i*.84;
         path('#302334',1.6,px,-600,px,py);lantern(px,py,6+i*1.7);
       }
     }
+    plane(1.55);
     for(let row=0;row<2;row++){
       const y=18+row*38;
       for(let i=-38;i<=38;i++){
@@ -294,10 +325,20 @@ export function startTaiwan(canvas, motion, market) {
     }
   }
   function marketLife(){
-    for(const x of [49,107,444,511])for(let j=0;j<6;j++){
+    plane(1);
+    for(const side of [-1,1]){
+      const center=side<0?88:472;
+      c.save();
+      c.translate(center,260);
+      c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
+      c.translate(-center,-260);
+      for(const x of [center-51,center+51])for(let j=0;j<6;j++){
       const a=(t*.52+j*.161+x)%1;
       oval(x+9*sin(6*a+x),249-51*a,3+7*a,8+6*a,'rgba(255,244,202,'+(.19*(1-a))+')',sin(a*7)*.44);
     }
+      c.restore();
+    }
+    plane(1);
     // Enumerate only visible walkers on an unbounded street. Their identity
     // and step phase never wrap at a viewport edge.
     function lane(left,right,gap,speed,y,size,dir,offset){
@@ -324,12 +365,15 @@ export function startTaiwan(canvas, motion, market) {
         }
       }
     }
-    c.save();c.beginPath();c.rect(181,185,198,131);c.clip();
+    c.save();c.beginPath();c.rect(177-11*yaw+34*Math.max(0,-yaw),174,206-34*Math.abs(yaw),165);c.clip();
+    plane(.52);
     lane(181,379,42,17,268,.55,-1,7);
     lane(181,379,53,21,295,.76,1,18);
     c.restore();
-    const left=-ox/scale,right=(canvas.width-ox)/scale;
+    const left=-ox/scale-300,right=(canvas.width-ox)/scale+300;
+    plane(1.18);
     lane(left,right,107,38,359,1.28,1,11);
+    plane(2.12);
     lane(left,right,176,54,426,1.64,-1,5);
   }
 
@@ -350,9 +394,15 @@ export function startTaiwan(canvas, motion, market) {
     ox=(b.left+b.width/2)*d-280*scale;oy=(b.top+scrollY+b.height*.47)*d-228*scale;
     c=background;c.lineCap=c.lineJoin=live.lineCap=live.lineJoin='round';
     c.setTransform(scale,0,0,scale,ox,oy);seed=517;
-    if(market)night();else school();
+    if(market){[yaw,pitch]=camera();night();}else school();
     paint();
   }
+  if(market)document.addEventListener('market-camera',()=>{
+    [yaw,pitch]=camera();
+    c=background;seed=517;
+    night();
+    paint();
+  });
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){
