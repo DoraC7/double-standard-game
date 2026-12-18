@@ -42,43 +42,77 @@
   controls.className = 'view-tools';
   controls.setAttribute('role','group');
   controls.setAttribute('aria-label','場景視角');
-  controls.innerHTML = '<button type="button" aria-label="向左看">‹</button><button type="button" aria-label="視角回正">回正</button><button type="button" aria-label="向右看">›</button>';
+  const keys=['ArrowLeft','Home','ArrowRight','ArrowUp','ArrowDown','-','+'];
+  const names=['向左看','視角回正','向右看','向上看','向下看','縮小','放大'];
+  keys.forEach((key,i)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=['‹','回正','›','↑','↓','−','+'][i];
+    button.title=names[i]+' ('+key+')';
+    button.setAttribute('aria-label',names[i]);
+    button.addEventListener('click',()=>move(key));
+    controls.append(button);
+  });
+  controls.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    const key=e.key==='='?'+':e.key==='0'?'Home':e.key;
+    if(keys.includes(key)){e.preventDefault();move(key);}
+  });
   const row = document.createElement('div');
   row.className = 'view-row';
   label.before(row);
   row.append(label,controls);
   let angle = 0, targetAngle = 0, viewFrame = 0, drag = null, dragged = false;
+  let tilt=0, zoom=1, targetTilt=0, targetZoom=1;
+  const limit=v=>Math.max(-1,Math.min(1,v));
+  function approach(v,end){
+    return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*.24;
+  }
   function shiftView() {
-    viewFrame = 0;
-    angle += (targetAngle-angle) * (motion.matches || drag ? 1 : .24);
-    if (Math.abs(targetAngle-angle)<.005) angle=targetAngle;
-    if (world>=9) {
-      canvas.style.transform=angle ? 'translateX('+(-angle*4)+'%) scale('+(1+.09*Math.abs(angle))+')' : '';
-    } else document.dispatchEvent(new Event('lobby-view'));
-    if (angle!==targetAngle) viewFrame=requestAnimationFrame(shiftView);
+    viewFrame=0;
+    const previous=angle;
+    angle=approach(angle,targetAngle);
+    tilt=approach(tilt,targetTilt);
+    zoom=approach(zoom,targetZoom);
+    // Keep enough overscan for both axes, including the flat illustrated scenes.
+    const x=world>=9 ? -angle*(4+24*(zoom-1)) : 0;
+    const y=tilt*(7+23*(zoom-1));
+    const scale=Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
+    canvas.style.transform=scale===1?'':'translate('+x+'%,'+y+'%) scale('+scale+')';
+    if(world<9 && previous!==angle)document.dispatchEvent(new Event('lobby-view'));
+    if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
-  function aim(value) {
-    targetAngle=Math.max(-1,Math.min(1,value));
-    if (!viewFrame) viewFrame=requestAnimationFrame(shiftView);
+  function aim(x,y,z=targetZoom) {
+    targetAngle=limit(x);
+    targetTilt=limit(y);
+    targetZoom=Math.max(1,Math.min(2,z));
+    controls.children[1].textContent=targetZoom===1?'回正':'回正 '+Math.round(targetZoom*100)+'%';
+    controls.children[5].disabled=targetZoom===1;
+    controls.children[6].disabled=targetZoom===2;
+    if(!viewFrame)viewFrame=requestAnimationFrame(shiftView);
   }
-  [...controls.children].forEach((button,i)=>{
-    button.addEventListener('click',()=>aim(i===1 ? 0 : targetAngle+(i-1)*.5));
-  });
+  controls.children[5].disabled=true;
+  function move(key){
+    if(key==='Home')return aim(0,0,1);
+    aim(targetAngle+(key==='ArrowRight'?.5:key==='ArrowLeft'?-.5:0),
+        targetTilt+(key==='ArrowUp'?.5:key==='ArrowDown'?-.5:0),
+        targetZoom+(key==='+'?.25:key==='-'?-.25:0));
+  }
   poster.addEventListener('dragstart',e=>e.preventDefault());
   poster.addEventListener('pointerdown',e=>{
     if (!e.isPrimary || e.button!==0) return;
     dragged=false;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:angle};
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:angle,tilt,free:e.pointerType!=="touch"};
   });
   poster.addEventListener('pointermove',e=>{
     if (drag?.id!==e.pointerId) return;
-    const dx=e.clientX-drag.x;
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if (!dragged) {
-      if (Math.abs(dx)<9 || Math.abs(dx)<Math.abs(e.clientY-drag.y)) return;
+      if (drag.free ? Math.hypot(dx,dy)<9 : Math.abs(dx)<9 || Math.abs(dx)<Math.abs(dy)) return;
       poster.setPointerCapture(e.pointerId);
       dragged=true;
     }
-    aim(drag.start-dx*3/poster.clientWidth);
+    aim(drag.start-dx*3/poster.clientWidth,drag.tilt+(drag.free?dy*3/poster.clientHeight:0));
   });
   function endDrag(e) { if (drag?.id===e.pointerId) drag=null; }
   window.addEventListener('pointerup',endDrag);
