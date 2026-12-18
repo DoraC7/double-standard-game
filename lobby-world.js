@@ -62,6 +62,7 @@
   row.className = 'view-row';
   label.before(row);
   row.append(label,controls);
+  let spherical=false;
   let angle = 0, targetAngle = 0, viewFrame = 0, drag = null, dragged = false;
   let tilt=0, zoom=1, targetTilt=0, targetZoom=1;
   const limit=v=>Math.max(-1,Math.min(1,v));
@@ -70,21 +71,21 @@
   }
   function shiftView() {
     viewFrame=0;
-    const previous=angle, previousTilt=tilt;
+    const previous=angle, previousTilt=tilt, previousZoom=zoom;
     angle=approach(angle,targetAngle);
     tilt=approach(tilt,targetTilt);
     zoom=approach(zoom,targetZoom);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     const x=world>=9 && world!==11 ? -angle*(4+24*(zoom-1)) : 0;
     const y=world>=9 && world!==11 ? tilt*(7+23*(zoom-1)) : 0;
-    const scale=Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
+    const scale=spherical?1:Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
     canvas.style.transform=scale===1?'':'translate('+x+'%,'+y+'%) scale('+scale+')';
-    if(world===11 && (previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
+    if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
     if(world<9 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
-    targetAngle=limit(x);
+    targetAngle=spherical?x:limit(x);
     targetTilt=limit(y);
     targetZoom=Math.max(1,Math.min(2,z));
     controls.children[1].textContent=targetZoom===1?'回正':'回正 '+Math.round(targetZoom*100)+'%';
@@ -94,7 +95,10 @@
   }
   controls.children[5].disabled=true;
   function move(key){
-    if(key==='Home')return aim(0,0,1);
+    if(key==='Home'){
+      if(spherical)angle-=4*Math.round(angle/4);
+      return aim(0,0,1);
+    }
     aim(targetAngle+(key==='ArrowRight'?.5:key==='ArrowLeft'?-.5:0),
         targetTilt+(key==='ArrowUp'?.5:key==='ArrowDown'?-.5:0),
         targetZoom+(key==='+'?.25:key==='-'?-.25:0));
@@ -853,8 +857,8 @@
   }
 
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=4')
-      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt]))
+    import('./lobby-taiwan.js?v=5')
+      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
