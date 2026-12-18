@@ -87,9 +87,9 @@
   function aim(x,y,z=targetZoom) {
     targetAngle=spherical?x:limit(x);
     targetTilt=limit(y);
-    targetZoom=Math.max(1,Math.min(2,z));
+    targetZoom=Math.max(spherical?.75:1,Math.min(2,z));
     controls.children[1].textContent=targetZoom===1?'回正':'回正 '+Math.round(targetZoom*100)+'%';
-    controls.children[5].disabled=targetZoom===1;
+    controls.children[5].disabled=targetZoom===(spherical?.75:1);
     controls.children[6].disabled=targetZoom===2;
     if(!viewFrame)viewFrame=requestAnimationFrame(shiftView);
   }
@@ -857,8 +857,8 @@
   }
 
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=5')
-      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;label.textContent="基隆夜市 · 360°";}))
+    import('./lobby-taiwan.js?v=6')
+      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }

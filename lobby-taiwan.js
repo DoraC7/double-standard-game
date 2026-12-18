@@ -301,7 +301,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       for(let j=0;j<12;j++)box(x-78+13*j,167,8,77,'#57223932');
       box(x-93,120,186,47,'#952732');box(x-90,123,180,40,'#ffe7aa');
       const dish=[['鼎邊趖','營養三明治'],['烤小卷','螃蟹羹'],['魚丸湯','炭烤玉米'],['花生冰','芋圓豆花']][sector][side<0?0:1];
-      text(dish,x-side*14,154,dish.length<=3?30:25,['#b62723','#17626b','#5c3973','#a43152'][sector]);
+      text(dish,x-side*18,154,dish.length<=3?30:22,['#b62723','#17626b','#5c3973','#a43152'][sector]);
       for(let j=0;j<14;j++){
         const px=x-98+j*14;
         box(px,167,14,18,j%2?'#c53d36':'#ffb650');
@@ -534,11 +534,15 @@ function marketSphere(canvas,camera){
       uniform vec3 view;
       uniform sampler2D belt,caps;
       void main(){
-        vec2 q=(gl_FragCoord.xy-size*.5)/max(size.x*.63,size.y*.46);
+        // Cylindrical lens: keep the horizontal field independent of phone height.
+        float portrait=1.-smoothstep(.62,1.32,size.x/size.y);
+        vec2 q=(gl_FragCoord.xy-size*.5)/size.x;
+        q.y-=portrait*.26*(1.-abs(view.y)/1.5707963);
+        q*=mix(1.85,1.73,portrait)/view.z;
         float a=view.x,b=view.y;
         vec3 f=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b));
         vec3 r=vec3(cos(a),0.,-sin(a));
-        vec3 dir=normalize(f*view.z+q.x*r+q.y*cross(f,r));
+        vec3 dir=normalize(f*cos(q.x)+r*sin(q.x)+q.y*cross(f,r));
         float latitude=asin(clamp(dir.y,-1.,1.));
         float u=.125+atan(dir.x,dir.z)/6.2831853;
         vec3 street=texture2D(belt,vec2(fract(u),.5-latitude*.52)).rgb;
