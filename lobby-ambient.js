@@ -164,7 +164,7 @@
     function motor(t, hz, side, duration) {
       return [1, 2, 3, 5].map((k,i) => {
         const engine = wave(hz*k, i ? 'sine' : 'triangle');
-        const node = event(engine,t,duration,[.091,.056,.032,.011][i],duration*.46,hz*k*.68,side);
+        const node = event(engine,t,duration,[.091,.056,.032,.011][i],duration*.36,hz*k*.68,side);
         engine.frequency.exponentialRampToValueAtTime(hz*k*1.14,t+duration*.38);
         engine.frequency.exponentialRampToValueAtTime(hz*k*.79,t+duration*.57);
         return node;
@@ -239,9 +239,9 @@
         if (firstRipple || Math.random()<.48) {
           firstRipple = false;
           // Water breaks the surface, followed by two smaller ripples.
-          event(wave(365), t, .18, .085, .008, 760, shore);
+          event(wave(365), t, .23, .135, .008, 760, shore);
           event(band(1450, .8), t+.06, .18, .18, .02, 380, shore);
-          for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .1, .03, .004, 1150);
+          for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .13, .058, .004, 1150);
         }
 
         const drops = Math.floor(random(2, 8));
@@ -249,7 +249,7 @@
           const hz = random(440, 1220);
           const at = t + random(.08, 1.25);
           event(band(hz, 3), at, .16, random(.04, .12), .014, hz * 1.4, shore);
-          event(wave(hz), at, random(.035, .09), random(.018, .034), .004, hz * 1.35, shore);
+          event(wave(hz), at, random(.035, .09), random(.026, .047), .004, hz * 1.35, shore);
         }
         if (Math.random() < .48) {
           const croak = random(290,385);
@@ -336,7 +336,7 @@
           filters.forEach(({filter,gain},i)=>{
             filter.frequency.linearRampToValueAtTime(formants[i],start+.024);
             gain.gain.setValueAtTime(0,start);
-            gain.gain.linearRampToValueAtTime(random(.09,.21),start+length*.29);
+            gain.gain.linearRampToValueAtTime(random(.14,.25),start+length*.29);
             gain.gain.linearRampToValueAtTime(0,start+length);
           });
           start+=length+random(.005,.052);
