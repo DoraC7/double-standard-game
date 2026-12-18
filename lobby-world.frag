@@ -7,6 +7,21 @@ uniform vec4 uBrakes[6];
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uView;
+uniform float uPitch;
+
+// Rotate the orthonormal camera frame, not the image plane.
+vec3 turnCamera(vec3 f){
+  float yaw=uView*.34, pitch=uPitch*.205;
+  vec3 side=normalize(cross(f,vec3(0.,1.,0.)));
+  vec3 horizontal=vec3(f.x,0.,f.z)*cos(yaw)+side*length(f.xz)*sin(yaw);
+  vec3 turned=horizontal+vec3(0.,f.y,0.);
+  vec3 up=cross(normalize(cross(turned,vec3(0.,1.,0.))),turned);
+  return turned*cos(pitch)+up*sin(pitch);
+}
+vec3 cameraArc(vec3 f){
+  float a=.34*uView;
+  return 2.4*((1.-cos(a))*f-sin(a)*normalize(cross(f,vec3(0.,1.,0.))));
+}
 uniform float uWorkPass;
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
@@ -2568,6 +2583,8 @@ vec3 vegasStrip(vec2 uv){
   float t=uTime;
   vec3 eye=vec3(1.5+.44*sin(t*.22),3.5,12.);
   vec3 f=normalize(vec3(-1.,4.3,-35.)-eye);
+  eye+=cameraArc(f);
+  f=turnCamera(f);
   vec3 r=normalize(cross(f,vec3(0.,1.,0.)));
   vec3 ray=normalize(f+uv.x*r+uv.y*cross(r,f));
   float depth=160.;
@@ -3285,7 +3302,7 @@ void main(){
       vegasUV.y-=clamp(.34-headroom/uSize.y,0.,.24);
     }else vegasUV.x-=.17*smoothstep(1.,1.45,uSize.x/uSize.y);
     vegasUV*=max(1.,.85*uSize.y/uSize.x);
-    vegasUV.x+=uView*.16;
+
     gl_FragColor=vec4(vegasStrip(vegasUV),1.);
     return;
   }
@@ -3294,7 +3311,7 @@ void main(){
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
-  uv.x+=uView*.14*min(1.,aspect);
+
   if(mode(1.)){
     // Isotropic portrait framing keeps the Earth and Moon round.
     uv*=max(1.,1.05/aspect);
@@ -3337,6 +3354,8 @@ void main(){
   // their direction while nearby facades still move with perspective.
   vec3 eye=mode(3.)?vec3(2.2,3.1,12.):origin;
   vec3 forward=normalize(target-eye);
+  origin+=cameraArc(forward);
+  forward=turnCamera(forward);
   vec3 right=normalize(cross(forward,vec3(0,1,0)));
   vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
   vec3 sky=atmosphere(ray);

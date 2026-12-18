@@ -70,16 +70,16 @@
   }
   function shiftView() {
     viewFrame=0;
-    const previous=angle;
+    const previous=angle, previousTilt=tilt;
     angle=approach(angle,targetAngle);
     tilt=approach(tilt,targetTilt);
     zoom=approach(zoom,targetZoom);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     const x=world>=9 ? -angle*(4+24*(zoom-1)) : 0;
-    const y=tilt*(7+23*(zoom-1));
+    const y=world>=9 ? tilt*(7+23*(zoom-1)) : 0;
     const scale=Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
     canvas.style.transform=scale===1?'':'translate('+x+'%,'+y+'%) scale('+scale+')';
-    if(world<9 && previous!==angle)document.dispatchEvent(new Event('lobby-view'));
+    if(world<9 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -526,6 +526,7 @@
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const size = gl.getUniformLocation(program, 'uSize');
+    const pitch = gl.getUniformLocation(program, 'uPitch');
     const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
     // Only the loader clock rests. Each integer is a parked empty bucket;
@@ -693,6 +694,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
       gl.uniform1f(view, angle);
+      gl.uniform1f(pitch, tilt);
       gl.uniform1f(time, elapsed);
       const pass = workPass && loaderClock(elapsed);
       if (workPass) gl.uniform1f(workPass, pass);
@@ -862,7 +864,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=123', scriptURL))
+  fetch(new URL('lobby-world.frag?v=124', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
