@@ -31,10 +31,12 @@ export function startTaiwan(canvas, motion, market) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
-  function person(x,y,k,i,pace,action='walk',dir=1) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
-    const jump=skip?Math.max(0,sin(pace))*11:Math.abs(step)*(run?3:1);
+    const lift=Math.max(0,sin(pace));
+    const jump=skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
+      run?2.6-3*cos(2*pace-2.25):dribble?-2+2*sin(pace):Math.abs(step);
     const skin=market?'#cc8061':'#e7a36d',hair=i%3?'#292237':'#49312c';
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
@@ -42,21 +44,34 @@ export function startTaiwan(canvas, motion, market) {
     c.translate(0,-jump);
     const waist=child?-24:-31, shoulder=waist-(child?16:21);
     for(const s of [-1,1]) {
-      const stride=s*step, knee=stride*(run?10:5)+3, foot=stride*(run?16:8)+s*3;
-      const fy=jump-(run?11:5)*Math.max(0,-cos(pace)*s);
+      let stride=s*step, knee=stride*5+3, foot=stride*8+s*3;
+      let fy=jump-5*Math.max(0,-cos(pace)*s);
+      if(run){
+        // Plant for 36% of a stride, then fold the heel and drive the knee.
+        const phase=(pace/tau+(s<0?.5:0))%1;
+        const u=Math.max(0,(phase-.36)/.64);
+        foot=strideLength*(.18-phase+u*u*(3-2*u));
+        fy=jump-18*sin(PI*u)*(1.25-u);
+        knee=foot*.48+3+9*sin(PI*u);
+      }else if(skip){
+        foot=s*4;fy=Math.min(0,jump)-lift*2;knee=foot+3+lift*3-Math.min(0,jump);
+      }else if(dribble){
+        foot=s*9;knee=foot*.6+5-jump;
+      }
       path(child?skin:'#21233c',5,s*3,waist,knee,waist*.48,foot,fy-3);
       path(child?'#233f6a':'#342a42',7,s*3,waist,knee,waist*.56);
       path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
     }
-    const lean=run?4:0;
+    const lean=run?4+i%3+sin(2*pace):dribble?5-2*sin(pace):skip?cos(pace):0;
     path(cloth,0,-8,waist+1,lean-7,shoulder,lean+5,shoulder-2,9,waist+1);
     path('#29183145',0,-8,waist+1,lean-7,shoulder,lean-2,shoulder+2,-2,waist);
     if(child)box(lean-1,shoulder+4,5,2,'#22619a');
     if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     for(const s of [-1,1]) {
-      const ex=skip?11*s:lean+4*s-step*s*(run?10:5);
-      const hx=skip?15*s:dribble&&s===1?20:ex+(run?8:2);
-      const hy=skip?waist+1:dribble&&s===1?waist-2+5*sin(pace):waist+(run?-6:1);
+      const pump=s*cos(pace+.32);
+      const ex=skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
+      const hx=skip?15*s+2*cos(pace):dribble&&s===1?20:ex+(run?8-3*pump:2);
+      const hy=skip?waist+1+2*sin(pace):dribble&&s===1?waist-5-10*sin(pace):waist+(run?-9+6*pump:1);
       path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
       path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
     }
@@ -69,8 +84,9 @@ export function startTaiwan(canvas, motion, market) {
     oval(lean+5,cy+1,1,1.4,'#302030');
     if(market)path('#ffba6588',1.4,lean+6,cy-7,lean+8,cy-3,lean+8,cy);
     if(skip){
-      c.beginPath();c.moveTo(-15,waist+1);
-      c.bezierCurveTo(-38,waist+56*sin(pace)-8,38,waist+56*sin(pace)-8,15,waist+1);
+      const wrist=waist+1+2*sin(pace);
+      c.beginPath();c.moveTo(-15+2*cos(pace),wrist);
+      c.bezierCurveTo(-38,waist+58*sin(pace)-8,38,waist+58*sin(pace)-8,15+2*cos(pace),wrist);
       c.strokeStyle='#fef3a0';c.lineWidth=1.8;c.stroke();
     }
     c.restore();
@@ -141,30 +157,40 @@ export function startTaiwan(canvas, motion, market) {
       path('#bbdb673d',2,x,y,x+6,y-6-rand()*10);
     }
   }
+  function race(count,gap,speed,y,size,offset){
+    for(let i=0;i<count;i++){
+      const id=i+offset, seed=id*2.4+y;
+      // Bounded surges keep runners in their lane without overtaking through one another.
+      const distance=t*speed+gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed));
+      const x=((i*gap+offset*93+distance+count*gap)%(count*gap))-390;
+      const k=size*(1+.065*sin(seed)), stride=68+9*cos(seed*1.7);
+      person(x,y+2*sin(seed),k,id,((distance/(k*stride)+id*.618)%1+1)*tau,'run',1,stride);
+    }
+  }
   function recess(){
     for(let i=0;i<17;i++){
-      const x=((i*139+t*24)%1330)-370;
-      person(x,251+i%3*4,.45,i,t*5+i);
+      const d=t*24+23*sin(t*.74+i*3);
+      const x=((i*139+d+1330)%1330)-370;
+      person(x,251+i%3*4,.45,i,d/(4.3+i%4)+i);
     }
-    for(let i=0;i<3;i++)person(98+i*45,295+i%2*8,.94,i+1,t*(5.8+i*.2)+i*1.8,'skip');
-    const cycle=t*1.42;
+    for(let i=0;i<3;i++){
+      const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
+      const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
+      const angle=tau*Math.min(turns,beat);
+      person(98+i*45,295+i%2*8,.94,i+1,angle+.17*sin(angle),'skip');
+    }
+    const cycle=t*1.42+.21*sin(t*2.1);
     const f=cycle%1;
-    person(373,299,1.15,6,t*1.42*tau+PI/2,'ball');
-    const by=290-4*f*(1-f)*34;
+    person(373,299,1.15,6,cycle*tau-PI/2,'ball');
+    const by=290-4*f*(1-f)*(30+4*cos(t*2.1));
     oval(396,299,10,2,'#49213b77');oval(396,by,9,9,'#ec702d');
     path('#773619',1.4,387,by,405,by);path('#773619',1.4,396,by-9,396,by+9);
     if(bounce!==floor(cycle)){
       if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
       bounce=floor(cycle);
     }
-    for(let i=0;i<8;i++){
-      const x=((i*172+117+t*113)%1376)-390;
-      person(x,347,1.05,i+2,t*9+i,'run');
-    }
-    for(let i=0;i<9;i++){
-      const x=((i*229+301+t*156)%2061)-1077;
-      person(x,405,1.38,i+3,t*9.2+i,'run');
-    }
+    race(8,172,113,347,1.05,2);
+    race(9,229,156,405,1.38,3);
   }
 
   function lantern(x,y,r){

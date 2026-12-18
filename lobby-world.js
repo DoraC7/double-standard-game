@@ -816,7 +816,7 @@
   }
 
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=1')
+    import('./lobby-taiwan.js?v=2')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
