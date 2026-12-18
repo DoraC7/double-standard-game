@@ -584,6 +584,7 @@
     }
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
+    let lastPass = -10;
     function draw() {
       if (lost || document.hidden) return;
       const width = canvas.clientWidth;
@@ -609,6 +610,17 @@
       if (workPass) gl.uniform1f(workPass, pass);
       if (traffic) {
         stripTraffic(elapsed, traffic.positions, traffic.braking);
+        // Only inbound lanes; z increases towards the camera at z=12.
+        if (!still && elapsed-lastPass > 2.4) {
+          for (let i=0; i<traffic.positions.length; i+=2) {
+            const z=traffic.positions[i];
+            if (z>3 && z<4.5) {
+              lastPass=elapsed;
+              document.dispatchEvent(new CustomEvent('strip-pass',{detail:i%4}));
+              break;
+            }
+          }
+        }
         gl.uniform4fv(traffic.cars, traffic.positions);
         gl.uniform4fv(traffic.brakes, traffic.braking);
       }
@@ -711,7 +723,10 @@
       frame = -1;
       sampledAt = null;
       sampleStart = samples = stable = 0;
-      if (!active()) soundContact(0);
+      if (!active()) {
+        soundContact(0);
+        if (traffic) document.dispatchEvent(new Event('strip-rest'));
+      }
       if (active()) request = requestAnimationFrame(tick);
       else draw();
     }
@@ -752,7 +767,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=121', scriptURL))
+  fetch(new URL('lobby-world.frag?v=122', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

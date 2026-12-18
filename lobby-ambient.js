@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let ctx, master, timer, pondListener, releaseSteps, enabled = false, interacted = false;
+  let ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -160,9 +160,18 @@
       });
     }
 
+    // Harmonics fall together as a vehicle passes, without a broadband wash.
+    function motor(t, hz, side, duration) {
+      return [1, 2, 3, 5].map((k,i) => {
+        const engine = wave(hz*k, i ? 'sine' : 'triangle');
+        const node = event(engine,t,duration,[.091,.056,.032,.011][i],duration*.46,hz*k*.68,side);
+        engine.frequency.exponentialRampToValueAtTime(hz*k*1.14,t+duration*.38);
+        engine.frequency.exponentialRampToValueAtTime(hz*k*.79,t+duration*.57);
+        return node;
+      });
+    }
+
     function taipei() {
-      layer(band(235, .85), .48, .17);
-      layer(wave(96, 'triangle'), .024, .42);
       let nextHorn = 0;
       repeat(4, 8, t => {
         if (t >= nextHorn) {
@@ -172,10 +181,8 @@
               event(wave(hz,'triangle'), t+.95+delay, .21, .046, .036, hz*.98, -.2);
         }
         const side = Math.random() < .5 ? .82 : -.82;
-        const engine = random(138, 205);
-        event(wave(engine, 'triangle'), t, 3.4, .078, 1.32, engine * .67, side);
-        event(band(1050, .7), t, 3.5, .21, 1.53, 420, side);
-        if (Math.random() < .45) event(band(2400, 1), t + 2.4, .72, .14, .08, 850);
+        motor(t,random(135,205),side,2.8);
+        if (Math.random()<.55) motor(t+1.6,random(85,110),-side,3.3);
       });
     }
 
@@ -215,13 +222,8 @@
     }
 
     function alpine() {
-      const ridge = band(430, 5);
-      modulate(ridge.filter.frequency, .086, 135);
-      layer(ridge, .61, .093, .88);
-      layer(band(174, .67), .43, .21);
-      repeat(4.8, 8, t => {
-        if (Math.random()<.35) return birds(t, random(880,1150), -.7);
-        event(band(680, .75), t, 5, .13, 1.95, 1480, -.78);
+      repeat(4.8, 9, t => {
+        if (Math.random()<.4) return birds(t, random(880,1150), -.7);
         const bell = random(510, 640);
         for (const delay of [0, random(.35, .92)])
           [1, 1.47, 2.73].forEach((ratio, i) =>
@@ -230,7 +232,7 @@
     }
 
     function worksite() {
-      // Short laps at the bund, with quiet gaps instead of a looping bed.
+      // Isolated plops and reeds; no surf-like continuous water.
       let nextCall = 0, firstRipple = true;
       repeat(2.1, 6.8, t => {
         const shore = random(-.4, .4);
@@ -238,19 +240,21 @@
           firstRipple = false;
           // Water breaks the surface, followed by two smaller ripples.
           event(wave(365), t, .18, .085, .008, 760, shore);
-          event(band(1450, .8), t+.06, .41, .27, .02, 380, shore);
+          event(band(1450, .8), t+.06, .18, .18, .02, 380, shore);
           for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .1, .03, .004, 1150);
         }
-        event(band(random(430, 760), 1.1), t, random(1.1, 2.5), .14, .22, 240, shore);
+
         const drops = Math.floor(random(2, 8));
         for (let i = 0; i < drops; i++) {
           const hz = random(440, 1220);
           const at = t + random(.08, 1.25);
           event(band(hz, 3), at, .16, random(.04, .12), .014, hz * 1.4, shore);
-          event(wave(hz), at, random(.035, .09), random(.003, .012), .004, hz * 1.35, shore);
+          event(wave(hz), at, random(.035, .09), random(.018, .034), .004, hz * 1.35, shore);
         }
         if (Math.random() < .48) {
-          event(band(random(240, 470), .72), t + random(.4, 1.6), random(3, 6), .21, 1.6, 650, -.42);
+          const croak = random(290,385);
+          for (const offset of [0,.12,.24])
+            event(wave(croak, 'triangle'),t+.7+offset,.13,.047,.027,croak*.67,-.5);
         }
         if (t < nextCall) return;
         nextCall = t + random(6, 17);
@@ -289,8 +293,63 @@
     }
 
     function vegas() {
-      // Only pitched notes with quiet gaps; no filtered noise or hiss.
-      repeat(3.8, 5.8, t => {
+      let passing = [];
+      function rest() {
+        for (const source of passing) source.stop();
+        passing = [];
+      }
+      function pass({detail}) {
+        if (document.hidden || ctx.state !== 'running') return;
+        passing = motor(ctx.currentTime,random(82,123),detail ? .68 : -.52,2.25);
+      }
+      document.addEventListener('strip-pass', pass);
+      document.addEventListener('strip-rest', rest);
+      releaseTraffic = () => {
+        rest();
+        document.removeEventListener('strip-pass', pass);
+        document.removeEventListener('strip-rest', rest);
+      };
+
+      // Distant conversational walla: overlapping voiced syllables, no words.
+      const vowels = [[730,1090],[310,2110],[530,1840],[430,870],[360,1090]];
+      function chatter(at, pitch, pan) {
+        const voice = wave(pitch,'sawtooth');
+        const place = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+        if (place.pan) place.pan.value = pan;
+        place.connect(master);
+        const filters = [0,1].map(i=>{
+          const filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+          filter.type='bandpass';
+          filter.Q.value=5+i*2;
+          gain.gain.value=0;
+          voice.connect(filter).connect(gain).connect(place);
+          return {filter,gain};
+        });
+        let start=at;
+        const count=Math.floor(random(5,10));
+        for(let j=0;j<count;j++) {
+          const formants=vowels[Math.floor(random(0,vowels.length))];
+          const length=random(.095,.25);
+          const fundamental=pitch*random(.91,1.18);
+          voice.frequency.setValueAtTime(fundamental,start);
+          voice.frequency.linearRampToValueAtTime(fundamental*(j===count-1?.79:random(.92,1.12)),start+length);
+          filters.forEach(({filter,gain},i)=>{
+            filter.frequency.linearRampToValueAtTime(formants[i],start+.024);
+            gain.gain.setValueAtTime(0,start);
+            gain.gain.linearRampToValueAtTime(random(.09,.21),start+length*.29);
+            gain.gain.linearRampToValueAtTime(0,start+length);
+          });
+          start+=length+random(.005,.052);
+        }
+        voice.start(at);
+        voice.stop(start);
+      }
+      repeat(3.8, 6.4, t => {
+        const side=Math.random()<.5 ? -.56 : .56;
+        chatter(t,random(105,142),side);
+        chatter(t+random(.52,1.3),random(174,223),side*.64);
+        chatter(t+random(1.3,2.1),random(120,173),-side);
+        t+=random(.3,1.6);
         if (Math.random() < .45) {
           // Metallic tokens at the entrance, with inharmonic overtones.
           for (const delay of [0,.14,.37,.44]) {
@@ -353,6 +412,8 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    releaseTraffic?.();
+    releaseTraffic = null;
     releaseSteps?.();
     releaseSteps = null;
     if (pondListener) document.removeEventListener('pond-contact', pondListener);

@@ -2403,6 +2403,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   vec2 hip=vec2(lean,.63-bob);
   vec2 neck=vec2(lean*.54-rest*.042,1.10-bob);
   vec2 projection=ray.xy/(-ray.z);
+  float frontHand=0.,bag=0.;
   float leg=0.,arm=0.,shoe=0.,hands=0.,sleeve=0.,crease=0.,forearm=0.;
   for(int i=0;i<2;i++){
     float s=i==0?-1.:1.;
@@ -2417,19 +2418,22 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     leg=max(leg,vegasLimb(p,knee,ankle,.043,aa));
     crease=max(crease,vegasLimb(p,hip+vec2(.057*s,-.037),knee,.016,aa));
     shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing,.033,aa));
-    vec2 elbow=hip+vec2(.153*s-stepZ*projection.x*.061,.229);
-    vec2 hand=hip+vec2(.147*s-stepZ*projection.x*.132,.061+.079*abs(stepZ));
+    vec2 elbow=hip+vec2(.174*s-stepZ*projection.x*.037,.229);
+    vec2 hand=hip+vec2(.183*s-stepZ*projection.x*.082,.061+.079*abs(stepZ));
     if(!moving&&s*rest>0.){
       elbow.x+=s*.048;
-      hand=hip+vec2(.036*s,.292+rest*.12);
+      hand=hip+vec2(.096*s,.254+rest*.08);
     }
     vec2 shoulder=neck+vec2(.113*s,-.074);
     sleeve=max(sleeve,vegasLimb(p,shoulder,mix(shoulder,elbow,.61),.062,aa));
     arm=max(arm,vegasLimb(p,shoulder,elbow,.046,aa));
     float lower=vegasLimb(p,elbow,hand,.039,aa);
     arm=max(arm,lower);
-    if((!moving&&s*rest>0.)||(moving&&stepZ<0.))forearm=max(forearm,lower);
-    hands=max(hands,vegasLimb(p,hand,hand-vec2(0.,.039),.027,aa));
+    float palm=vegasLimb(p,hand,hand-vec2(0.,.039),.031,aa);
+    float nearArm=moving?smoothstep(.0,.42,-stepZ):step(.001,s*rest);
+    forearm=max(forearm,lower*nearArm);
+    frontHand=max(frontHand,palm*nearArm);
+    hands=max(hands,palm);
   }
   float torso=vegasLimb(p,neck-vec2(0.,.125),hip+vec2(0.,.078),.149,aa);
   torso=max(torso,sleeve);
@@ -2451,7 +2455,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   float localX=p.x-mix(hip.x,neck.x,smoothstep(.6,1.08,p.y));
   float seam=vegasLine(localX-.047,.009,aa);
   float lapel=vegasLine(abs(p.x-lean)+.6*(p.y-1.10+bob)-.025,.011,aa);
-  fabric*=.56+.39*smoothstep(.63,1.12,p.y)+.12*sin(36.*p.y+seed*5.);
+  fabric*=.56+.39*smoothstep(.63,1.12,p.y)+.045*sin(34.*localX+4.*p.y+seed*5.);
   fabric+=vec3(.13,.122,.14)*(lapel+seam*.37)*step(.89,p.y);
   float fold=smoothstep(.024,.145,abs(p.x-lean));
   fabric*=1.-.41*fold;
@@ -2464,21 +2468,22 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     fabric=mix(fabric,vec3(.73,.68,.59)*(.55+.39*smoothstep(.62,1.05,p.y)),shirt);
     fabric+=vec3(.18,.15,.12)*collar;
   }else{
-    fabric+=vec3(.29,.27,.23)*vegasLine(p.y-.93+bob,.022,aa);
+    fabric+=vec3(.12,.10,.08)*vegasLine(localX+.078,.012,aa);
   }
   vec3 denim=mix(vec3(.033,.037,.065),vec3(.073,.12,.17),1.-seed);
   vec3 clothing=mix(denim*(.76+.40*crease),fabric,max(torso,arm*.68));
   if(seed>.51){
     float strap=vegasLine(p.x+.45*(p.y-.84)-lean,.014,aa)*torso;
-    float bag=vegasLimb(p,hip+vec2(.125,.092),hip+vec2(.125,-.034),.073,aa);
+    bag=vegasLimb(p,hip+vec2(.125,.092),hip+vec2(.125,-.034),.073,aa);
     clothing=mix(clothing,vec3(.058,.036,.055),max(strap,bag));
     shape=max(shape,bag);
   }
   clothing=mix(clothing,vec3(.54,.49,.44),shoe*.79);
   vec3 skinTone=vec3(.61,.35,.215)*(.62+.39*seed);
-  float bare=seed>.34?arm*(1.-torso):0.;
+  float exposed=1.-max(torso,bag);
+  float bare=seed>.34?arm*exposed:0.;
   clothing=mix(clothing,seed>.34?skinTone*.93:fabric*.71,forearm);
-  clothing=mix(clothing,skinTone,max(hands,bare*.82));
+  clothing=mix(clothing,skinTone,max(frontHand,max(hands*exposed,bare*.82)));
   vec3 portrait=mix(skinTone*(.76+.23*smoothstep(-.08,.04,face.y)),vec3(.047,.028,.038),hair);
   if(!moving||foot.x<0.){
     float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);
@@ -2503,10 +2508,10 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   vec3 neon=foot.x<0.?vec3(1.,.29,.12):vec3(.16,.61,1.);
   float rim=smoothstep(.042,.10,abs(face.x))*head;
   clothing=clothing*(moving?.62+.33*light:.95)+neon*(.17*edge+.14*rim)*(.7+.3*sign(-foot.x*p.x));
-  float shoulderLight=vegasLine(p.y-neck.y+.048,.044,aa)*max(torso,sleeve);
+  float shoulderLight=(1.-smoothstep(.025,.078,length(vec2(abs(p.x-neck.x)-.112,p.y-neck.y+.058))))*sleeve;
   clothing+=vec3(1.,.68,.39)*(.115+.23*light)*(shoulderLight+.59*sideLight*head);
   clothing+=vec3(.17,.109,.052)*light*smoothstep(.64,1.2,p.y);
-  float alpha=shape*(1.-smoothstep(22.,26.,-foot.y));
+  float alpha=smoothstep(.06,.92,shape)*(1.-smoothstep(22.,26.,-foot.y));
   col=mix(col,clothing,alpha);
   if(alpha>.5)depth=min(depth,d);
 }
