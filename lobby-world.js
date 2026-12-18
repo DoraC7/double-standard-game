@@ -36,6 +36,58 @@
   label.textContent = worlds[world];
   document.querySelector("#world-dial").textContent = instruments[world];
 
+  // Keep the poster link usable: only capture a deliberate horizontal drag.
+  const poster = document.querySelector('.feature-poster');
+  const controls = document.createElement('div');
+  controls.className = 'view-tools';
+  controls.setAttribute('role','group');
+  controls.setAttribute('aria-label','場景視角');
+  controls.innerHTML = '<button type="button" aria-label="向左看">‹</button><button type="button" aria-label="視角回正">回正</button><button type="button" aria-label="向右看">›</button>';
+  const row = document.createElement('div');
+  row.className = 'view-row';
+  label.before(row);
+  row.append(label,controls);
+  let angle = 0, targetAngle = 0, viewFrame = 0, drag = null, dragged = false;
+  function shiftView() {
+    viewFrame = 0;
+    angle += (targetAngle-angle) * (motion.matches || drag ? 1 : .24);
+    if (Math.abs(targetAngle-angle)<.005) angle=targetAngle;
+    if (world===9) {
+      canvas.style.transform=angle ? 'translateX('+(-angle*4)+'%) scale('+(1+.09*Math.abs(angle))+')' : '';
+    } else document.dispatchEvent(new Event('lobby-view'));
+    if (angle!==targetAngle) viewFrame=requestAnimationFrame(shiftView);
+  }
+  function aim(value) {
+    targetAngle=Math.max(-1,Math.min(1,value));
+    if (!viewFrame) viewFrame=requestAnimationFrame(shiftView);
+  }
+  [...controls.children].forEach((button,i)=>{
+    button.addEventListener('click',()=>aim(i===1 ? 0 : targetAngle+(i-1)*.5));
+  });
+  poster.addEventListener('dragstart',e=>e.preventDefault());
+  poster.addEventListener('pointerdown',e=>{
+    if (!e.isPrimary || e.button!==0) return;
+    dragged=false;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:angle};
+  });
+  poster.addEventListener('pointermove',e=>{
+    if (drag?.id!==e.pointerId) return;
+    const dx=e.clientX-drag.x;
+    if (!dragged) {
+      if (Math.abs(dx)<9 || Math.abs(dx)<Math.abs(e.clientY-drag.y)) return;
+      poster.setPointerCapture(e.pointerId);
+      dragged=true;
+    }
+    aim(drag.start-dx*3/poster.clientWidth);
+  });
+  function endDrag(e) { if (drag?.id===e.pointerId) drag=null; }
+  window.addEventListener('pointerup',endDrag);
+  window.addEventListener('pointercancel',endDrag);
+  poster.addEventListener('click',e=>{
+    if (dragged && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
+    dragged=false;
+  },true);
+
   // Bake the two roadside signs once, not on every animation frame. The two
   // halves of this power-of-two atlas share a mip chain for distant lettering.
   function stripSigns(gl, program) {
@@ -440,6 +492,7 @@
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const size = gl.getUniformLocation(program, 'uSize');
+    const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
     // Only the loader clock rests. Each integer is a parked empty bucket;
     // after the last pass the clock counts seconds for the truck departure.
@@ -605,6 +658,7 @@
       gl.useProgram(program);
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
+      gl.uniform1f(view, angle);
       gl.uniform1f(time, elapsed);
       const pass = workPass && loaderClock(elapsed);
       if (workPass) gl.uniform1f(workPass, pass);
@@ -753,6 +807,7 @@
     },options);
     motion.addEventListener?.('change',syncMotion,options);
     document.addEventListener('visibilitychange',syncMotion,options);
+    document.addEventListener('lobby-view',()=>{ if (!active()) draw(); },options);
     window.addEventListener('resize',draw,options);
     window.addEventListener('pagehide', () => {cancelAnimationFrame(request);request=0;},options);
     window.addEventListener('pageshow',syncMotion,options);
@@ -767,7 +822,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=122', scriptURL))
+  fetch(new URL('lobby-world.frag?v=123', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

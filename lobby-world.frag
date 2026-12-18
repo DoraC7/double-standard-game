@@ -6,6 +6,7 @@ uniform vec4 uCars[6];
 uniform vec4 uBrakes[6];
 uniform vec2 uSize;
 uniform float uTime;
+uniform float uView;
 uniform float uWorkPass;
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
@@ -3284,6 +3285,7 @@ void main(){
       vegasUV.y-=clamp(.34-headroom/uSize.y,0.,.24);
     }else vegasUV.x-=.17*smoothstep(1.,1.45,uSize.x/uSize.y);
     vegasUV*=max(1.,.85*uSize.y/uSize.x);
+    vegasUV.x+=uView*.16;
     gl_FragColor=vec4(vegasStrip(vegasUV),1.);
     return;
   }
@@ -3292,6 +3294,7 @@ void main(){
   // Keep a useful horizontal field of view on narrow portrait screens.
   vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
+  uv.x+=uView*.14*min(1.,aspect);
   if(mode(1.)){
     // Isotropic portrait framing keeps the Earth and Moon round.
     uv*=max(1.,1.05/aspect);
