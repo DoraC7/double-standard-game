@@ -816,7 +816,7 @@
   }
 
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=3'), import('./lobby-savanna.js?v=6')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=7')])
       .then(() => window.startSavanna(canvas, motion))
       .catch(error => console.warn('Savanna:', error.message));
     return;

@@ -9,11 +9,11 @@
   // Distance, duration of one four-beat step sequence, first approach,
   // time spent investigating, recovery pause, leg root, foot clearance.
   const gait = {
-    elephant: [31,2.65,.6,5.2,3.5,83,12],
-    rhino: [37,2.1,1.55,4.9,3.1,58,11],
-    buffalo: [31,1.86,.22,3.4,4.6,55,10],
-    lion: [47,1.95,0,4.2,2.5,47,12],
-    leopard: [48,1.47,.85,2.9,3.3,45,10]
+    elephant: [31,2.65,.6,2.4,1.6,83,12],
+    rhino: [37,2.1,1.55,2.6,1.3,58,11],
+    buffalo: [31,1.86,.22,1.6,2.1,55,10],
+    lion: [47,1.95,0,1.7,1.2,47,12],
+    leopard: [48,1.47,.85,1.3,1.7,45,10]
   };
   const clamp = n => Math.min(1,Math.max(0,n));
   function ease(n) {
@@ -73,7 +73,7 @@
     return coat;
   }
 
-  window.drawSavannaAnimal = function (c, species, time = 0, pose=window.savannaPose(species,time)) {
+  window.drawSavannaAnimal = function (c, species, time = 0, pose=window.savannaPose(species,time), compact=false) {
     const ink = '#241619', light = '#ffd692', shade = '#27141b66', glint = '#ffcd885e';
     const {feet,root,reach}=pose;
     const beat=time*(1.12+root*.009)+root;
@@ -138,9 +138,9 @@
     function fur(path, paws=false) {
       c.save();
       c.clip(path);
-      c.imageSmoothingQuality='high';
+      c.imageSmoothingQuality=compact?'low':'high';
       c.drawImage(leopardCoat(),-60,-68,120,40);
-      if(paws) {
+      if(paws && !compact) {
         for(let i=5;i<9;i++) for(const j of [0,1,2,3,4,11,12,13,14,15]){
           const [x,y]=joint(-56+j*7+(i%2)*3+Math.cos(j*4+i),-61+i*6.5+Math.sin(j*7+i));
           spot(x,y,1.6,1,ink,i);
@@ -188,8 +188,8 @@
         x+=dx; y+=dy;
         part.lineTo(x,y);
         line(part,'#754e47',17-11*s);
-        spot(x+dy*(1.66-s),y-dx*(1.66-s),1.4,2.2,glint,-angle);
-        if(i%3===1) spot(x,y,4-2*s,.75,shade,-angle);
+        if (!compact || i%3===0) spot(x+dy*(1.66-s),y-dx*(1.66-s),1.4,2.2,glint,-angle);
+        if(!compact && i%3===1) spot(x,y,4-2*s,.75,shade,-angle);
       }
       fill('M48 -92 Q66 -62 96 -78 Q74 -53 47 -81Z',wash(-91,-67,'#a57758','#ffefbf','#dcaa70'));
       eye(58,-106);

@@ -174,7 +174,20 @@
     // Cache foreground grass by depth after first paint. Group by root,
     // not by clipping rectangle: blades can sway across a band boundary.
     const bands=[];
-    let nextBand=0;
+    let nextBand=0, compact=false, paintHeight=0;
+    // On phones keep off-stage grass in the landscape. Only a few tufts
+    // near the animals need to move; nothing below the stage changes.
+    function settleGrass() {
+      if (!compact) return;
+      const moving=[];
+      for (const item of grass) {
+        const [px,py,size,color]=item;
+        if (py<y(1.02) && moving.length<18) moving.push(item);
+        else tuft(land,px,py,size,color,.24+.22*sin(px*.021));
+      }
+      grass.length=0;
+      grass.push(...moving);
+    }
     function prepareGrass() {
       const sy=canvas.height/h;
       // Larger blades cost more to rasterize. Balance the work while
@@ -208,7 +221,13 @@
     let lifted = 0;
     function draw(full=false) {
       const c=ctx;
-      c.drawImage(cache,0,0,w,h);
+      if (compact && !full && !refining) {
+        // Copy at integer device pixels to avoid seams and repeated resampling.
+        c.save();
+        c.resetTransform();
+        c.drawImage(cache,0,0,cache.width,paintHeight,0,0,cache.width,paintHeight);
+        c.restore();
+      } else c.drawImage(cache,0,0,w,h);
       for(let i=0;i<12;i++) {
         const px=(i*.381*w+time*(2+i%4))%(w+unit*.7)-unit*.35;
         const py=y(.12+.119*sin(8*i));
@@ -247,7 +266,7 @@
         oval(c,0,2,82,9,'#4019227a');
         oval(c,0,0,64,5,'#34171aaf');
         c.scale(direction,1);
-        window.drawSavannaAnimal(c,species,time,pose);
+        window.drawSavannaAnimal(c,species,time,pose,compact);
         c.restore();
       }
       if(!bands.length) return drawGrass(c,grass);
@@ -270,7 +289,8 @@
       do {
         if (steps.next().done) {
           refining=false;
-          prepareGrass();
+          settleGrass();
+          if (!compact) prepareGrass();
           draw(true);
           playback();
           return;
@@ -287,7 +307,8 @@
       top=box ? box.top+scrollY : h*.11;
       width=box?.width || w-left-w*.04;
       height=max(100,min(box?.height || h*(w>660?.66:.36),h-top));
-      const ratio=min(devicePixelRatio,min(w,h)<=540 ? 1.5 : 2,Math.sqrt(2400000/(w*h)));
+      compact=min(w,h)<=540;
+      const ratio=min(devicePixelRatio,compact ? 1.5 : 2,Math.sqrt(2400000/(w*h)));
       const key=[w,h,left,top,width,height,ratio].join();
       if(layout===key) return;
       layout=key;
@@ -296,21 +317,26 @@
       sun=x(.55);
       cache.width=canvas.width=Math.round(w*ratio);
       cache.height=canvas.height=Math.round(h*ratio);
+      paintHeight=min(canvas.height,Math.ceil(y(1.06)*canvas.height/h));
       for(const c of [land,ctx]) c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
       cancelAnimationFrame(frame);
       bands.length=0;
       nextBand=0;
       refining=true;
       landscape(true).next();
+      settleGrass();
       draw();
       const steps=landscape(false), id=++revision;
       requestAnimationFrame(()=>requestAnimationFrame(()=>refine(id,steps)));
     }
+    let due=0;
     function tick(now) {
-      if(previous===null) previous=now;
-      if(now-previous>=1000/30-1) {
-        time+=(now-previous)/1000;
+      if(previous===null) { previous=now; due=now+1000/30; }
+      if(now+1>=due) {
+        time+=min(now-previous,100)/1000;
         previous=now;
+        due+=1000/30;
+        if(due<now) due=now+1000/30;
         draw();
       }
       frame=requestAnimationFrame(tick);
@@ -338,6 +364,7 @@
     motion.addEventListener('change',playback);
     new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['class']});
     document.addEventListener('visibilitychange',playback);
+    window.addEventListener('pageshow',playback);
     playback();
   };
 })();
