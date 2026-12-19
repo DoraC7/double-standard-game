@@ -344,6 +344,31 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       }
     }
   }
+  // A strip of reusable poses per walker. Translation remains continuous.
+  const poses=new Map();
+  function walker(x,y,k,i,pace,umbrella,dir,stride){
+    const action=umbrella?'umbrella':'walk';
+    if(!sphere)return person(x,y,k,i,pace,action,dir,stride);
+    const id=i+(umbrella?101:0);
+    let sheet=poses.get(id);
+    const n=24,w=40,h=82;
+    if(!sheet){
+      sheet=document.createElement('canvas');
+      sheet.width=w*n;sheet.height=h;
+      sheet.done=new Set();
+      poses.set(id,sheet);
+    }
+    const j=Math.round(pace/tau*n)%n;
+    if(!sheet.done.has(j)){
+      const dest=c;
+      c=sheet.getContext('2d');c.lineCap=c.lineJoin='round';
+      person(j*w+w/2,76,1,i,tau*j/n,action,1,stride);
+      c=dest;sheet.done.add(j);
+    }
+    c.save();c.translate(x,y);c.scale(dir*k,k);
+    c.drawImage(sheet,j*w,0,w,h,-w/2,-76,w,h);
+    c.restore();
+  }
   function marketLife(){
     plane(1);
     for(const side of [-1,1]){
@@ -374,7 +399,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
         const stride=33+5*cos(i*5);
         const pace=((d/(stride*k)+i*.37)%1+1)*tau;
         const umbrella=size>1.5&&i%2===0;
-        person(x,ground,k,i,pace,umbrella?'umbrella':'walk',dir,stride);
+        walker(x,ground,k,i,pace,umbrella,dir,stride);
         if(umbrella){
           c.save();
           c.translate(x+dir*12*k,ground-(39+1.1*(1-cos(2*pace)))*k);
@@ -507,7 +532,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){
-      t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/24);
+      t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(sphere?30:24));
       paint();
     }
     frame=requestAnimationFrame(tick);
