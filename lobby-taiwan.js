@@ -216,7 +216,11 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       const k=i*.27;
       path('#b465183d',.9,x-r*Math.sqrt(1-k*k),y+k*r,x+r*Math.sqrt(1-k*k),y+k*r);
     }
-    if(r>9)text('基隆',x,y+r*.24,r*.76,'#a44323');
+    if(r>9){
+      oval(x,y,r,r*1.19,'rgba(202,73,9,'+(.08+.075*sin(x*12.7+y*5.1))+')');
+      oval(x-r*.21,y-r*.16,r*.45,r*.76,'#fff4bd38');
+      box(x-r*.37,y+r*1.14,r*.74,r*.16,'#6f3524');
+    }
   }
   // Project each depth plane around the street centre. Near planes move
   // further during the camera arc; the far skyline remains in the distance.
@@ -369,6 +373,16 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     c.drawImage(sheet,j*w,0,w,h,-w/2,-76,w,h);
     c.restore();
   }
+  const sprites=new Map();
+  function sprite(id,w,h,paintSprite){
+    if(!sprites.has(id)){
+      const img=document.createElement('canvas');
+      img.width=w;img.height=h;
+      const dest=c;c=img.getContext('2d');c.lineCap='round';
+      paintSprite();c=dest;sprites.set(id,img);
+    }
+    return sprites.get(id);
+  }
   function marketLife(){
     plane(1);
     for(const side of [-1,1]){
@@ -377,10 +391,17 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       c.translate(center,260);
       c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
       c.translate(-center,-260);
-      for(const x of [center-51,center+51])for(let j=0;j<6;j++){
-      const a=(t*.52+j*.161+x)%1;
-      oval(x+9*sin(6*a+x),249-51*a,3+7*a,8+6*a,'rgba(255,244,202,'+(.19*(1-a))+')',sin(a*7)*.44);
-    }
+      for(const x of [center-51,center+51]){
+        if(sphere&&behind(ox+x,22))continue;
+        const j=Math.floor((t*.52%1)*32);
+        const puff=sprite('steam'+x+':'+j,48,90,()=>{
+          for(let n=0;n<6;n++){
+            const a=(j/32+n*.161)%1;
+            oval(24+9*sin(6*a+x),70-51*a,3+7*a,8+6*a,'rgba(255,244,202,'+(.19*(1-a))+')',sin(a*7)*.44);
+          }
+        });
+        c.drawImage(puff,x-24,179);
+      }
       c.restore();
     }
     plane(1);
@@ -404,10 +425,14 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
           c.save();
           c.translate(x+dir*12*k,ground-(39+1.1*(1-cos(2*pace)))*k);
           c.rotate(.04*sin(pace)+.09);
-          path('#edbf94',2,0,4,0,-67);
-          oval(0,-67,57,17,i%4?'#903359':'#2e6c87');
-          for(let j=-2;j<=2;j++)oval(j*21,-59,11,6,i%4?'#bf5472':'#5099ad');
-          path('#fff4dcaa',2,-49,-74,-20,-82,7,-83);
+          const canopy=sprite('umbrella'+i%4,232,184,()=>{
+            c.scale(2,2);c.translate(58,85);
+            path('#edbf94',2,0,4,0,-67);
+            oval(0,-67,57,17,i%4?'#903359':'#2e6c87');
+            for(let j=-2;j<=2;j++)oval(j*21,-59,11,6,i%4?'#bf5472':'#5099ad');
+            path('#fff4dcaa',2,-49,-74,-20,-82,7,-83);
+          });
+          c.drawImage(canopy,-58,-85,116,92);
           c.restore();
         }
       }
@@ -480,7 +505,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     sphere.upload(0,layer);
   }
   let scale,ox,oy;
-  function paint(){
+  function paint(animated=false){
     c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,sphere?-240:0);
     c.setTransform(scale,0,0,scale,ox,oy);
     if(sphere){
@@ -491,7 +516,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
         ox=sector*512-24;
         if(sector===3||!behind(ox+280,256))marketLife();
       }
-      sphere.update(strip);sphere.draw();
+      sphere.update(strip);sphere.draw(animated);
     }else if(market)marketLife();else recess();
   }
   function resize(){
@@ -533,7 +558,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     if(!last)last=due=now;
     if(now>=due-1){
       t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(sphere?30:24));
-      paint();
+      paint(true);
     }
     frame=requestAnimationFrame(tick);
   }
@@ -557,9 +582,9 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
 function marketSphere(canvas,camera){
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)return null;
-  let program,view,size;
+  let program,view,size,previous;
   function init(){
-    program=gl.createProgram();
+    previous=null;program=gl.createProgram();
     function attach(type,src){
       const shader=gl.createShader(type);
       gl.shaderSource(shader,src);gl.compileShader(shader);
@@ -611,12 +636,25 @@ function marketSphere(canvas,camera){
     gl.activeTexture(gl.TEXTURE0+i);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
-  function draw(){
+  function draw(animated=false){
     const [a,b,z]=camera();
+    const w=canvas.width,h=canvas.height;
+    const key=[a,b,z,w,h].join();
+    // At zero pitch latitude = atan(q.y). Keep the static caps intact.
+    const partial=animated && previous===key && b===0;
+    previous=key;
+    if(partial){
+      const u=Math.min(1,Math.max(0,(w/h-.62)/.7));
+      const portrait=1-u*u*(3-2*u);
+      const scale=w*z/(1.85-.12*portrait),mid=h/2+.26*portrait*w;
+      const lo=Math.floor(mid-.66*scale),hi=Math.ceil(mid+.27*scale);
+      gl.enable(gl.SCISSOR_TEST);gl.scissor(0,lo,w,hi-lo);
+    }
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.uniform2f(size,canvas.width,canvas.height);
     gl.uniform3f(view,(a%4)*Math.PI/2,b*Math.PI/2,z);
     gl.drawArrays(gl.TRIANGLES,0,3);
+    if(partial)gl.disable(gl.SCISSOR_TEST);
   }
   function update(img){
     gl.activeTexture(gl.TEXTURE0);

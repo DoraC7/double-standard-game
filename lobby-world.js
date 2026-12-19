@@ -857,7 +857,7 @@
   }
 
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=8')
+    import('./lobby-taiwan.js?v=9')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
