@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市', '黑客松'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,8 +28,8 @@
     return next;
   }
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光'];
-  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung']
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽'];
+  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon']
     .indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   body.dataset.world = String(world);
@@ -123,9 +123,9 @@
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
     if(ring)ring(bearing(),tilt,zoom);
-    else canvas.style.transform=spherical||zoom===1?'':'scale('+zoom+')';
+    else canvas.style.transform=world===12||spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world!==11 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt || (world===12 && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -913,8 +913,15 @@
       .catch(error => console.warn('Paper valley:',error.message));
     return;
   }
+  if (world === 12) {
+    import('./lobby-hackathon.js?v=1').then(({startHackathon})=>{
+      spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
+      controls.children[5].disabled=!spherical;
+    }).catch(error=>console.warn('Hackathon:',error.message));
+    return;
+  }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=10')
+    import('./lobby-taiwan.js?v=11')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;

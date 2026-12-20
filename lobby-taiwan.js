@@ -582,10 +582,10 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
 
 // The street belt wraps once around the viewer. Planar caps keep the
 // zenith and nadir detailed instead of stretching the last row of pixels.
-function marketSphere(canvas,camera){
+export function marketSphere(canvas,camera){
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)return null;
-  let program,view,size,previous;
+  let program,view,size,framing,previous;
   function init(){
     previous=null;program=gl.createProgram();
     function attach(type,src){
@@ -599,12 +599,13 @@ function marketSphere(canvas,camera){
       precision highp float;
       uniform vec2 size;
       uniform vec3 view;
+      uniform float framing;
       uniform sampler2D belt,caps;
       void main(){
         // Cylindrical lens: keep the horizontal field independent of phone height.
         float portrait=1.-smoothstep(.62,1.32,size.x/size.y);
         vec2 q=(gl_FragCoord.xy-size*.5)/size.x;
-        q.y-=portrait*.26*(1.-abs(view.y)/1.5707963);
+        q.y-=(portrait*.26+framing)*(1.-abs(view.y)/1.5707963);
         q*=mix(1.85,1.73,portrait)/view.z;
         float a=view.x,b=view.y;
         vec3 f=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b));
@@ -625,6 +626,7 @@ function marketSphere(canvas,camera){
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+    framing=gl.getUniformLocation(program,'framing');
     view=gl.getUniformLocation(program,'view');size=gl.getUniformLocation(program,'size');
     for(const [i,name] of ['belt','caps'].entries()){
       gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
@@ -640,7 +642,7 @@ function marketSphere(canvas,camera){
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
   function draw(animated=false){
-    const [a,b,z]=camera();
+    const [a,b,z,shift=0]=camera();
     const w=canvas.width,h=canvas.height;
     const key=[a,b,z,w,h].join();
     // At zero pitch latitude = atan(q.y). Keep the static caps intact.
@@ -654,14 +656,15 @@ function marketSphere(canvas,camera){
       gl.enable(gl.SCISSOR_TEST);gl.scissor(0,lo,w,hi-lo);
     }
     gl.viewport(0,0,canvas.width,canvas.height);
+    gl.uniform1f(framing,shift);
     gl.uniform2f(size,canvas.width,canvas.height);
     gl.uniform3f(view,(a%4)*Math.PI/2,b*Math.PI/2,z);
     gl.drawArrays(gl.TRIANGLES,0,3);
     if(partial)gl.disable(gl.SCISSOR_TEST);
   }
-  function update(img){
+  function update(img,x=0,y=240){
     gl.activeTexture(gl.TEXTURE0);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,240,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
   return {init,upload,update,draw};
 }

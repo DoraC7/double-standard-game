@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let paperFold, courtHit, ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
+  let sprintCue, paperFold, courtHit, ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -443,12 +443,35 @@
           event(band(random(1600,3800),1.2),oil+random(.36,1.55),random(.035,.14),random(.16,.35),.005,910,-side);
       });
     }
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung];
+    function hackathon() {
+      // Audio follows the same clock as the room. No looping crowd noise.
+      sprintCue=({detail})=>{
+        if(document.hidden||ctx.state!=='running')return;
+        const t=ctx.currentTime;
+        if(detail==='keys'){
+          const pan=random(-.72,.72);
+          for(let i=0;i<4;i++){
+            const at=t+i*.064+random(0,.025);
+            event(band(random(1200,2300),1.3),at,.042,random(.10,.24),.002,680,pan);
+            event(wave(random(260,410),'triangle'),at,.034,.047,.003,105,pan);
+          }
+        }else if(detail==='tick'){
+          event(wave(740),t,.11,.084,.005,660);
+        }else{
+          const chord=detail==='done'?[392,494,587,784]:[587,880];
+          chord.forEach((f,i)=>event(wave(f),t+i*.09,.36,.082,.009,f));
+        }
+      };
+      document.addEventListener('sprint-cue',sprintCue);
+    }
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    if(sprintCue) document.removeEventListener('sprint-cue',sprintCue);
+    sprintCue=null;
     if(paperFold) document.removeEventListener('paper-fold',paperFold);
     paperFold=null;
     if(courtHit) document.removeEventListener('court-bounce',courtHit);
