@@ -40,6 +40,8 @@
   const poster = document.querySelector('.feature-poster');
   const controls = document.createElement('div');
   controls.className = 'view-tools';
+  // Keep the rounded edge on one layer while the panorama changes underneath.
+  controls.style.transform = 'translateZ(0)';
   controls.setAttribute('role','group');
   controls.setAttribute('aria-label','場景視角');
   const keys=['ArrowLeft','Home','ArrowRight','ArrowUp','ArrowDown','-','+'];
@@ -899,8 +901,8 @@
   }
 
   if(flat){
-    import('./lobby-ring.js?v=1').then(({panorama})=>{
-      ring=panorama(canvas,world,poster);
+    import('./lobby-ring.js?v=2').then(({panorama})=>{
+      ring=panorama(canvas,world,poster,motion);
       ring(bearing(),tilt,zoom);
     });
     document.addEventListener('paper-fold',()=>move('Home'));
@@ -912,7 +914,7 @@
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=9')
+    import('./lobby-taiwan.js?v=10')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
@@ -924,7 +926,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=126', scriptURL))
+  fetch(new URL('lobby-world.frag?v=127', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

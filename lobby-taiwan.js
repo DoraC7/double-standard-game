@@ -54,7 +54,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     for(const s of [-1,1]) {
       let stride=s*step, knee=stride*5+3, foot=stride*8+s*3;
       let fy=jump-5*Math.max(0,-cos(pace)*s);
-      if(market && action!=='vendor'){
+      if(action==='walk'||(market && action!=='vendor')){
         const phase=(pace/tau+(s<0?.5:0))%1;
         const u=Math.max(0,(phase-.56)/.44);
         foot=strideLength*(.28-phase+u*u*(3-2*u));
@@ -172,22 +172,24 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       path('#bbdb673d',2,x,y,x+6,y-6-rand()*10);
     }
   }
-  function race(count,gap,speed,y,size,offset){
-    for(let i=0;i<count;i++){
-      const id=i+offset, seed=id*2.4+y;
-      // Bounded surges keep runners in their lane without overtaking through one another.
-      const distance=t*speed+gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed));
-      const x=((i*gap+offset*93+distance+count*gap)%(count*gap))-390;
-      const k=size*(1+.065*sin(seed)), stride=68+9*cos(seed*1.7);
-      person(x,y+2*sin(seed),k,id,((distance/(k*stride)+id*.618)%1+1)*tau,'run',1,stride);
+  // Index people by their place on an endless track, never by their
+  // current screen slot. Keep the same identities across a resize.
+  function track(count,gap,speed,y,size,offset,run){
+    const scroll=t*speed, bias=run?offset*93-390:-370;
+    const margin=gap*.23+70; // surge plus the widest swinging limb
+    const left=-ox/scale-margin,right=(canvas.width-ox)/scale+margin;
+    const start=floor((left-bias-scroll)/gap);
+    for(let n=start;n*gap+bias+scroll<right;n++){
+      const i=(n%count+count)%count, id=i+offset, seed=id*2.4+y;
+      const surge=run?gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed)):23*sin(t*.74+i*3);
+      const distance=scroll+surge, x=n*gap+bias+distance;
+      const k=size*(1+.065*sin(seed)), stride=run?68+9*cos(seed*1.7):36+4*cos(seed);
+      const pace=((distance/(k*stride)+id*.618)%1+1)*tau;
+      person(x,y+(run?2*sin(seed):i%3*4),k,id,pace,run?'run':'walk',1,stride);
     }
   }
   function recess(){
-    for(let i=0;i<17;i++){
-      const d=t*24+23*sin(t*.74+i*3);
-      const x=((i*139+d+1330)%1330)-370;
-      person(x,251+i%3*4,.45,i,d/(4.3+i%4)+i);
-    }
+    track(17,86,24,251,.45,0,false);
     for(let i=0;i<3;i++){
       const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
       const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
@@ -204,8 +206,8 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
       bounce=floor(cycle);
     }
-    race(8,172,113,347,1.05,2);
-    race(9,229,156,405,1.38,3);
+    track(8,172,113,347,1.05,2,true);
+    track(9,229,156,405,1.38,3,true);
   }
 
   function lantern(x,y,r){
@@ -409,14 +411,15 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     // and step phase never wrap at a viewport edge.
     function lane(left,right,gap,speed,y,size,dir,offset){
       const scroll=t*speed;
-      const start=Math.floor((left-dir*scroll-100)/gap);
-      for(let n=start;n*gap+dir*scroll<right+100;n++){
+      const margin=size>1.5?185:100; // include the tilted canopy and stride variation
+      const start=Math.floor((left-dir*scroll-margin)/gap);
+      for(let n=start;n*gap+dir*scroll<right+margin;n++){
         const count=sphere&&size>1?Math.round(2048/gap):101;
         const i=((n+offset)%count+count)%count;
         const k=size*(1+.064*sin(i*7));
         const d=scroll+gap*.16*sin(i*13+t*(.46+.04*(i%5)))+gap*.12*cos(i*3);
         const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
-        if(sphere && behind(ox+x,65))continue;
+        if(sphere && behind(ox+x,size>1.5?135:65))continue;
         const stride=33+5*cos(i*5);
         const pace=((d/(stride*k)+i*.37)%1+1)*tau;
         const umbrella=size>1.5&&i%2===0;

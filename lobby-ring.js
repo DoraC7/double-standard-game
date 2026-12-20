@@ -1,6 +1,6 @@
 // A four-quarter strip behind the animated front panel. All coordinates are
 // periodic, so crossing the rear meridian never resets an illustration.
-export function panorama(front,world,poster){
+export function panorama(front,world,poster,motion){
   const back=document.createElement('canvas');
   back.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2';
   back.setAttribute('aria-hidden','true');
@@ -54,6 +54,14 @@ export function panorama(front,world,poster){
     c.restore();
   }
   function village(q){
+    // A folded flock glides above the roofs; no reset at the rear seam.
+    for(let i=0;i<4;i++){
+      const phase=time*(.31+i*.014)+q*2+i*.23;
+      const x=98*sin(phase)+i*9-14,y=-138+12*cos(phase*2)+i*5;
+      const flap=8*sin(4.5*time+i*.92);
+      poly(ink,x-11,y-flap,x,y,x+10,y-flap*.9,x,y+4);
+      poly(paper,x-11,y-flap,x,y,x,y+2);
+    }
     if(q===1){
       building(-118,18,94,1);building(95,10,120,2);
       for(let j=-1;j<=1;j++)tree(j*38,32,1-j*.13);
@@ -78,6 +86,14 @@ export function panorama(front,world,poster){
     }
   }
   function campus(q){
+    const pole=q===1?-146:q===2?132:-117;
+    box(ink,pole,-166,2,176);
+    oval(paper,pole+1,-166,3);
+    for(let j=0;j<10;j++){
+      const flutter=u=>sin(time*3.6-u*.54+q)*u*.59;
+      const x=pole+2+4*j,y=flutter(j)-162,next=flutter(j+1)-162;
+      poly(j<3?'#ffd252':'#df4b36',x,y,x+4.3,next,x+4.3,next+18-j*.7,x,y+18-j*.7);
+    }
     if(q===1){
       building(-78,0,140,3);building(80,0,170,2);
       for(let j=-1;j<=1;j++)tree(j*110,24,.78);
@@ -108,7 +124,7 @@ export function panorama(front,world,poster){
     if(q===1){
       oval('#9e643b',0,52,170,29);oval('#fcca7a',0,48,160,23);
       oval('#b9794a',10,52,143,16);
-      for(let j=0;j<8;j++)box('#ffd689',sin(j*25)*100-20,40+j*2.4,42,1);
+      for(let j=0;j<8;j++)box('#ffd689',sin(j*25)*94-20+8*sin(time+j),40+j*2.4,39+10*cos(time*2+j),1);
       tree(-122,26,.93);
     }else if(q===2){
       for(let i=-2;i<=2;i++){
@@ -124,16 +140,36 @@ export function panorama(front,world,poster){
     }
     for(let j=0;j<3;j++){
       const x=-48+j*44,y=36+sin(j*3+q)*9;
+      oval('#49222a55',x,y+20,19,3);
       oval(ink,x,y,14,7);
+      c.save();c.translate(x+9,y);c.rotate(.94*Math.max(0,sin(time*(.77+j*.07)+j*2+q))**2);c.translate(-x-9,-y);
       poly(ink,x+7,y,x+16,y-21,x+21,y-20,x+12,y+4);
       oval(ink,x+19,y-20,6,3);
-      for(const a of [-10,-5,7,11])poly(ink,x+a-2,y,x+a+1,y,x+a+2,y+20);
+
       for(const a of [12,16])poly(ink,x+a,y-21,x+a-3,y-33,x+a+2,y-21);
+      c.restore();
+      for(const a of [-10,-5,7,11])poly(ink,x+a-2,y,x+a+1,y,x+a+2,y+20);
     }
   }
-  let last;
-  function redraw(a,b,z){
-    last=[a,b,z];
+  let last,time=0,frame=0,previous=0;
+  function tick(now){
+    if(now-previous>=80){
+      time+=previous?Math.min(150,now-previous)/1000:0;
+      previous=now;
+      redraw(...last,true);
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  function sync(){
+    const play=last?.[0]&&!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still');
+    if(play&&!frame)frame=requestAnimationFrame(tick);
+    if(!play&&frame){cancelAnimationFrame(frame);frame=previous=0}
+  }
+  document.addEventListener('visibilitychange',sync);
+  motion.addEventListener('change',sync);
+  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+  function redraw(a,b,z,animated=false){
+    if(!animated){last=[a,b,z];sync()}
     const w=innerWidth,h=innerHeight;
     const d=Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(w*h)));
     const W=Math.round(w*d),H=Math.round(h*d);
@@ -144,10 +180,12 @@ export function panorama(front,world,poster){
     const delta=a*w;
     const shift=rice?0:b*.12;
     const zoom=Math.max(z,1+2*Math.abs(shift));
-    front.style.transform='translate('+(-a*100*z)+'%,'+shift*100+'%) scale('+zoom+')';
-    front.style.opacity=String(Math.min(1,Math.max(0,(1-Math.abs(a))*2)));
-    const edge=Math.min(25,Math.abs(a)*110);
-    front.style.maskImage=a===0?'':a>0?'linear-gradient(to left,transparent,black '+edge+'%)':'linear-gradient(to right,transparent,black '+edge+'%)';
+    if(!animated){
+      front.style.transform='translate('+(-a*100*z)+'%,'+shift*100+'%) scale('+zoom+')';
+      front.style.opacity=String(Math.min(1,Math.max(0,(1-Math.abs(a))*2)));
+      const edge=Math.min(25,Math.abs(a)*110);
+      front.style.maskImage=a===0?'':a>0?'linear-gradient(to left,transparent,black '+edge+'%)':'linear-gradient(to right,transparent,black '+edge+'%)';
+    }
     if(!a){back.style.visibility='hidden';return}
     back.style.visibility='visible';
     c.setTransform(d*z,0,0,d*z,W/2,H/2+(center-h/2+b*h*.14)*d*z);

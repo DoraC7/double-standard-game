@@ -76,12 +76,29 @@ const float PaddleRadius=.27;
 float pondEdge(vec2 p){
   return max(abs(p.x-13.)-6.3,abs(p.y+24.5)-14.);
 }
+const vec3 WorkMachine=vec3(.4,.51,-10.8);
+const vec2 WorkYaws=vec2(.58,-.58);
+const float WorkReach=3.14;
+vec2 workAxis(float yaw){return vec2(cos(yaw),-sin(yaw));}
+vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
+const float WorkTruckYaw=-.44;
+float haulOffset(vec2 p){
+  vec2 bed=workPile(WorkYaws.y);
+  return dot(p-bed,vec2(cos(WorkTruckYaw),-sin(WorkTruckYaw)));
+}
+// Split the rear pond with a dry causeway on the truck's actual heading.
+// Terrain, tyres and water shading must agree even in a rear view.
+float workWaterEdge(vec2 p){
+  if(p.y<20.)return pondEdge(p);
+  vec2 edge=abs(p-vec2(-2.,35.))-vec2(24.,11.);
+  return max(max(edge.x,edge.y),3.35-abs(haulOffset(p)));
+}
 float workRuts(vec2 p){
   float course=p.x-2.1+1.2*sin(p.y*.115);
   return min(abs(course-1.12),abs(course+1.12));
 }
 float workBase(vec2 p){
-  float edge=pondEdge(p);
+  float edge=workWaterEdge(p);
   float grit=fbm(p*.37);
   float mud=.13+noise(p*.15)*.47+grit*.32;
   mud-=(.10+.15*noise(p*.88))*(1.-smoothstep(.09,.56,workRuts(p)))*(1.-smoothstep(12.,25.,abs(p.y+2.)));
@@ -90,11 +107,6 @@ float workBase(vec2 p){
   float flats=.87+.15*noise(p*vec2(.09,.028));
   return mix(.11,mix(mud+bund,flats,far),smoothstep(-.35,.24,edge));
 }
-const vec3 WorkMachine=vec3(.4,.51,-10.8);
-const vec2 WorkYaws=vec2(.58,-.58);
-const float WorkReach=3.14;
-vec2 workAxis(float yaw){return vec2(cos(yaw),-sin(yaw));}
-vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
 
 // Three passes from one bank into one waiting truck. The site does not
 // rewind: at the end the truck leaves and the remaining bank stays low.
@@ -543,7 +555,7 @@ vec2 workMachine(vec3 p){
   return hit;
 }
 
-const float WorkTruckYaw=-.44;
+
 float workTruckTravel(){
   float drive=max(0.,uWorkPass-3.4);
   return drive*2.8-2.8*(1.-exp(-drive));
@@ -652,6 +664,12 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     float track=(.5+.5*cos(p.z*28.+p.x*5.))*rut*(1.-smoothstep(.013,.052,pixel));
     float pile=pileShape(p.xz-workPile(WorkYaws.x),workAxis(WorkYaws.x));
     vec3 wet=mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
+    if(p.z>1.){
+      float offset=abs(haulOffset(p.xz));
+      float road=smoothstep(1.,9.,p.z)*(1.-smoothstep(2.3,3.2,offset));
+      float tyre=1.-smoothstep(.13,.40+pixel,abs(offset-.87));
+      wet=mix(wet,mix(vec3(.42,.31,.20),vec3(.68,.53,.34),dirt)*(1.-.24*tyre),road);
+    }
     // Compacted chevrons follow the same curved wheel paths as the pools.
     if(pixel<.12&&pondEdge(p.xz)>-.2){
       float course=p.x-2.1+1.2*sin(p.z*.115);
@@ -1058,7 +1076,13 @@ vec3 atmosphere(vec3 ray){
     float dust=exp(-abs(lane)*8.)*(.11+.57*grain)*fbm(s*.038);
     dust*=1.-.81*exp(-abs(lane+.026)*65.);
     dust+=.042*smoothstep(.77,.98,noise(s*1.6))*exp(-abs(lane)*6.);
-    return vec3(.011,.019,.051)+dust*vec3(.35,.44,.72)
+    // A warmer galactic core opposite Earth. Direction space avoids a seam
+    // as the camera crosses the rear meridian.
+    vec2 core=(ray.xy-vec2(.19,.155))*vec2(1.7,3.9);
+    core.y+=.88*core.x;
+    float bulge=exp(-dot(core,core)*2.8)*smoothstep(.48,.91,ray.z);
+    vec3 glow=vec3(.54,.32,.20)*bulge*(.08+grain*.32+dust*1.5);
+    return vec3(.011,.019,.051)+glow+dust*vec3(.35,.44,.72)
       +star*starlight*mix(.45,2.3,pow(magnitude,3.));
   }
   vec3 a=vec3(.72,.79,.79),b=vec3(.19,.38,.59);
@@ -1655,7 +1679,9 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     slag=mix(slag,max(slag,.72),coolingMargin);
     float lip=(1.-smoothstep(.025,.53,abs(channel-.95)))*lava;
     float crack=1.-smoothstep(.02,.085+pixel*.12,abs(flow-.52));
-    float heat=lava*(.86-.81*slag+.14*fissure+.16*crack*slag);
+    // Larger, dark crust islands break up the bright channel near the viewer.
+    float crust=smoothstep(.50,.68,flow+.16*channel)*smoothstep(.35,.58,plates);
+    float heat=clamp(lava*(.86-.81*slag+.14*fissure+.16*crack*slag)*(1.-.70*crust),0.,1.);
     vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
     float crustEdge=1.-smoothstep(.15,1.05,channel);
     float radiance=exp(-channel*1.75)*(1.-exp(-lava*3.));
@@ -2400,16 +2426,24 @@ float vegasLimb(vec2 p,vec2 a,vec2 b,float width,float aa){
   float h=clamp(dot(p-a,v)/dot(v,v),0.,1.);
   return 1.-smoothstep(width*(1.-.28*h),width*(1.-.28*h)+aa,length(p-a-h*v));
 }
+float guestVisibility(float z){
+  return smoothstep(-26.,-22.,z)*(1.-smoothstep(39.,48.,z));
+}
 void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
                 inout float depth,inout vec3 col){
-  float d=(foot.y-eye.z)/ray.z;
+  // A vertical plane facing the viewer keeps the silhouette intact
+  // when looking straight across the pavement, not just down the strip.
+  vec2 delta=foot-eye.xz;
+  vec2 normal=normalize(delta);
+  vec2 right=vec2(-normal.y,normal.x);
+  float d=length(delta)/max(.001,dot(ray.xz,normal));
   // A forward shoe can be closer than the billboard centre. Permit
   // only a pavement hit here, never an intervening vehicle or wall.
   if(d<=0.||d>depth+.53)return;
   if(d>=depth&&abs(eye.y+depth*ray.y-.17)>.001)return;
   float scale=.87+.18*seed;
-  vec2 p=(eye.xy+ray.xy*d-vec2(foot.x,.17))/scale;
-  if(abs(p.x)>.39||p.y<-.17||p.y>1.46)return;
+  vec2 p=vec2(dot(ray.xz*d-delta,right),eye.y+ray.y*d-.17)/scale;
+  if(abs(p.x)>.59||p.y<-.17||p.y>1.46)return;
   float aa=clamp(d/uSize.y*1.08,.011,.05);
   float phase=t*(4.1+.59*seed)+seed*6.2831853;
   float stride=moving?cos(phase):0.;
@@ -2419,7 +2453,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   float lean=.027*stride+rest*.078;
   vec2 hip=vec2(lean,.63-bob);
   vec2 neck=vec2(lean*.54-rest*.042,1.10-bob);
-  vec2 projection=ray.xy/(-ray.z);
+  vec2 projection=vec2(right.y,-normal.y*ray.y/max(.001,dot(ray.xz,normal)));
   float frontHand=0.,bag=0.;
   float leg=0.,arm=0.,shoe=0.,hands=0.,sleeve=0.,crease=0.,forearm=0.;
   for(int i=0;i<2;i++){
@@ -2447,7 +2481,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     float lower=vegasLimb(p,elbow,hand,.039,aa);
     arm=max(arm,lower);
     float palm=vegasLimb(p,hand,hand-vec2(0.,.039),.031,aa);
-    float nearArm=moving?smoothstep(.0,.42,-stepZ):step(.001,s*rest);
+    float nearArm=moving?smoothstep(.0,.42,stepZ*normal.y-s*normal.x):step(.001,s*rest);
     forearm=max(forearm,lower*nearArm);
     frontHand=max(frontHand,palm*nearArm);
     hands=max(hands,palm);
@@ -2465,7 +2499,8 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     locks=max(locks,vegasLimb(p,neck+vec2(-.072,.15),neck+vec2(-.084,-.004),.042,aa));
   }
   float light=exp(-abs(lampSpan(foot.y))*.65);
-  if(moving&&foot.x>0.)hair=1.;
+  float front=moving?smoothstep(-.27,.27,-normal.y*facing):1.;
+  hair=mix(1.,hair,front);
   float shape=max(hands,max(max(leg,arm),max(max(head,skin),max(torso,shoe))));
   vec3 fabric=mix(vec3(.065,.15,.25),vec3(.66,.156,.118),smoothstep(.24,.56,seed));
   fabric=mix(fabric,vec3(.66,.53,.38),smoothstep(.63,.82,seed));
@@ -2477,7 +2512,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   float fold=smoothstep(.024,.145,abs(p.x-lean));
   fabric*=1.-.41*fold;
   // Open jackets, pale shirts and short sleeves read at different distances.
-  float front=1.-step(.0,foot.x)*(moving?1.:0.);
+
   if(seed<.34 || seed>.68){
     float opening=.034+.036*smoothstep(.88,1.07,p.y);
     float shirt=vegasLine(localX,opening,aa)*front;
@@ -2502,7 +2537,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   clothing=mix(clothing,seed>.34?skinTone*.93:fabric*.71,forearm);
   clothing=mix(clothing,skinTone,max(frontHand,max(hands*exposed,bare*.82)));
   vec3 portrait=mix(skinTone*(.76+.23*smoothstep(-.08,.04,face.y)),vec3(.047,.028,.038),hair);
-  if(!moving||foot.x<0.){
+  if(front>.5){
     float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);
     float chin=smoothstep(.03,.09,-face.y)*head;
     portrait*=1.-.51*brow-.26*chin;
@@ -2528,7 +2563,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   float shoulderLight=(1.-smoothstep(.025,.078,length(vec2(abs(p.x-neck.x)-.112,p.y-neck.y+.058))))*sleeve;
   clothing+=vec3(1.,.68,.39)*(.115+.23*light)*(shoulderLight+.59*sideLight*head);
   clothing+=vec3(.17,.109,.052)*light*smoothstep(.64,1.2,p.y);
-  float alpha=smoothstep(.06,.92,shape)*(1.-smoothstep(22.,26.,-foot.y));
+  float alpha=smoothstep(.06,.92,shape)*guestVisibility(foot.y);
   col=mix(col,clothing,alpha);
   if(alpha>.5)depth=min(depth,d);
 }
@@ -2753,7 +2788,7 @@ vec3 vegasStrip(vec2 uv){
           float u=clamp(dot(delta,shadowVector)/dot(shadowVector,shadowVector),0.,1.);
           float radius=.12+.12*u;
           float shade=1.-smoothstep(radius*.4,radius+.048,length(delta-u*shadowVector));
-          c*=1.-.52*shade*(1.-smoothstep(1.5,4.35,abs(fromLamp.y)))*(1.-smoothstep(22.,26.,-walker.x));
+          c*=1.-.52*shade*(1.-smoothstep(1.5,4.35,abs(fromLamp.y)))*guestVisibility(walker.x);
         }
         if(abs(delta.y)<.93){
           float shade=.45*exp(-dot(delta*vec2(4.9,2.7),delta*vec2(4.9,2.7)));
@@ -2763,7 +2798,7 @@ vec3 vegasStrip(vec2 uv){
             vec2 shoe=(delta-vec2(s*.068*(.87+.18*walker.y),pose.x-sign(p.x)*.049))*vec2(13.,6.1);
             shade+=.69*exp(-dot(shoe,shoe))*(1.-.87*pose.y);
           }
-          c*=1.-min(.91,shade)*(1.-smoothstep(22.,26.,-walker.x));
+          c*=1.-min(.91,shade)*guestVisibility(walker.x);
         }
       }
       c+=mix(vec3(.19,.052,.092),vec3(.038,.101,.24),step(0.,p.x))*
@@ -2896,11 +2931,11 @@ vec3 vegasStrip(vec2 uv){
     float path=(side*5.67-eye.x)/ray.x;
     // Bound the whole pavement strip before evaluating any walking pose.
     float pathY=eye.y+path*ray.y;
-    // Include the full lateral pose (.39 * 1.05) and forward shoe.
-    if(path>0.&&path<41.&&pathY>-.41&&pathY<2.72&&
-       (depth+.53)*abs(ray.x)>5.25-side*eye.x){
+    // Allow for the forward shoe at grazing angles.
+    if(path>0.&&path<42.&&pathY>-.41&&pathY<2.72&&
+       (depth+.53)*abs(ray.x)>5.06-side*eye.x){
       vec2 walk=vegasWalker(eye.z+ray.z*path,side,t);
-      if(pathY<1.91&&walk.x> -26.)
+      if(pathY<1.98&&walk.x> -26.&&walk.x<48.)
         vegasGuest(eye,ray,vec2(side*5.67,walk.x),walk.y,t,true,depth,c);
       // Both waiting guests are on block zero, between z=-4.82 and -.60.
       // Reject rays which cannot reach the frontage at that depth.
@@ -3349,6 +3384,14 @@ void main(){
     // Give visible ground and silhouettes room inside the portrait viewfinder.
     uv.y+=(mode(3.)?.16:mode(5.)?.035:mode(0.)?-.31:mode(2.)?-.39:mode(4.)?-.36:-.15)*(1.-smoothstep(.55,1.05,aspect));
   }
+  // On landscape displays the copy is on the left of the viewfinder.
+  // Centre the planet, vent and loader inside the unobstructed part.
+  float wideFrame=smoothstep(1.,1.56,aspect);
+  if(mode(1.)){
+    uv+=vec2(-.21*min(aspect,1.75),-.136)*wideFrame;
+    uv*=1.+.37*wideFrame;
+  }
+  if(mode(2.)||mode(7.))uv.x-=.30*wideFrame;
   float t=uTime;
   vec3 origin=vec3(sin(t*.19)*.60,5.,12.+sin(t*.14)*1.25);
   if(mode(0.)){
@@ -3391,15 +3434,18 @@ void main(){
     float scatter=exp(-abs(ray.y-.075)*9.)*pow(max(0.,dot(ray,normalize(vec3(-.60,.08,-.8)))),8.);
     sky+=scatter*(mode(2.)?vec3(.24,.085,.03):vec3(.22,.16,.095));
   }
-  if(mode(3.)&&ray.z<-.14){
-    // The distant skyline has a continuous base. Near 3D blocks still occlude it.
-    vec3 distant=origin+ray*((-57.-origin.z)/ray.z);
-    float unit=distant.x/1.68;
-    float lot=floor(unit);
-    float top=1.0+4.8*hash(vec2(lot,21.));
-    float silhouette=(1.-smoothstep(top-.16,top+.17,distant.y))*
-      (1.-smoothstep(.39,.50,abs(fract(unit)-.5)))*smoothstep(-.65,.19,distant.y);
-    sky=mix(sky,vec3(.29,.255,.30),silhouette*.51*smoothstep(3.,8.,abs(distant.x)));
+  if(mode(3.)&&ray.y<.16){
+    // Continuous skyline; lot 0 abuts lot 239 behind the camera.
+    float unit=atan(ray.x,-ray.z)*(240./6.28318530718);
+    float lot=mod(floor(unit),240.);
+    float y=origin.y+ray.y*66.;
+    float top=1.8+6.8*hash(vec2(lot,21.));
+    float x=abs(fract(unit)-.5);
+    float silhouette=(1.-smoothstep(top-.16,top+.17,y))*
+      (1.-smoothstep(.39,.50,x))*smoothstep(-1.,.12,y);
+    float windows=step(.72,hash(vec2(lot,floor(y*1.4))))*
+      smoothstep(.15,.36,fract(y*1.4))*(1.-smoothstep(.50,.74,fract(y*1.4)));
+    sky=mix(sky,vec3(.29,.255,.30)+vec3(.24,.13,.04)*windows,silhouette*.59);
   }
   if(mode(4.)&&ray.z<-.14){
     float az=ray.x/(-ray.z);
@@ -3690,7 +3736,7 @@ void main(){
     float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);
     col=mat*(ambient*bounce+.82*lit*shade*light);
     if(mode(7.)&&id==1.){
-      float pond=1.-smoothstep(-.38,-.12,pondEdge(p.xz));
+      float pond=1.-smoothstep(-.38,-.12,workWaterEdge(p.xz));
       float puddles=smoothstep(.46,.54,fbm(p.xz*vec2(.7,1.22)))*smoothstep(.42,.70,1.-workRuts(p.xz));
       puddles*=1.-smoothstep(.38,.55,p.y);
       // Rainwater collects in broken segments at the bottom of wheel ruts.
@@ -3716,7 +3762,7 @@ void main(){
         vec2 wakeSlope=wakeUV/max(spread,.10)*cos(phase)*visibleWave*.079;
         // Shallow trapped water barely ripples; the open pond still
         // follows the wind and the aerator. Both use the same sky.
-        float chop=mix(.22,1.,pond);
+        float chop=mix(.22,1.,pond)*(1.-.7*smoothstep(.09,.38,pixel));
         vec3 ripple=normalize(vec3(.021*wave*chop+wakeSlope.x,1.,(.014*small-.033*wave)*chop+wakeSlope.y));
         vec3 skyWater=atmosphere(reflect(ray,ripple));
         float fresnel=pow(1.-clamp(dot(ripple,-ray),0.,1.),3.);
@@ -3780,7 +3826,9 @@ void main(){
     if(mode(5.)&&id==5.){
       float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
       float fronds=smoothstep(.35,.70,filteredFbm((p.xz+crownWind(floor((p.xz+3.5)/7.)))*4.6+p.y*2.1,pixel*4.6));
-      col+=backlight*fronds*vec3(.10,.135,.026);
+      // Separate the shadowed underside from sunlit leaf clusters.
+      col*=mix(.72,1.22,fronds);
+      col+=fronds*vec3(.10,.135,.026)*(backlight+.49*smoothstep(.22,.88,n.y));
     }
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
@@ -3811,25 +3859,14 @@ void main(){
     // At the finite seabed range, converge to the *same* open-water
     // color a missed ray uses, rather than drawing a dark cutoff line.
     if(mode(0.)&&(id==1.||id==14.))col=mix(col,sky,smoothstep(67.,110.,depth));
-    if(mode(7.)&&id==1.)col=mix(col,sky,smoothstep(48.,77.,depth));
+    if(mode(7.))col=mix(col,sky,smoothstep(48.,77.,depth));
     if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
-  }
-  if(mode(7.)&&ray.y<-.001){
-    float dist=-origin.y/ray.y;
-    vec2 pt=origin.xz+ray.xz*dist;
-    vec2 edge=abs(pt-vec2(-2.,35.))-vec2(24.,11.);
-    float bank=max(edge.x,edge.y);
-    if(bank<1.&&dist<depth+6.){
-      float ripples=noise(pt*vec2(1.,11.)+vec2(.0,t*.86));
-      vec3 water=mix(vec3(.16,.34,.36),vec3(.69,.75,.65),ripples*.53+smoothstep(23.,78.,dist)*.38);
-      col=mix(water,vec3(.35,.31,.2),smoothstep(-.16,.12,bank));
-    }
   }
   // Two staggered stands on the lower slopes. Depth-test each tree
   // against the terrain, not just the altitude of the camera ray.
-  if(mode(6.)&&ray.z<-.2&&ray.y>-.25&&ray.y<.22){
+  if(mode(6.)&&abs(ray.z)>.2&&ray.y>-.25&&ray.y<.22){
     for(int row=0;row<2;row++){
-      float z=-25.+float(row)*5.7;
+      float z=ray.z<0.?-25.+float(row)*5.7:39.-float(row)*4.8;
       float dist=(z-origin.z)/ray.z;
       if(id!=0.&&dist>depth+.4)continue;
       vec3 at=origin+dist*ray;
@@ -3847,7 +3884,7 @@ void main(){
       float aa=dist*max(1.,.83/aspect)/uSize.y;
       float pine=1.-smoothstep(-aa,aa,abs(x)-max(width,.035*(1.-y)));
       vec3 fir=mix(vec3(.052,.107,.085),vec3(.17,.265,.115),(.5-.42*sign(x))*tier);
-      col=mix(col,mix(fir,sky,.31),pine*.94);
+      col=mix(col,mix(fir,sky,.31),pine*.94*smoothstep(.2,.45,abs(ray.z)));
     }
   }
   // A roadside utility run. Intersect the vertical cable sheet once;
@@ -3855,7 +3892,7 @@ void main(){
   if(mode(4.)&&ray.x<-.012){
     float d=(-1.77-origin.x)/ray.x;
     vec3 a=origin+ray*d;
-    if(a.z> -50.&&(id==0.||depth>d)){
+    if(a.z> -50.&&a.z<=28.&&(id==0.||depth>d)){
       float span=fract((a.z-2.)/13.);
       float sag=span*(1.-span)*1.95;
       float dist=abs(a.y+sag-5.41)-.17;
@@ -3864,13 +3901,13 @@ void main(){
       col=mix(col,vec3(.105,.12,.14),wire*min(.85,.034/aa));
     }
   }
-  if((mode(4.)||mode(7.))&&ray.z<-.18){
+  if((mode(4.)&&abs(ray.z)>.12)||(mode(7.)&&ray.z<-.18)){
     bool farm=mode(4.);
     for(int j=3;j>=0;j--){
       float k=float(j);
-      float z=farm?2.-13.*k:-3.2;
+      float z=farm?(ray.z>0.?28.-13.*k:2.-13.*k):-3.2;
       float d=(z-origin.z)/ray.z;
-      if(id!=0.&&depth<d)continue;
+      if(d<=0.||(id!=0.&&depth<d))continue;
       vec2 a=origin.xy+ray.xy*d;
       float aa=max(.008,d*max(1.,.83/aspect)/uSize.y*.72);
       float fog=exp(-d*.021);
@@ -3929,21 +3966,28 @@ void main(){
       }
     }
   }
-  if((mode(0.)||mode(2.)||mode(5.))&&ray.z<-.14){
-    // Project particles onto two world-space layers. Depth lets a nearby
-    // trunk or reef hide distant motes instead of painting them on the lens.
+  if((mode(0.)||mode(2.)||mode(5.))&&abs(ray.y)<.96){
+    // Two vertical cylinders surround the entire camera path. Wrap only
+    // the random cell IDs, so motes cross the seam without jumping.
+    vec2 offset=origin.xz-vec2(0.,10.);
+    float a=dot(ray.xz,ray.xz), b=dot(ray.xz,offset);
+    float polarFade=1.-smoothstep(.81,.96,abs(ray.y));
     vec3 tint=mode(2.)?vec3(.58,.21,.061):mode(0.)?vec3(.15,.23,.22):vec3(.17,.20,.12);
     vec2 wind=mode(2.)?vec2(.32,.48):mode(0.)?vec2(.10,.11):vec2(.14,-.075);
     float lens=max(1.,.83/aspect)/uSize.y;
     for(int layer=0;layer<2;layer++){
       float distance=float(layer);
-      float plane=(-2.-distance*15.-origin.z)/ray.z;
+      float shell=14.+distance*14.;
+      float plane=(sqrt(b*b+a*(shell*shell-dot(offset,offset)))-b)/a;
       float visible=id==0.?1.:smoothstep(-.35,.35,depth-plane);
       if(visible>.001){
         vec3 point=origin+ray*plane;
         float spacing=mix(2.85,1.94,distance);
-        vec2 field=(point.xy-wind*t*(1.+distance*.57))/spacing+distance*29.;
+        float cells=mix(31.,91.,distance);
+        float arc=atan(point.x,10.-point.z)*(cells/6.28318530718);
+        vec2 field=vec2(arc,point.y/spacing)-wind*t*(1.+distance*.57)/spacing+distance*29.;
         vec2 cell=floor(field);
+        cell.x=mod(cell.x,cells);
         float seed=hash(cell+17.);
         vec2 center=.27+.46*vec2(hash(cell+4.),hash(cell+9.));
         float radius=mix(.014,.035,seed);
@@ -3953,7 +3997,7 @@ void main(){
         // Keep approximate coverage as a particle shrinks below one pixel.
         float opacity=radius*radius/(widen*widen);
         float heightFade=mode(0.)?.59:smoothstep(.75,4.8,point.y)*.67;
-        col+=tint*falloff*opacity*heightFade*visible*step(.38,seed)*mix(1.,.66,distance);
+        col+=tint*falloff*opacity*heightFade*polarFade*visible*step(.38,seed)*mix(1.,.66,distance);
       }
     }
   }
