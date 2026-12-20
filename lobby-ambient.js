@@ -6,7 +6,7 @@
   const preferenceKey = 'dora-lobby-ambient-muted';
   let muted = false;
   try { muted = sessionStorage.getItem(preferenceKey) === '1'; } catch {}
-  let courtHit, ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
+  let paperFold, courtHit, ctx, master, timer, releaseTraffic, pondListener, releaseSteps, enabled = false, interacted = false;
   function setMuted(value) {
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
@@ -187,6 +187,12 @@
     }
 
     function countryside() {
+      paperFold=()=>{
+        const at=ctx.currentTime;
+        event(band(1450,.9),at,.32,.12,.08,560);
+        event(band(2400,1.4),at+.24,.18,.08,.03,820);
+      };
+      document.addEventListener('paper-fold',paperFold);
       layer(band(650, .8), .21, .19);
       const cicadas = band(3360, 14);
       modulate(cicadas.filter.frequency, 4, 85);
@@ -443,6 +449,8 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    if(paperFold) document.removeEventListener('paper-fold',paperFold);
+    paperFold=null;
     if(courtHit) document.removeEventListener('court-bounce',courtHit);
     courtHit=null;
     releaseTraffic?.();

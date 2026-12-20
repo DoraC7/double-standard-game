@@ -856,6 +856,12 @@
     sync();
   }
 
+  if (world === 4 && new URLSearchParams(location.search).get('style') !== 'classic') {
+    import('./lobby-paper.js?v=1')
+      .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[angle,tilt]))
+      .catch(error => console.warn('Paper valley:',error.message));
+    return;
+  }
   if (world >= 10) {
     import('./lobby-taiwan.js?v=9')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
