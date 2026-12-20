@@ -11,7 +11,7 @@ uniform float uPitch;
 
 // Rotate the orthonormal camera frame, not the image plane.
 vec3 turnCamera(vec3 f){
-  float yaw=uView*.34, pitch=uPitch*.205;
+  float yaw=uView*1.57079632679, pitch=uPitch*.89;
   vec3 side=normalize(cross(f,vec3(0.,1.,0.)));
   vec3 horizontal=vec3(f.x,0.,f.z)*cos(yaw)+side*length(f.xz)*sin(yaw);
   vec3 turned=horizontal+vec3(0.,f.y,0.);
@@ -19,8 +19,7 @@ vec3 turnCamera(vec3 f){
   return turned*cos(pitch)+up*sin(pitch);
 }
 vec3 cameraArc(vec3 f){
-  float a=.34*uView;
-  return 2.4*((1.-cos(a))*f-sin(a)*normalize(cross(f,vec3(0.,1.,0.))));
+  return vec3(0.);
 }
 uniform float uWorkPass;
 uniform sampler2D uTerrain;
@@ -2573,7 +2572,7 @@ vec3 vegasSky(vec3 eye,vec3 ray,float t){
   }
   // The distant canvas spans 160 world units, with its horizon at row 448.
   // Project with the same lens as the street so the skyline drifts less than the signs.
-  vec2 cityUV=vec2(.5+eye.x/160.,.875)+vec2(ray.x,-2.*ray.y)/(-ray.z);
+  vec2 cityUV=vec2(.5+eye.x/160.,.875)+vec2(ray.x,-2.*ray.y)/max(.001,abs(ray.z));
   vec4 city=texture2D(uSkyline,cityUV);
   c=mix(c,city.rgb,city.a*(1.-smoothstep(.40,.50,abs(cityUV.x-.5))));
   return c;
@@ -2872,6 +2871,21 @@ vec3 vegasStrip(vec2 uv){
       }
     }
   }
+  // The avenue continues past the viewer, with a second row of hotels.
+  if(reachX*depth>6.5-dirX*eye.x){
+    for(int j=0;j<6;j++){
+      float z=3.+float(j)*15.;
+      float seed=hash(vec2(dirX,13.+float(j)));
+      float x=7.1+seed*1.3;
+      vec3 trim=mix(vec3(1.,.41,.09),vec3(.31,.23,1.),seed);
+      vec2 ends=dirX*vec2(x,x+8.);
+      vegasHotel(eye,ray,vec3(min(ends.x,ends.y),0.,z),
+        vec3(max(ends.x,ends.y),4.1,z+14.95),trim,step(.45,seed),depth,wall);
+      ends+=dirX*1.8;
+      vegasHotel(eye,ray,vec3(min(ends.x,ends.y),4.,z+1.),
+        vec3(max(ends.x,ends.y),9.+seed*19.,z+13.),trim,step(.55,seed),depth,wall);
+    }
+  }
   if(wall.hi.y>0.)c=vegasFacade(eye+ray*depth,ray,depth,wall);
   // Visitors waiting at the two closest drop-offs stand inside the canopy.
   // The moving lane stays between the kerb and the line of lamp posts.
@@ -2903,7 +2917,7 @@ vec3 vegasStrip(vec2 uv){
   }
   // Face the lamps down the avenue. The flared base, bronze crossarm,
   // tapered milk glass and pointed caps share one depth at each post.
-  if(abs(ray.x)*depth>stripLamp.x-abs(eye.x)-1.14){
+  if(ray.z<-.001&&abs(ray.x)*depth>stripLamp.x-abs(eye.x)-1.14){
     float side=sign(ray.x);
     float reach=stripLamp.x-side*eye.x;
     float across=abs(ray.x)/(-ray.z);
@@ -2949,7 +2963,7 @@ vec3 vegasStrip(vec2 uv){
   // Reject rays outside the entire row before looking at individual trees.
   float nearEdge=4.25-palmSide*eye.x;
   float farEdge=8.65-palmSide*eye.x;
-  if(ray.y>-.34&&abs(ray.x)>.043&&nearEdge<depth*abs(ray.x)&&
+  if(ray.z<-.001&&ray.y>-.34&&abs(ray.x)>.043&&nearEdge<depth*abs(ray.x)&&
      ray.y*nearEdge<5.3*abs(ray.x)&&ray.y*nearEdge> -3.36*abs(ray.x)){
     float dir=palmSide;
     for(int i=0;i<4;i++){
@@ -3383,13 +3397,21 @@ void main(){
     vec3 green=mix(vec3(.40,.48,.40),vec3(.15,.26,.23),smoothstep(.02,.18,slope));
     sky=mix(sky,green,.85*(1.-smoothstep(ridgeNear-.004,ridgeNear+.004,slope)));
   }
-  if(mode(7.)&&ray.z<-.14){
+  if(mode(7.)){
     // Low coastal windbreak, not a city skyline. Its connected base also
     // meets the back of the terrain without a sky seam at grazing angles.
-    vec3 far=origin+ray*((-66.-origin.z)/ray.z);
-    float crown=.88+2.25*noise(vec2(far.x*.21,5.))+.72*noise(vec2(far.x*.68,19.));
+    vec3 far=origin+ray*73.;
+    float crown=.88+2.25*noise(far.xz*.21)+.72*noise(far.xz*.68);
     float windbreak=1.-smoothstep(crown-.18,crown+.22,far.y);
     sky=mix(sky,vec3(.42,.46,.37),windbreak*.82);
+  }
+  if(mode(6.)||mode(2.)||mode(4.)){
+    float weight=smoothstep(-.6,-.16,ray.z);
+    vec2 dir=normalize(ray.xz+vec2(.00001));
+    float height=(.07+.21*fbm(dir*6.+4.)+.026*noise(dir*44.))*(mode(2.)?.63:1.);
+    vec3 tone=mode(2.)?vec3(.28,.115,.075):vec3(.33,.46,.48);
+    sky=mix(sky,tone,.68*weight*(1.-smoothstep(height-.005,height+.005,ray.y)));
+    sky=mix(sky,tone*.74,.65*weight*(1.-smoothstep(height*.56-.006,height*.56+.006,ray.y)));
   }
   float depth=.3,id=0.,coverage=1.;
   if(mode(1.)){
@@ -3399,6 +3421,7 @@ void main(){
       vec3 center=lunar?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
       vec3 offset=center-origin;
       float along=dot(offset,ray);
+      if(along<=0.)continue;
       float radius=lunar?2.7:10.5;
       float rim=length(offset-along*ray)-radius;
       float pixel=max(.01,along/uSize.y*max(1.,1.05/aspect));
@@ -3420,7 +3443,7 @@ void main(){
   // Beyond this plane the alpine terrain has no rocks. Give the far
   // heightfield its own fixed starting point, independent of the near
   // march's step budget, so adjacent rays cannot leave isolated sky holes.
-  float alpineFar=mode(6.)?(-30.-origin.z)/ray.z:104.;
+  float alpineFar=mode(6.)&&ray.z<-.01?(-30.-origin.z)/ray.z:104.;
   // Shallow city rays can cross several guarded lots before reaching a
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
@@ -3777,6 +3800,17 @@ void main(){
     if(mode(0.)&&(id==1.||id==14.))col=mix(col,sky,smoothstep(67.,110.,depth));
     if(mode(7.)&&id==1.)col=mix(col,sky,smoothstep(48.,77.,depth));
     if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
+  }
+  if(mode(7.)&&ray.y<-.001){
+    float dist=-origin.y/ray.y;
+    vec2 pt=origin.xz+ray.xz*dist;
+    vec2 edge=abs(pt-vec2(-2.,35.))-vec2(24.,11.);
+    float bank=max(edge.x,edge.y);
+    if(bank<1.&&dist<depth+6.){
+      float ripples=noise(pt*vec2(1.,11.)+vec2(.0,t*.86));
+      vec3 water=mix(vec3(.16,.34,.36),vec3(.69,.75,.65),ripples*.53+smoothstep(23.,78.,dist)*.38);
+      col=mix(water,vec3(.35,.31,.2),smoothstep(-.16,.12,bank));
+    }
   }
   // Two staggered stands on the lower slopes. Depth-test each tree
   // against the terrain, not just the altitude of the camera ray.

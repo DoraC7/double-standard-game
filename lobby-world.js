@@ -50,7 +50,38 @@
     button.textContent=['‹','回正','›','↑','↓','−','+'][i];
     button.title=names[i]+' ('+key+')';
     button.setAttribute('aria-label',names[i]);
-    button.addEventListener('click',()=>move(key));
+    let held=false,repeatFrame=0;
+    if(i<5 && i!==1){
+      button.style.touchAction='none';
+      button.style.userSelect='none';
+      button.addEventListener('contextmenu',e=>e.preventDefault());
+      button.addEventListener('pointerdown',e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        held=false;
+        button.setPointerCapture(e.pointerId);
+        const start=performance.now();
+        let last=start+240;
+        function repeat(now){
+          if(now>last){
+            held=true;
+            const speed=Math.min(1.15,.26+(now-start-240)/750);
+            move(key,speed*Math.min(60,now-last)/1000);
+            last=now;
+          }
+          repeatFrame=requestAnimationFrame(repeat);
+        }
+        repeatFrame=requestAnimationFrame(repeat);
+      });
+      const release=()=>{
+        if(!repeatFrame)return;
+        cancelAnimationFrame(repeatFrame);
+        repeatFrame=0;
+        if(held){targetAngle=angle;targetTilt=tilt;}
+      };
+      button.addEventListener('lostpointercapture',release);
+      window.addEventListener('blur',release);
+    }
+    button.addEventListener('click',e=>{if(!held||!e.detail)move(key);held=false;});
     controls.append(button);
   });
   controls.addEventListener('keydown',e=>{
@@ -62,13 +93,25 @@
   row.className = 'view-row';
   label.before(row);
   row.append(label,controls);
+  const flat=world===9||world===10||(world===4&&new URLSearchParams(location.search).get('style')!=='classic');
   let spherical=false;
+  const wrap=a=>a-4*Math.round(a/4);
+  const bearing=()=>Math.round(wrap(angle)*1e8)/1e8||0;
+  const heading=document.createElement('span');
+  heading.style.cssText='font:600 12px monospace;color:white;min-width:6ch;text-align:center';
+  row.insertBefore(heading,controls);
+  function compass(){
+    const value=(Math.round(angle*900)%3600+3600)%3600;
+    heading.textContent=(value/10)+'°';
+  }
   let angle = 0, targetAngle = 0, viewFrame = 0, drag = null, dragged = false;
   let tilt=0, zoom=1, targetTilt=0, targetZoom=1;
+  compass();
   const limit=v=>Math.max(-1,Math.min(1,v));
   function approach(v,end){
     return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*.24;
   }
+  let ring;
   function shiftView() {
     viewFrame=0;
     const previous=angle, previousTilt=tilt, previousZoom=zoom;
@@ -76,16 +119,15 @@
     tilt=approach(tilt,targetTilt);
     zoom=approach(zoom,targetZoom);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
-    const x=world>=9 && world!==11 ? -angle*(4+24*(zoom-1)) : 0;
-    const y=world>=9 && world!==11 ? tilt*(7+23*(zoom-1)) : 0;
-    const scale=spherical?1:Math.max(zoom,1+.021*Math.max(Math.abs(x),Math.abs(y)));
-    canvas.style.transform=scale===1?'':'translate('+x+'%,'+y+'%) scale('+scale+')';
+    compass();
+    if(ring)ring(bearing(),tilt,zoom);
+    else canvas.style.transform=spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world<9 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
-    targetAngle=spherical?x:limit(x);
+    targetAngle=x;
     targetTilt=limit(y);
     targetZoom=Math.max(spherical?.75:1,Math.min(2,z));
     controls.children[1].textContent=targetZoom===1?'回正':'回正 '+Math.round(targetZoom*100)+'%';
@@ -94,13 +136,13 @@
     if(!viewFrame)viewFrame=requestAnimationFrame(shiftView);
   }
   controls.children[5].disabled=true;
-  function move(key){
+  function move(key,step=1/12){
     if(key==='Home'){
-      if(spherical)angle-=4*Math.round(angle/4);
+      angle=wrap(angle);
       return aim(0,0,1);
     }
-    aim(targetAngle+(key==='ArrowRight'?.5:key==='ArrowLeft'?-.5:0),
-        targetTilt+(key==='ArrowUp'?.5:key==='ArrowDown'?-.5:0),
+    aim(targetAngle+(key==='ArrowRight'?step:key==='ArrowLeft'?-step:0),
+        targetTilt+(key==='ArrowUp'?step:key==='ArrowDown'?-step:0),
         targetZoom+(key==='+'?.25:key==='-'?-.25:0));
   }
   poster.addEventListener('dragstart',e=>e.preventDefault());
@@ -117,7 +159,7 @@
       poster.setPointerCapture(e.pointerId);
       dragged=true;
     }
-    aim(drag.start-dx*3/poster.clientWidth,drag.tilt+(drag.free?dy*3/poster.clientHeight:0));
+    aim(drag.start-dx*1.2/poster.clientWidth,drag.tilt+(drag.free?dy*1.2/poster.clientHeight:0));
   });
   function endDrag(e) { if (drag?.id===e.pointerId) drag=null; }
   window.addEventListener('pointerup',endDrag);
@@ -698,7 +740,7 @@
       gl.useProgram(program);
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
       gl.uniform2f(size, w, h);
-      gl.uniform1f(view, angle);
+      gl.uniform1f(view, bearing());
       gl.uniform1f(pitch, tilt);
       gl.uniform1f(time, elapsed);
       const pass = workPass && loaderClock(elapsed);
@@ -856,15 +898,22 @@
     sync();
   }
 
+  if(flat){
+    import('./lobby-ring.js?v=1').then(({panorama})=>{
+      ring=panorama(canvas,world,poster);
+      ring(bearing(),tilt,zoom);
+    });
+    document.addEventListener('paper-fold',()=>move('Home'));
+  }
   if (world === 4 && new URLSearchParams(location.search).get('style') !== 'classic') {
     import('./lobby-paper.js?v=1')
-      .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[angle,tilt]))
+      .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
   }
   if (world >= 10) {
     import('./lobby-taiwan.js?v=9')
-      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[angle,tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
+      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
@@ -875,7 +924,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=124', scriptURL))
+  fetch(new URL('lobby-world.frag?v=125', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
