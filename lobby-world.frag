@@ -2240,7 +2240,9 @@ const vec3 lampTint=vec3(1.,.666,.317);
 float lampSpan(float z){return mod(z-stripLamp.z+9.,18.)-9.;}
 vec3 vegasFinish(VegasCarHit hit,float d,float worldX){
   float worldZ=hit.p.z-hit.originZ+12.;
+  // Body intersections use world axes. Shade the end facing the observer.
   vec3 p=hit.p,col;
+  if(hit.originZ<0.){p.z=-p.z;hit.front=!hit.front;}
   float seed=hit.seed,brake=hit.brake;
   bool front=hit.front,taxi=hit.taxi;
   bool coupe=hit.model<.5,suv=hit.model>1.5;
@@ -3242,6 +3244,10 @@ vec3 vegasStrip(vec2 uv){
   // extreme camera offset their footprint stays inside x=+/-8.1.
   if(ray.y<-.015&&abs(roadPoint.x)<8.1){
     VegasCarHit hit=VegasCarHit(vec3(0.),-1.,0.,0.,false,false,false,0.);
+    // Follow the same 136-unit periodic flow in both directions. The camera
+    // is at z=12, leaving 12 units for overlapping bodies and lamp footprints.
+    bool rear=ray.z>0.;
+    vec3 clearRoad=c;
     // Inner and curb lanes share one projection for geometry, lamps and contact.
     for(int lane=0;lane<4;lane++){
       bool front=lane==0||lane==2;
@@ -3249,12 +3255,17 @@ vec3 vegasStrip(vec2 uv){
       float x=s*(lane<2?1.31:3.71);
       float across=abs(roadPoint.x-x);
       if(across>max(2.50,.73+.56*(abs(x-eye.x)+.72)))continue;
-      vec2 range=vegasSlab(eye,ray,vec3(x-.72,0.,-119.5),vec3(x+.72,1.25,19.5));
+      vec2 range=vegasSlab(eye,ray,vec3(x-.72,0.,-119.5),vec3(x+.72,1.25,137.5));
+      vec2 ends=eye.z+ray.z*range;
+      float lo=min(ends.x,ends.y)-1.46,hi=max(ends.x,ends.y)+1.46;
       bool canHit=range.x<=range.y&&range.x<depth&&range.y>0.;
       bool lit=roadVisible&&across<2.50;
       if(!canHit&&!lit)continue;
       for(int car=0;car<6;car++){
         float z=uCars[car][lane];
+        if(rear&&z<0.)z+=136.;
+        float visibility=1.-smoothstep(94.,111.,abs(z-eye.z));
+        if(visibility<=0.)continue;
         float brake=uBrakes[car][lane];
         float offset=z-roadPoint.z;
         bool taxi=(lane==2&&car==0)||(lane==3&&car==1);
@@ -3268,27 +3279,29 @@ vec3 vegasStrip(vec2 uv){
           float behind=-ahead-2.92;
           float tail=smoothstep(0.,.32,behind)*(1.-smoothstep(.6,2.8,behind))
             *(1.-smoothstep(.22,.92,across));
-          lampSpill+=vec3(.161,.143,.106)*pool
-            +vec3(.14,.016,.025)*tail*(.66+1.33*brake);
+          lampSpill+=visibility*(vec3(.161,.143,.106)*pool
+            +vec3(.14,.016,.025)*tail*(.66+1.33*brake));
           // Extend the viewing ray below the street to the two virtual lenses.
           // Rough aggregate breaks up the image; the diffuse beam stays on axis.
-          float h=front?.46:.491;
-          if(model>1.5)h=front?.54:.559;
+          bool headlights=rear?!front:front;
+          float h=headlights?.46:.491;
+          if(model>1.5)h=headlights?.54:.559;
           vec2 mirror=roadPoint.xz+(roadPoint.xz-eye.xz)*(h/eye.y);
           float lateral=abs(mirror.x-x+.21*(aggregate-.35))-.46;
-          float longitudinal=mirror.y-z-1.46;
+          float longitudinal=(mirror.y-z)*(rear?-1.:1.)-1.46;
           float spread=.13+.008*min(asphalt,23.);
           vec2 delta=vec2(lateral/spread,longitudinal/(.61+.074*asphalt));
-          float glint=exp(-dot(delta,delta))*smoothstep(1.39,1.87,-offset)
-            *(1.-smoothstep(7.,9.8,-offset));
-          lampSpill+=glint*(front?vec3(.68,.59,.43):vec3(.52,.026,.042)*(.68+1.45*brake));
+          float glint=exp(-dot(delta,delta))*smoothstep(1.39,1.87,rear?offset:-offset)
+            *(1.-smoothstep(7.,9.8,rear?offset:-offset));
+          lampSpill+=visibility*glint*(headlights?vec3(.68,.59,.43):vec3(.52,.026,.042)*(.68+1.45*brake));
         }
-        if(!canHit||z<eye.z+ray.z*range.y-1.46||z>eye.z+ray.z*range.x+1.46)continue;
+        if(!canHit||z<lo||z>hi)continue;
         float seed=hash(vec2(float(car+lane*6)+4.,s));
         vegasVehicle(eye-vec3(x,0.,z),ray,front,seed,model,taxi,brake,depth,c,hit);
       }
     }
     if(hit.model>=0.)c=vegasFinish(hit,depth,eye.x+ray.x*depth);
+    c=mix(c,clearRoad,smoothstep(94.,111.,abs(ray.z)*depth));
   }
   if(roadVisible&&abs(asphalt-depth)<.001){
     float wet=.34+.66*noise(roadPoint.xz*vec2(4.,.45));
