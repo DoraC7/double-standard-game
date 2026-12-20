@@ -914,14 +914,14 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=1').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=2').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=11')
+    import('./lobby-taiwan.js?v=12')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;

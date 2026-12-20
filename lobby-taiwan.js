@@ -585,7 +585,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
 export function marketSphere(canvas,camera){
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)return null;
-  let program,view,size,framing,previous;
+  let program,view,size,framing,previous,beltOnly;
   function init(){
     previous=null;program=gl.createProgram();
     function attach(type,src){
@@ -600,6 +600,7 @@ export function marketSphere(canvas,camera){
       uniform vec2 size;
       uniform vec3 view;
       uniform float framing;
+      uniform bool beltOnly;
       uniform sampler2D belt,caps;
       void main(){
         // Cylindrical lens: keep the horizontal field independent of phone height.
@@ -608,6 +609,12 @@ export function marketSphere(canvas,camera){
         q.y-=(portrait*.26+framing)*(1.-abs(view.y)/1.5707963);
         q*=mix(1.85,1.73,portrait)/view.z;
         float a=view.x,b=view.y;
+        // With a level camera the moving strip lies wholly below the cap blend.
+        if(beltOnly && abs(q.y)<.8){
+          vec2 uv=vec2(fract(.125+(a+q.x)/6.2831853),.5-atan(q.y)*.52);
+          gl_FragColor=vec4(texture2D(belt,uv).rgb,1.);
+          return;
+        }
         vec3 f=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b));
         vec3 r=vec3(cos(a),0.,-sin(a));
         vec3 dir=normalize(f*cos(q.x)+r*sin(q.x)+q.y*cross(f,r));
@@ -626,6 +633,7 @@ export function marketSphere(canvas,camera){
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+    beltOnly=gl.getUniformLocation(program,'beltOnly');
     framing=gl.getUniformLocation(program,'framing');
     view=gl.getUniformLocation(program,'view');size=gl.getUniformLocation(program,'size');
     for(const [i,name] of ['belt','caps'].entries()){
@@ -641,21 +649,24 @@ export function marketSphere(canvas,camera){
     gl.activeTexture(gl.TEXTURE0+i);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
-  function draw(animated=false){
+  function draw(animated=false,band=null){
     const [a,b,z,shift=0]=camera();
     const w=canvas.width,h=canvas.height;
-    const key=[a,b,z,w,h].join();
+    const key=[a,b,z,w,h,shift].join();
     // At zero pitch latitude = atan(q.y). Keep the static caps intact.
     const partial=animated && previous===key && b===0;
     previous=key;
     if(partial){
       const u=Math.min(1,Math.max(0,(w/h-.62)/.7));
       const portrait=1-u*u*(3-2*u);
-      const scale=w*z/(1.85-.12*portrait),mid=h/2+.26*portrait*w;
-      const lo=Math.floor(mid-.66*scale),hi=Math.ceil(mid+.27*scale);
+      const scale=w*z/(1.85-.12*portrait),mid=h/2+(.26*portrait+shift)*w;
+      // Optional bounds in 640px atlas coordinates, padded for bilinear sampling.
+      const lo=Math.floor(mid-(band?Math.tan((band[1]+2-320)/332.8):.66)*scale);
+      const hi=Math.ceil(mid+(band?Math.tan((320-band[0]+2)/332.8):.27)*scale);
       gl.enable(gl.SCISSOR_TEST);gl.scissor(0,lo,w,hi-lo);
     }
     gl.viewport(0,0,canvas.width,canvas.height);
+    gl.uniform1i(beltOnly,b===0&&band?1:0);
     gl.uniform1f(framing,shift);
     gl.uniform2f(size,canvas.width,canvas.height);
     gl.uniform3f(view,(a%4)*Math.PI/2,b*Math.PI/2,z);

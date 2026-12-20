@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=11';
+import {marketSphere} from './lobby-taiwan.js?v=12';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -9,12 +9,23 @@ export function startHackathon(canvas,motion,camera){
   const colors=[cyan,pink,lime,amber];
   const zones=['HACKATHON','ROBOTICS','DATA LAB','DESIGN JAM'];
   const squads=['ORBIT','NOVA','PULSE','PIXEL','ECHO','ATLAS','FLUX','QUARK'];
-  const finish=[10,28,17,32,23,6,34,14];
+  // Rotate the order, not the desk assignments, on each 42-second round.
+  const slots=[10,35.25,17,32,23,6,28,14];
+  const finish=slots.slice();
+  let round=0,urgent=1;
+  function standings(){
+    const next=floor(t/42);
+    if(next===round)return;
+    round=next;urgent=(1+round*3)%8;
+    for(let i=0;i<8;i++)finish[i]=slots[(i+8-(round*3)%8)%8];
+  }
+  const failed=s=>s>=2&&s<4.5||s>=26&&s<29;
   const ratio=innerWidth>=950?2:1;
   function sheet(w,h){
     const el=document.createElement('canvas');el.width=w;el.height=h;return el;
   }
-  const wall=sheet(2048*ratio,640*ratio),bay=sheet(512*ratio,344*ratio);
+  const wall=sheet(2048*ratio,640*ratio);
+  const strips=new Map();
   const roof=sheet(1024,512);
   let c,t=0,raf=0,previous=0,due=0,keysAt=.32,lost=false;
   let framing=0;
@@ -120,6 +131,7 @@ export function startHackathon(canvas,motion,camera){
     box(0,324,512,5,ink);box(0,324,512,1,hue);
   }
   function build(){
+    areas.length=0;
     c=roof.getContext('2d');box(0,0,1024,512,'#0b1024');
     for(let j=0;j<=16;j++){
       const i=j*32;
@@ -138,46 +150,101 @@ export function startHackathon(canvas,motion,camera){
     if(flat)fallback.getContext('2d').drawImage(wall,0,0);
     sphere?.upload(0,wall);sphere?.upload(1,roof);
   }
+  // Scan lamps below the truss. Use soft beams instead of flashing the page.
+  function lights(s){
+    const rush=s>=26&&s<36;
+    for(let j=0;j<4;j++){
+      const x=56+j*134,dx=87*sin(j*2.5+t*1.7+(rush?(s-26)*1.5:0));
+      if(x+140<visibleLeft||x-140>visibleRight)continue;
+      const tone=rush?(j%2?pink:amber):(j%2?cyan:'#b788ff');
+      poly(tone+'30',x-3,181,x+3,181,x+dx+45,307,x+dx-45,307);
+      line(tone+'70',1.5,x,181,x+dx,307);
+      dot(x,181,6,2.7,ice);
+    }
+  }
   function board(q,s){
     const left=max(0,36-floor(s)),done=!left;
     const hue=done?lime:left<=10?pink:colors[q];
-    if(q===0){
-      label(done?'8 / 8':'00:'+String(left).padStart(2,'0'),256,259,52,hue);
-      if(!done){
-        const f=left<=10?.5+.5*cos(t*PI*2):.8;
-        for(let j=0;j<36;j++)box(151+5.87*j,284,4.3,2,j<left?hue:'#292d54');
-        dot(171,241,3+f,3+f,left<=10?pink:cyan);dot(341,241,3+f,3+f,left<=10?pink:cyan);
+    lights(s);
+    if(visibleRight>135&&visibleLeft<377){
+      const last=finish.findIndex(v=>s>=v&&s<v+1.56);
+      const alert=failed(s),fixed=s>=4.5&&s<6||s>=29&&s<31;
+      const notice=alert?squads[urgent]+' / TEST FAILED':fixed?squads[urgent]+' / PATCH OK':
+        last>=0?squads[last]+' / SENT':s>=33.6&&!done?squads[urgent]+' / UPLOAD':null;
+      if(notice){
+        const tone=alert?pink:fixed||last>=0?lime:amber;
+        box(141,190,230,23,ink);box(146,192,5,19,tone);box(361,192,5,19,tone);
+        label(notice,256,208,17,tone);
       }
-      label(done?'SUBMISSIONS LOCKED':left<=10?'FINAL SECONDS':'TIME REMAINING',256,279,10);
-    }else{
-      label(['','MOTION TRACK','LIVE SIGNAL','UI PROTOTYPE'][q],256,281,9);
-      if(q===1){
-        for(let i=0;i<5;i++){
-          const x=172+42*i,y=241+16*sin(t*1.2+i*1.4);
-          line(hue,2,x,y,x+42,241+16*sin(t*1.2+(i+1)*1.4));
-          dot(x,y,4,4,ice);
+      if(q===0){
+        if(left>0&&left<=10){
+          const time=(Math.ceil((36-s)*10)/10).toFixed(1).padStart(4,'0');
+          label(time,256,261,56+3*(1-s%1),pink);
+          for(const side of [-1,1])for(let j=0;j<3;j++){
+            const x=256+side*(107-7*j-6*(s%1));
+            line(j===floor(3*(s%1))?ice:pink,3,x,230,x-side*6,242,x,254);
+          }
+        }else label(done?'8 / 8':'00:'+String(left).padStart(2,'0'),256,259,52,hue);
+        if(!done){
+          for(let j=0;j<36;j++)box(151+5.87*j,284,4.3,2,j<left?hue:'#292d54');
+          if(left>10){dot(171,241,3.8,3.8,cyan);dot(341,241,3.8,3.8,cyan)}
         }
-      }else if(q===2){
-        for(let j=0;j<45;j++){
-          const h=4+36*(.5+.5*sin(.33*j+2*t))*(.65+.35*sin(t*5+j));
-          box(156+j*4.5,266-h,3,h,j%5?cyan:lime);
+        label(done?'SUBMISSIONS LOCKED':left<=10?'FINAL SECONDS':finish.filter(v=>s>=v).length+' / 8  SUBMITTED',256,278,11);
+      }else{
+        label(['','MOTION TRACK','LIVE SIGNAL','UI PROTOTYPE'][q],256,281,9);
+        if(q===1){
+          for(let i=0;i<5;i++){
+            const x=172+42*i,y=241+16*sin(t*1.2+i*1.4);
+            line(hue,2,x,y,x+42,241+16*sin(t*1.2+(i+1)*1.4));
+            dot(x,y,4,4,ice);
+          }
+        }else if(q===2){
+          for(let j=0;j<45;j++){
+            const h=4+36*(.5+.5*sin(.33*j+2*t))*(.65+.35*sin(t*5+j));
+            box(156+j*4.5,266-h,3,h,j%5?cyan:lime);
+          }
+        }else for(let j=0;j<3;j++){
+          const x=191+j*65;
+          box(x-24,217,48,52,'#455894');box(x-22,219,44,48,'#0b1639');
+          dot(x,234,9,9,colors[j]);box(x-14,250,28,2,ice);box(x-11,258,22,4,colors[(j+1)%4]);
         }
-      }else for(let j=0;j<3;j++){
-        const x=191+j*65;
-        box(x-24,217,48,52,'#455894');box(x-22,219,44,48,'#0b1639');
-        dot(x,234,9,9,colors[j]);box(x-14,250,28,2,ice);box(x-11,258,22,4,colors[(j+1)%4]);
       }
     }
     for(let i=0;i<8;i++){
       const w=min(1,.5+.5*s/finish[i]),x=i<4?73:430,y=234+(i%4)*11;
+      if(visibleRight<x||visibleLeft>x+60)continue;
+      if(i===urgent&&failed(s)){box(x,y-2,46,7,pink);continue}
       box(x,y,46*w,3,w===1?lime:colors[i%4]);
       if(w===1)label('✓',x+52,y+4,7,lime);
     }
     for(let j=0;j<8;j++){
       const x=j*64+32;
+      if(x<visibleLeft-16||x>visibleRight+16)continue;
       dot(x,181,4,2.3,hue);
-      if(sin(t*2-j)>.43)glow(x,181,15,hue+'85');
+      if(sin(t*2-j)>.43){
+        c.save();c.translate(x,181);
+        stamp('lamp'+hue,-16,-16,32,32,()=>glow(0,0,15,hue+'85'));
+        c.restore();
+      }
     }
+  }
+  // Cache the expensive costume, hair, keycaps and lettering. Only the
+  // articulated arms, head angle and live screen contents change each tick.
+  const art=new Map();
+  function stamp(key,x,y,w,h,draw){
+    let part=art.get(key);
+    const res=ratio===2?3:1.5;
+    if(!part){
+      part=sheet(w*res,h*res);
+      const output=c;
+      c=part.getContext('2d');
+      c.setTransform(res,0,0,res,-x*res,-y*res);
+      c.lineJoin=c.lineCap='round';
+      draw();
+      c=output;
+      art.set(key,part);
+    }
+    c.drawImage(part,x,y,w,h);
   }
   // Local origin is the seat at desk height. Positive x points at the screen.
   function coder(x,y,k,id,dir,submitted){
@@ -186,45 +253,50 @@ export function startHackathon(canvas,motion,camera){
     const skin=['#e9a47c','#bb705b','#905446','#ffd1a2'][id%4];
     const hair=['#131127','#342032','#171832','#512b39'][id%4];
     const phase=id*3.72+t*(1.7+rnd(id)*.85);
-    const lean=3.4*sin(phase*.6),beat=sin(phase*6);
-    const cheer=max(0,1-abs(submitted-.6)/.65);
+    const lean=2.4*sin(phase*.6),beat=submitted>=0?0:sin(phase*6);
+    const cheer=max(0,1-abs(submitted-.6)/.65,1-abs(t%42-37-rnd(id)*.8)/.68);
+    const worry=id%8===urgent&&failed(t%42);
     const point=max(0,sin(phase*.58)-.72)*3.5;
     const reach=max(cheer,point);
-    // Chair shell and hoodie.
-    box(-11,3,5,26,ink);box(-22,27,32,3,ink);
-    poly(ink,-27,-28,-9,-29,1,12,-20,14);
-    line(color,1,-25,-24,-19,9,-10,11);
-    poly(shirt,-17,4,-15,-26,-6+lean,-36,6+lean,-32,14,4);
-    poly('#151c3e',-17,4,-13,-24,-4,-18,2,4);
-    line(color,1.6,-16,-17,-14,-28,-6+lean,-34);
-    box(-4+lean,-39,8,12,skin);
+    stamp('body'+id,-29,-42,46,74,()=>{
+      // Chair shell and hoodie.
+      box(-11,3,5,26,ink);box(-22,27,32,3,ink);
+      poly(ink,-27,-28,-9,-29,1,12,-20,14);
+      line(color,1,-25,-24,-19,9,-10,11);
+      poly(shirt,-17,4,-15,-26,-6,-36,6,-32,14,4);
+      poly('#151c3e',-17,4,-13,-24,-4,-18,2,4);
+      line(color,1.6,-16,-17,-14,-28,-6,-34);
+      box(-4,-39,8,12,skin);
+    });
     // Head, fringe and reflected light from the monitor.
     c.save();c.translate(lean+2,-43+sin(phase)*1.3);
-    c.rotate(.13+.08*sin(phase*.8)-.23*point-.32*cheer);
-    if(id%5===0)dot(-8,-11,6,6,hair);
-    if(id%3===1)dot(-11,3,7,13,hair,.38);
-    dot(0,0,11,12,skin);
-    poly(skin,8,-4,13,2,9,3,7,8);
-    poly(hair,-11,4,-13,-6,-6,-14,3,-14,12,-10,13,-6,5,-7,0,1,-4,-1,-4,7);
-    line(color,1.3,-12,-7,-6,-13,4,-13,11,-9);
-    dot(7,0,1.15,1.35,ink);dot(-3,1,2.6,3.3,skin);
-    if(id%2===0){
-      line('#0b1122',2.6,-5,1,-6,-9,-1,-14,6,-12);
-      dot(-5,1,5,6,ink);dot(-5,1,3,4,color);dot(-5,1,1.8,2.7,'#26324a');
-    }else{
-      line(ink,1.4,-3,-2,11,-3,10,2,5,2,4,-2);
-      line(cyan,.8,5,-2,10,-2);
-    }
-    if(id%5===3){
-      poly('#ec475e',-12,-6,-6,-15,5,-15,12,-7,18,-6,18,-4);
-      line(amber,1,-9,-8,15,-6);
-    }
-    line('#ffe6b4',.9,10,4,8,8,4,10);
+    c.rotate(.13+.08*sin(phase*.8)-.23*point-.32*cheer+(worry?.35:0));
+    stamp('head'+id,-22,-20,44,40,()=>{
+      if(id%5===0)dot(-8,-11,6,6,hair);
+      if(id%3===1)dot(-11,3,7,13,hair,.38);
+      dot(0,0,11,12,skin);
+      poly(skin,8,-4,13,2,9,3,7,8);
+      poly(hair,-11,4,-13,-6,-6,-14,3,-14,12,-10,13,-6,5,-7,0,1,-4,-1,-4,7);
+      line(color,1.3,-12,-7,-6,-13,4,-13,11,-9);
+      dot(7,0,1.15,1.35,ink);dot(-3,1,2.6,3.3,skin);
+      if(id%2===0){
+        line('#0b1122',2.6,-5,1,-6,-9,-1,-14,6,-12);
+        dot(-5,1,5,6,ink);dot(-5,1,3,4,color);dot(-5,1,1.8,2.7,'#26324a');
+      }else{
+        line(ink,1.4,-3,-2,11,-3,10,2,5,2,4,-2);
+        line(cyan,.8,5,-2,10,-2);
+      }
+      if(id%5===3){
+        poly('#ec475e',-12,-6,-6,-15,5,-15,12,-7,18,-6,18,-4);
+        line(amber,1,-9,-8,15,-6);
+      }
+      line('#ffe6b4',.9,10,4,8,8,4,10);
+    });
     c.restore();
     // Two arms type out of phase; one hand occasionally leaves the keys.
     for(let j=0;j<2;j++){
-      const hx=28+5*j+2*sin(phase*3+j*2)-(j?11:27)*cheer;
-      const hy=-4-(j?point*19*(1-cheer):0)-cheer*(j?56:65)+beat*(j?1.8:-1.8)*(1-reach);
+      const hx=worry&&j?13+lean:28+5*j+2*sin(phase*3+j*2)-(j?11:27)*cheer;
+      const hy=worry&&j?-46:-4-(j?point*19*(1-cheer):0)-cheer*(j?56:65)+beat*(j?1.8:-1.8)*(1-reach);
       const ex=9+lean+cheer*6,ey=-6-8*point-cheer*29;
       line(j?shirt:'#242546',9,-4+lean,-24,ex,ey);
       line(skin,5,ex,ey,hx,hy);
@@ -236,11 +308,16 @@ export function startHackathon(canvas,motion,camera){
   function display(x,y,k,id,submitted){
     c.save();c.translate(x,y);c.scale(k,k);
     const hue=colors[id%4];
-    box(-2,-9,4,9,'#525a81');box(-12,-2,24,2,ink);
-    box(-27,-41,54,34,ink);box(-25,-39,50,30,'#0b1a35');
-    box(-25,-39,50,3,'#365582');
-    for(let j=0;j<3;j++)dot(-22+j*3,-37.5,.8,.8,colors[j]);
-    if(submitted>=0){
+    stamp('monitor'+hue,-28,-42,56,44,()=>{
+      box(-2,-9,4,9,'#525a81');box(-12,-2,24,2,ink);
+      box(-27,-41,54,34,ink);box(-25,-39,50,30,'#0b1a35');
+      box(-25,-39,50,3,'#365582');
+      for(let j=0;j<3;j++)dot(-22+j*3,-37.5,.8,.8,colors[j]);
+      box(-27,-41,54,.95,hue);box(-26,-7,51,1,hue+'99');
+    });
+    if(id%8===urgent&&failed(t%42)){
+      box(-25,-36,50,27,'#89173d');label('!',0,-15,21,ice);
+    }else if(submitted>=0){
       line(lime,3,-7,-24,-2,-19,8,-30);box(-12,-14,24,1,lime);
     }else if(id%3===1){
       for(let i=0;i<12;i++){
@@ -248,29 +325,34 @@ export function startHackathon(canvas,motion,camera){
         box(-21+i*3.6,-12-h,2,h,i%3?hue:pink);
       }
     }else{
-      for(let j=0;j<8;j++){
-        const len=7+20*rnd(j+id*28),x=-22+(j%3)*3;
-        box(x,-34+j*3,len,1.3,colors[(id+j)%4]);
-        if(j%2)box(x+len+2,-34+j*3,7,1.3,'#c8dbff');
-      }
+      stamp('code'+id,-25,-36,50,24,()=>{
+        for(let j=0;j<8;j++){
+          const len=7+20*rnd(j+id*28),x=-22+(j%3)*3;
+          box(x,-34+j*3,len,1.3,colors[(id+j)%4]);
+          if(j%2)box(x+len+2,-34+j*3,7,1.3,'#c8dbff');
+        }
+      });
       box(-16,-13,5+16*(t*1.4%1),1.3,ice);
     }
-    box(-27,-41,54,.95,hue);box(-26,-7,51,1,hue+'99');
     c.restore();
   }
+  let visibleLeft,visibleRight;
   function desk(x,y,k,id,dir,s){
+    if(x+82*k<visibleLeft||x-82*k>visibleRight)return;
     const hue=colors[id%4],submitted=s-finish[id%8];
     coder(x-50*k*dir,y,k,id,dir,submitted);
     display(x+8*k*dir,y,k,id,submitted);
     c.save();c.translate(x,y);c.scale(k,k);
-    // Backlit keycaps, cup and the reflected edge of the tabletop.
-    box(dir>0?-37:9,-2,28,2,'#8cbced');
-    const mug=dir*40;
-    box(mug-4,-13,8,13,'#e5d9c8');box(mug-5,-14,10,2,ink);box(mug-4,-8,8,4,hue);
-    box(-59,0,118,4,'#434871');box(-59,0,118,1,hue);
-    box(-57,4,114,18,ink);box(-57,22,5,31,ink);box(52,22,5,31,ink);
-    box(-52,7,18,12,hue);label(String(id+1).padStart(2,'0'),-43,16,9,ink);
-    label(squads[id%8],-29,16,8,ice,'left');
+    stamp('desk'+id,-60,-15,120,69,()=>{
+      // Backlit keycaps, cup and the reflected edge of the tabletop.
+      box(dir>0?-37:9,-2,28,2,'#8cbced');
+      const mug=dir*40;
+      box(mug-4,-13,8,13,'#e5d9c8');box(mug-5,-14,10,2,ink);box(mug-4,-8,8,4,hue);
+      box(-59,0,118,4,'#434871');box(-59,0,118,1,hue);
+      box(-57,4,114,18,ink);box(-57,22,5,31,ink);box(52,22,5,31,ink);
+      box(-52,7,18,12,hue);label(String(id+1).padStart(2,'0'),-43,16,9,ink);
+      label(squads[id%8],-29,16,8,ice,'left');
+    });
     for(let j=0;j<5;j++)box(29+j*4,10,2,5,sin(j+t*4+id)>0?hue:'#253254');
     c.restore();
   }
@@ -295,19 +377,75 @@ export function startHackathon(canvas,motion,camera){
     line(skin,2,36,-5-14*lift,43,-6-17*lift);
     c.restore();
   }
+  // One continuous route through the four aisles, also across the 0° seam.
+  function courier(q){
+    const distance=t*112+34;
+    const x=(distance+2304-512*q)%1024-256;
+    if(x+48<visibleLeft||x-48>visibleRight)return;
+    const stride=distance*PI/43;
+    c.save();c.translate(x,442);
+    dot(0,0,28,4,'#04071a88');
+    const bounce=3*abs(sin(stride));
+    for(const side of [-1,1]){
+      const step=(distance/43+(side>0?0:1))%2;
+      const foot=step<1?21.5-43*step:-21.5*cos(PI*(step-1));
+      const lift=step<1?0:13*sin(PI*(step-1));
+      const knee=foot*.5+5+lift*.4;
+      line(side>0?'#293864':'#131837',9,-3,-40-bounce,knee,-23-lift*.35,foot,-4-lift);
+      line(ice,4,foot-2,-3-lift,foot+7,-3-lift);
+    }
+    c.translate(0,-bounce);
+    poly('#12233e',-19,-46,-13,-78,1,-72,-5,-41);
+    line(amber,2,-17,-57,-15,-69);
+    poly('#ce4e25',-14,-40,-4,-79,13,-74,8,-39);
+    line(amber,3,-9,-57,8,-54);
+    dot(8,-84,10,12,'#efaa78');
+    poly(ink,-4,-82,-4,-94,8,-100,20,-94,21,-90,9,-91,2,-80);
+    line(amber,2,-3,-94,7,-99,17,-95);
+    line('#ff8448',9,-3,-69,-4,-52,16,-57);
+    poly(ink,11,-66,36,-72,31,-55,9,-51);
+    line(cyan,2,12,-65,35,-71,31,-56);
+    dot(14,-55,4,3,'#ffce95');
+    c.restore();
+  }
+  function uploadTrails(q,s){
+    for(const id of [q*6,q*6+1,q*6+2,q*6+3,q*6+4,q*6+5,40+q*2,41+q*2]){
+      const phase=1+(s-finish[id%8])/1.45;
+      if(phase<0||phase>1)continue;
+      const from=id>=40?(id%2?365:147):45+84*(id%6);
+      const to=from<256?143:369;
+      if(max(from,to)+25<visibleLeft||min(from,to)-25>visibleRight)continue;
+      for(let i=0;i<9;i++){
+        const f=max(0,phase-.018*i),r=(9-i)*.55;
+        const px=from+(to-from)*f+18*sin(f*PI)*(from<256?-1:1);
+        const py=277+(id>=40?140:48)*(1-f);
+        dot(px,py,r,r,i===0?ice:colors[id%4]);
+      }
+    }
+  }
   function drawBay(q){
+    // The phone view often clips just 30 pixels of an adjacent zone.
+    // Reuse power-of-two strips rather than uploading two almost hidden bays.
+    const width=visibleRight-visibleLeft;
+    const size=width<=64?64:width<=128?128:width<=256?256:512;
+    const start=min(512-size,floor(visibleLeft));
+    if(!strips.has(size))strips.set(size,sheet(size*ratio,344*ratio));
+    const bay=strips.get(size),offset=(q*512+start)*ratio;
     c=bay.getContext('2d');c.setTransform(1,0,0,1,0,0);
-    c.drawImage(wall,q*bay.width,168*ratio,bay.width,bay.height,0,0,bay.width,bay.height);
-    c.setTransform(ratio,0,0,ratio,0,-168*ratio);
+    c.drawImage(wall,offset,168*ratio,bay.width,bay.height,0,0,bay.width,bay.height);
+    c.setTransform(ratio,0,0,ratio,-start*ratio,-168*ratio);
     c.lineJoin=c.lineCap='round';
     const s=t%42;
     board(q,s);
     for(let j=0;j<6;j++)desk(45+84*j,345+(j%2)*4,.59,q*6+j,j%2?-1:1,s);
-    reviewer(148,367,-1,q*2);reviewer(362,370,1,q*2+1);
+    if(visibleLeft<175&&visibleRight>98)reviewer(148,367,-1,q*2);
+    if(visibleLeft<415&&visibleRight>335)reviewer(362,370,1,q*2+1);
     for(let j=0;j<4;j++)desk(66+126*j,389+(j%2)*4,.88,24+q*4+j,j%2?-1:1,s);
+    courier(q);
     // Leave a centre aisle between the two nearest work pods.
     desk(136,446,1.32,40+q*2,1,s);
     desk(376,446,1.32,41+q*2,-1,s);
+    uploadTrails(q,s);
     if(s>=36){
       for(let j=0;j<58;j++){
         const u=(s-36)*.26+rnd(j);
@@ -317,18 +455,29 @@ export function startHackathon(canvas,motion,camera){
         box(-1.4,-3,2.8,6,colors[j%4]);c.restore();
       }
     }
-    if(sphere)sphere.update(bay,q*bay.width,168*ratio);
-    else fallback.getContext('2d').drawImage(bay,q*bay.width,168*ratio);
+    if(sphere)sphere.update(bay,offset,168*ratio);
+    else fallback.getContext('2d').drawImage(bay,offset,168*ratio);
   }
-  function paint(){
+  const areas=[],band=[168,512];
+  function paint(animated=false){
+    standings();
     const [a,b,z]=view();
     const x=256+a*512;
-    // Include both edges of the widest zoom and the cap at steep pitch.
+    // At level pitch the lens is cylindrical. Cull individual desks even
+    // when a sliver of the next sector is visible. Tilt spans all azimuths.
+    const half=b!==0||flat?Infinity:(canvas.width/canvas.height<=.62?283:302)/z+3;
     for(let q=0;q<4;q++){
-      const dx=q*512+256-x;
-      if(abs(b)>.05||abs(dx-2048*Math.round(dx/2048))<260+332/z)drawBay(q);
+      const delta=x-q*512-256;
+      const centre=256+delta-2048*Math.round(delta/2048);
+      visibleLeft=max(0,centre-half);visibleRight=min(512,centre+half);
+      if(visibleLeft>=visibleRight)continue;
+      const prev=areas[q];
+      visibleLeft=max(0,visibleLeft-6);visibleRight=min(512,visibleRight+6);
+      if(prev&&prev.t===t&&prev.left===visibleLeft&&prev.right===visibleRight)continue;
+      drawBay(q);
+      areas[q]={t,left:visibleLeft,right:visibleRight};
     }
-    if(sphere)sphere.draw();
+    if(sphere)sphere.draw(animated===true,band);
     else{
       const w=canvas.width,h=canvas.height;
       const scale=max(w/576*z,h/640);
@@ -339,7 +488,7 @@ export function startHackathon(canvas,motion,camera){
   }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
-    const d=min(devicePixelRatio,1.35,Math.sqrt(1800000/(w*h)));
+    const d=min(devicePixelRatio,w<950?1.1:1.35,Math.sqrt(1800000/(w*h)));
     const poster=document.querySelector('.feature-poster').getBoundingClientRect();
     const centre=poster.top+scrollY+poster.height*.52;
     framing=w<=660&&h>w?max(-.54,min(.28,(h/2-centre)/w-.26)):0;
@@ -351,25 +500,32 @@ export function startHackathon(canvas,motion,camera){
     if(now>=due-1){
       const before=t%42;
       t+=min(120,now-previous)/1000;
-      previous=now;due=max(now,due+1000/24);
+      previous=now;due=max(now,due+1000/30);
       const s=t%42;
-      paint();
-      if(s<36&&t>=keysAt){cue('keys');keysAt=t+.36+.8*rnd(floor(t*8))}
+      dirty=false;paint(true);
+      if(s<35.25&&t>=keysAt){cue('keys');keysAt=t+.36+.8*rnd(floor(t*8))}
       if(finish.some(v=>before<v&&s>=v))cue('submit');
       if(floor(s)!==floor(before)&&s>=26&&s<36)cue('tick');
       if(before<36&&s>=36)cue('done');
     }
+    if(dirty){dirty=false;paint()}
     raf=requestAnimationFrame(tick);
   }
   function sync(){
-    cancelAnimationFrame(raf);previous=due=0;
+    cancelAnimationFrame(raf);raf=previous=due=0;
+    if(dirty&&!lost){dirty=false;paint()}
     if(!lost&&!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still'))raf=requestAnimationFrame(tick);
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;sync()});
   canvas.addEventListener('webglcontextrestored',()=>{sphere.init();build();lost=false;resize();sync()});
   window.addEventListener('resize',resize);
   new ResizeObserver(resize).observe(document.querySelector('.feature-poster'));
-  document.addEventListener('lobby-view',paint);
+  // A drag and a timer tick may arrive in the same animation frame.
+  let dirty=false;
+  document.addEventListener('lobby-view',()=>{
+    if(raf)dirty=true;
+    else if(!lost)paint();
+  });
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('pageshow',sync);
   motion.addEventListener('change',sync);
