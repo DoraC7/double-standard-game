@@ -318,3 +318,4 @@ body[data-world="11"]{--world-accent:#ffcb69;--world-back:#662039;--world-edge:#
 .view-tools button:disabled{opacity:.38;cursor:default}
 .view-tools button:nth-child(2){width:54px;padding:0;font-variant-numeric:tabular-nums}
 @media(max-width:380px){.view-tools{width:100%;max-width:296px}.view-tools button{flex:1;min-width:0;padding:0}.view-tools button:nth-child(2){flex:0 0 48px}}
+body[data-world="13"]{--world-accent:#ffe5ac;--world-back:#226879;--world-edge:#89eee0}

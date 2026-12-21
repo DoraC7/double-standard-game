@@ -464,7 +464,24 @@
       };
       document.addEventListener('sprint-cue',sprintCue);
     }
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon];
+    function coast() {
+      // Long wash followed by thinner foam draining back into the shingle.
+      let count=0;
+      repeat(4.9,6.4,t=>{
+        const side=random(-.52,.52);
+        event(band(194,.54),t,5.8,random(.37,.55),1.28,84,side);
+        event(band(760,.48),t+.72,4.8,.22,1.05,1610,-side);
+        event(band(2150,.76),t+1.5,3.1,.079,.39,3100,side);
+        if(++count%3===2){
+          for(const delay of [0,.41]){
+            const call=wave(random(920,1080));
+            modulate(call.frequency,9,32,t+delay+1);
+            event(call,t+delay,.68,.033,.085,575,-.63);
+          }
+        }
+      });
+    }
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {

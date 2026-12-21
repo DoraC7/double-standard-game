@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市', '黑客松'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市', '黑客松', '台灣東北角'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,8 +28,8 @@
     return next;
   }
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽'];
-  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon']
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽', '潮汐觀景台'];
+  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon','coast']
     .indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   body.dataset.world = String(world);
@@ -123,9 +123,9 @@
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
     if(ring)ring(bearing(),tilt,zoom);
-    else canvas.style.transform=world===12||spherical||zoom===1?'':'scale('+zoom+')';
+    else canvas.style.transform=world>=12||spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world!==11 && (previous!==angle || previousTilt!==tilt || (world===12 && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt || (world>=12 && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -911,6 +911,13 @@
     import('./lobby-paper.js?v=1')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
       .catch(error => console.warn('Paper valley:',error.message));
+    return;
+  }
+  if (world === 13) {
+    import('./lobby-coast.js?v=1').then(({startCoast})=>{
+      spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom]);
+      controls.children[5].disabled=!spherical;
+    }).catch(error=>console.warn('Coast:',error.message));
     return;
   }
   if (world === 12) {
