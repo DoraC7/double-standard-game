@@ -3,7 +3,7 @@ import {marketSphere} from './lobby-taiwan.js?v=12';
 
 export function startCoast(canvas,motion,camera){
   const {sin,cos,PI,min,max,abs,floor,round}=Math;
-  const W=2048, H=640, horizon=304, top=190, bottom=520;
+  const W=2048, H=640, horizon=304, top=190, bottom=482;
   const d=innerWidth>=940?2:1;
   const sheet=(w,h)=>{
     const el=document.createElement('canvas');
@@ -11,7 +11,8 @@ export function startCoast(canvas,motion,camera){
   };
   const sea=sheet(W*d,H*d),land=sheet(W*d,H*d),caps=sheet(1024,512);
 
-  const strip=sheet(512*d,(bottom-top)*d);
+  // A single contiguous upload for most headings; split only at the seam.
+  const strips=[sheet(1,(bottom-top)*d),sheet(1,(bottom-top)*d)];
   let seed=153,c,framing=0,time=0,raf=0,last=0,due=0,lost=false,dirty=false;
   const rand=(a=0,b=1)=>a+(b-a)*((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const pick=a=>a[floor(rand(0,a.length))];
@@ -51,6 +52,29 @@ export function startCoast(canvas,motion,camera){
     const initial=seed;
     paint();seed=initial;place(W,0,1,paint);
   }
+  // Skip the original grain samples in logarithmic time so seeded landmarks
+  // and clouds after each texture keep their positions.
+  function advance(count){
+    let a=1664525,b=1013904223;
+    for(;count;count>>=1){
+      if(count&1)seed=(Math.imul(seed,a)+b)>>>0;
+      b=Math.imul(b,a+1)>>>0;a=Math.imul(a,a)>>>0;
+    }
+  }
+  // Reuse a 256-unit grain tile around the panorama.
+  function grain(x,y,w,h,count,colors,water=false){
+    const target=c,tile=sheet(256*d,h*d);
+    c=tile.getContext('2d');c.scale(d,d);
+    for(let i=0;i<count;i++){
+      const r=rand(),px=rand(0,256),py=h*(water?r*r:r);
+      const rw=rand(.4,water?3+12*r:2.5),rh=rand(.15,water?.45+r*.65:1);
+      const color=pick(colors);
+      dot(color,px,py,rw,rh);
+      if(px<rw||px+rw>256)dot(color,px<rw?px+256:px-256,py,rw,rh);
+    }
+    c=target;
+    for(let j=0;j<w;j+=256)c.drawImage(tile,x+j,y,256,h);
+  }
   function sky(){
     rect(fade(0,310,'#0b558c','#419fcc','#97d6df','#ffdda5'),0,0,W,310);
     glow(358,260,255,'#ff9e58cd');
@@ -72,11 +96,9 @@ export function startCoast(canvas,motion,camera){
     path('#747690',[436,305,451,299,458,291,464,290,472,280,480,278,489,284,495,294,510,296,517,301,532,304]);
     path('#a98b91',[451,299,472,280,480,278,471,286,464,298]);
     rect(fade(304,455,'#507e9e','#207a9b','#129da9','#53cfbc','#d2e6b6'),0,304,W,226);
-    for(let i=0;i<20000;i++){
-      const r=rand(),x=rand(0,W),y=horizon+155*r*r;
-      const color=pick(['#08477d40','#00486c45','#dbfff967','#fefff24a']);
-      dot(color,x,y,rand(.4,3+12*r),rand(.12,.45+r*.65));
-    }
+    const beforeWater=seed;
+    grain(0,horizon,W,155,2500,['#08477d40','#00486c45','#dbfff967','#fefff24a'],true);
+    seed=beforeWater;advance(20000*6);
     for(let i=0;i<1100;i++){
       const y=rand(304,435), x=358+rand(-1,1)*rand(5,39+(y-304)*.55);
       dot(pick(['#ffe1a08a','#ffc78564','#fffacb94']),x,y,rand(.5,6),rand(.1,.85));
@@ -234,9 +256,9 @@ export function startCoast(canvas,motion,camera){
   function build(){
     c=sea.getContext('2d');c.scale(d,d);sky();
     rect(fade(405,620,'#e8ce94','#e5ae6e','#a77962'),0,405,W,236);
-    for(let i=0;i<19000;i++){
-      dot(pick(['#693d274a','#ffe5ae8a','#654c4240']),rand(0,W),rand(405,640),rand(.3,2.5),rand(.2,1));
-    }
+    const beforeSand=seed;
+    grain(0,405,W,235,2400,['#693d274a','#ffe5ae8a','#654c4240']);
+    seed=beforeSand;advance(19000*5);
     c=land.getContext('2d');c.scale(d,d);
     village();across(cape);
     for(let i=0;i<62;i++)rock(rand(654,912),rand(403,443),rand(3,18),rand(5,16));
@@ -254,7 +276,8 @@ export function startCoast(canvas,motion,camera){
     }
     c=caps.getContext('2d');
     rect('#1c73a7',0,0,512,512);rect('#b78366',512,0,512,512);
-    for(let i=0;i<5100;i++)dot(pick(['#71473957','#ffe1a550']),rand(512,1024),rand(0,512),rand(.4,2));
+    for(let i=0;i<1200;i++)dot(pick(['#71473957','#ffe1a550']),rand(512,1024),rand(0,512),rand(.4,2));
+    advance(3900*4);
     // Shells on the strand, visible when looking down.
     for(let i=0;i<28;i++)place(rand(595,950),rand(80,435),rand(.32,1.4),()=>{
       c.rotate(rand(0,6));dot('#80553d',0,2,7,6);dot('#f4cda0',0,0,7,6);
@@ -270,13 +293,23 @@ export function startCoast(canvas,motion,camera){
 
   }
   const shore=x=>412+7*sin(x*PI/128)+3*cos(x*PI/32);
-  function surf(left){
+  // Shoreline and breaker phases repeat every 256 units. Render once
+  // per simulation step even when several sectors or the full ring are visible.
+  const foam=sheet(256*d,130*d);
+  let foamTime=-1;
+  function surf(){
+    if(time===foamTime)return;
+    foamTime=time;
+    c=foam.getContext('2d');
+    c.setTransform(d,0,0,d,0,-320*d);
+    c.clearRect(0,320,256,130);
+    const left=0;
     // Three breakers at different stages. Run-up leaves a darker wet margin.
     const u=time*2*PI/5.6;
     for(let k=0;k<3;k++){
       const ridge=[],foot=[];
       const phase=(time/5.6%1+k)/3;
-      for(let x=left;x<=left+512;x+=2){
+      for(let x=left;x<=256;x+=2){
         const y=328+phase*phase*(shore(x)-328)+3*sin(x*PI/64-u)+1.3*sin(x*PI/16+u*2)+.68*cos(x*PI/4+u);
         ridge.push(x,y);foot.push(x,y+3+5*phase);
       }
@@ -284,51 +317,59 @@ export function startCoast(canvas,motion,camera){
       for(let i=foot.length-2;i>=0;i-=2)shape.push(foot[i],foot[i+1]);
       c.globalAlpha=sin(phase*PI)*.76;
       path('#077781',shape);
+      c.fillStyle='#e7f9eb';
       for(let j=0;j<ridge.length-2;j+=2){
         const x=ridge[j],y=ridge[j+1];
         const curl=.52+.34*sin(x*PI/32+u)+.26*cos(x*PI/8-u);
         if(curl>.12){
-          rect('#cfefe1',x,y,2.2,2.6*curl);
-          rect('#fcffdf',x,y+sin(x*2+u)*2,1.5,curl);
-          rect('#e8fff8ad',x,y+cos(x+u)*2-1,1.2,.88);
+          c.fillRect(x,y,2.2,2.6*curl);
+          c.fillRect(x,y+sin(x*PI*163/256+u)*2,1.5,curl);
+          c.fillRect(x,y+cos(x*PI*82/256+u)*2-1,1.2,.88);
         }
       }
       c.globalAlpha=1;
     }
     const edge=[];
-    for(let x=left;x<=left+512;x+=2){
+    for(let x=left;x<=256;x+=2){
       const t=u+.42*sin(x*PI/64);
       const y=shore(x)+12*sin(t)+1.7*sin(x*PI/8+t)+cos(x*PI/4-t);
       edge.push(x,y);
     }
     const wet=edge.slice();
-    for(let x=left+512;x>=left;x-=2)wet.push(x,shore(x)+17+sin(x*.4));
+    for(let x=256;x>=left;x-=2)wet.push(x,shore(x)+17+sin(x*PI*32/256));
     path('#85554178',wet);
-    path(fade(376,442,'#1ba9a128','#81dbbc','#fff5b9'),[left,376,...edge,left+512,376]);
+    path(fade(376,442,'#1ba9a128','#81dbbc','#fff5b9'),[left,376,...edge,256,376]);
     path('#e0ffeb96',edge,7);path('#ffffeb',edge,2);
+    c.fillStyle='#f4fff3b8';
     for(let j=0;j<edge.length;j+=2){
       const x=edge[j],y=edge[j+1];
-      rect('#f4fff3b8',x,y-5-4*sin(x*4+tide(x))-3*cos(.4*x+u),2.7,1.6);
+      c.fillRect(x,y-5-4*sin(x*PI*326/256+tide(x))-3*cos(x*PI*32/256+u),2.7,1.6);
     }
-    function tide(x){return u+.3*cos(x*.09)}
+    function tide(x){return u+.3*cos(x*PI*8/256)}
   }
-  function ocean(left){
-    surf(left);
+  function ocean(left,lo,hi){
+    c.drawImage(foam,left,320,256,130);
+    c.drawImage(foam,left+256,320,256,130);
+    c.fillStyle='#d4fdf099';
     for(let i=0;i<280;i++){
       const x=left+(i*137%512),y=306+(i*57%79);
+      if(x<lo-14||x>hi)continue;
       const h=sin(time*2.6+cos(i*8)*4+i);
-      if(h>0)rect('#d4fdf099',x,y+sin(i+time)*2,1+h*(y-300)*.116,h*.97);
+      if(h>0)c.fillRect(x,y+sin(i+time)*2,1+h*(y-300)*.116,h*.97);
     }
-    if(left===0){
+    if(left===0&&lo<420&&hi>305){
+      c.fillStyle="#fffac5";
       for(let i=0;i<150;i++){
         const y=i*.67+305,x=358+sin(i*73)*(y-280)*.39;
         const h=cos(4*time+i);
-        rect('#fffac5',x,y,3+h*3,.8+h*.56);
+        c.fillRect(x,y,3+h*3,.8+h*.56);
       }
     }
+  }
+  function trawler(lo,hi){
     // Enter behind the cape, then recede into the harbour behind the pier.
     const x=-80+(390+time*8)%880;
-    if(x>=left-80&&x<left+600){
+    if(x>=lo-32&&x<hi+80){
       const recede=max(0,min(1,(x-370)/400));
       const size=.62-.5*recede, y=336-28*recede;
       c.save();c.globalAlpha=min(1,max(0,(790-x)/80));
@@ -339,12 +380,12 @@ export function startCoast(canvas,motion,camera){
       c.restore();
     }
   }
-  function birds(left){
+  function birds(lo,hi){
     for(let i=0;i<13;i++){
       const x=(252+i*21+time*(17+i%4)+floor(i/4)*526)%W;
       const y=222+sin(i*47)*16+sin(time*.7+i)*6;
       for(const a of [x,x-W,x+W]){
-        if(a<left-15||a>left+527)continue;
+        if(a<lo-15||a>hi+15)continue;
         const w=5+i%5,h=sin(5*time+i)*3-2;
         c.beginPath();c.moveTo(a-w,y+h);c.quadraticCurveTo(a-w*.4,y-3,a,y);
         c.quadraticCurveTo(a+w*.4,y-3,a+w,y+h);c.lineWidth=1.45;c.strokeStyle='#293448';c.stroke();
@@ -371,13 +412,29 @@ export function startCoast(canvas,motion,camera){
       dot('#cb361c',0,-2,4.5,2.4);dot('#ff8836',1,-2.8,3.4,1.35);
     });
   }
-  function drawSector(left){
-    c=strip.getContext('2d');c.setTransform(d,0,0,d,-left*d,-top*d);
-    c.drawImage(sea,0,0,W,H);
-    ocean(left);c.drawImage(land,0,0,W,H);
-    if(left===512)for(const [x,y,s] of [[608,349,.38],[662,356,.52],[744,371,.92],[794,347,.46],[856,366,.75]])
+  // Anchor the fleet in local coordinates to keep subpixel coverage stable
+  // as the visible span moves. The harbour itself is not in the opening view.
+  const fleet=sheet(320*d,96*d);
+  function harbour(){
+    const target=c;
+    c=fleet.getContext('2d');
+    c.setTransform(d,0,0,d,-576*d,-304*d);
+    c.clearRect(576,304,320,96);
+    for(const [x,y,s] of [[608,349,.38],[662,356,.52],[744,371,.92],[794,347,.46],[856,366,.75]])
       boat(x,y,s,x);
-    if(left===0){
+    c=target;
+    c.drawImage(fleet,576,304,320,96);
+  }
+  function drawSpan(lo,hi,strip=strips[0]){
+    const width=(hi-lo)*d;
+    if(strip.width!==width)strip.width=width;
+    c=strip.getContext('2d');c.setTransform(d,0,0,d,-lo*d,-top*d);
+    c.drawImage(sea,0,0,W,H);
+    for(let left=floor(lo/512)*512;left<hi;left+=512)ocean(left,lo,hi);
+    trawler(lo,hi);
+    c.drawImage(land,0,0,W,H);
+    if(lo<896&&hi>576)harbour();
+    if(lo<512){
       crab(329,450,0);crab(268,469,4);
       const lamp=max(0,cos(time*1.24))**24;
       if(lamp>.02){c.globalAlpha=lamp;glow(126,205,14,'#fff2adff');c.globalAlpha=1}
@@ -390,17 +447,23 @@ export function startCoast(canvas,motion,camera){
         }
       }
     }
-    birds(left);
-    if(sphere)sphere.update(strip,left*d,top*d);
-    else fallback.getContext('2d').drawImage(strip,left*d,top*d);
+    birds(lo,hi);
+    if(sphere)sphere.update(strip,lo*d,top*d);
+    else fallback.getContext('2d').drawImage(strip,lo*d,top*d);
   }
   function paint(animated=false){
     if(lost)return;
+    surf();
     const [a,b,z]=view(),x=256+a*512;
-    const half=b||flat?Infinity:304/z+2;
-    for(let q=0;q<4;q++){
-      const offset=x-q*512-256;
-      if(abs(offset-W*round(offset/W))<256+half)drawSector(q*512);
+    // Quantize the origin instead of changing canvas dimensions during a pan.
+    // At nonzero pitch the poles can expose every azimuth.
+    const half=(canvas.width/canvas.height<=.62?283:303)/z+3;
+    if(b||flat)drawSpan(0,W);
+    else{
+      const lo=(floor((x-half)/32)*32+W)%W;
+      const hi=lo+Math.ceil(half/16)*32+32;
+      drawSpan(lo,min(hi,W));
+      if(hi>W)drawSpan(0,hi-W,strips[1]);
     }
     if(sphere)sphere.draw(animated,[top,bottom]);
     else{
@@ -409,15 +472,19 @@ export function startCoast(canvas,motion,camera){
       for(let j=-1;j<=1;j++)flat.drawImage(fallback,j*W,0,W,H);
     }
   }
+  let lastFraming;
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     const density=min(devicePixelRatio,w<950?1.25:1.4,Math.sqrt(2000000/(w*h)));
     const p=document.querySelector('.feature-poster').getBoundingClientRect();
     framing=w<=660&&h>w?max(-.58,min(.28,(h/2-p.top-scrollY-p.height*.51)/w-.26)):0;
-    canvas.width=round(w*density);canvas.height=round(h*density);paint();
+    const width=round(w*density),height=round(h*density);
+    if(canvas.width===width&&canvas.height===height&&lastFraming===framing)return;
+    lastFraming=framing;
+    canvas.width=width;canvas.height=height;paint();
   }
   function tick(now){
-    if(!last)last=due=now;
+    if(!last){last=now;due=now+1000/30;}
     if(now>=due-1){
       time+=min(120,now-last)/1000;
       last=now;due=max(now,due+1000/30);
@@ -432,7 +499,7 @@ export function startCoast(canvas,motion,camera){
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;sync()});
   canvas.addEventListener('webglcontextrestored',()=>{
-    sphere.init();upload();lost=false;resize();sync();
+    sphere.init();upload();lost=false;lastFraming=undefined;resize();sync();
   });
   window.addEventListener('resize',resize);
   new ResizeObserver(resize).observe(document.querySelector('.feature-poster'));

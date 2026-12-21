@@ -914,7 +914,7 @@
     return;
   }
   if (world === 13) {
-    import('./lobby-coast.js?v=1').then(({startCoast})=>{
+    import('./lobby-coast.js?v=2').then(({startCoast})=>{
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Coast:',error.message));

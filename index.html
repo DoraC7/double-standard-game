@@ -7,8 +7,11 @@
 <title>龍蝦遊戲間｜Dora playground</title>
 <script>if(location.hash.startsWith('#r='))location.replace('double-standard.html'+location.search+location.hash);</script>
 <script>
-if (new URLSearchParams(location.search).get('scene') === 'savanna') {
-  for (const href of ['./lobby-savanna-fauna.js?v=4', './lobby-savanna.js?v=7']) {
+{
+  const scene = new URLSearchParams(location.search).get('scene');
+  const modules = scene === 'coast' ? ['./lobby-coast.js?v=2', './lobby-taiwan.js?v=12']
+    : scene === 'savanna' ? ['./lobby-savanna-fauna.js?v=4', './lobby-savanna.js?v=7'] : [];
+  for (const href of modules) {
     const link = document.createElement('link');
     link.rel = 'modulepreload';
     link.href = href;
@@ -50,7 +53,7 @@ if (new URLSearchParams(location.search).get('scene') === 'savanna') {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=23">
-<script src="lobby-world.js?v=153" defer></script>
+<script src="lobby-world.js?v=154" defer></script>
 <script src="lobby-ambient.js?v=18" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
