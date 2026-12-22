@@ -255,6 +255,9 @@ export function startCoast(canvas,motion,camera){
   }
   function build(){
     c=sea.getContext('2d');c.scale(d,d);sky();
+    // Keep the sand under the moving wash, not a horizontal edge above it.
+    rect(fade(374,392,'#e8ce9400','#e8ce94'),0,374,W,18);
+    rect('#e8ce94',0,392,W,13);
     rect(fade(405,620,'#e8ce94','#e5ae6e','#a77962'),0,405,W,236);
     const beforeSand=seed;
     grain(0,405,W,235,2400,['#693d274a','#ffe5ae8a','#654c4240']);
@@ -292,64 +295,113 @@ export function startCoast(canvas,motion,camera){
     sphere?.upload(0,backdrop);sphere?.upload(1,caps);
 
   }
-  const shore=x=>412+7*sin(x*PI/128)+3*cos(x*PI/32);
-  // Shoreline and breaker phases repeat every 256 units. Render once
-  // per simulation step even when several sectors or the full ring are visible.
-  const foam=sheet(256*d,130*d);
-  let foamTime=-1;
+  // A swell takes several seconds to break and recede; the mean water
+  // level changes much more slowly. All functions wrap over 512 units.
+  const foam=sheet(512*d,130*d);
+  const samples=d===1?128:256,step=512/samples,columns=[];
+  const active=[],wash=[],wet=[],crest=[],strengths=[],froth=[];
+  const clamp=x=>max(0,min(1,x));
+  const ease=x=>x*x*(3-2*x);
+  const phaseClock=t=>t/5.7+.084*sin(.47*t)+.09*sin(.26*t+1);
+  for(let i=0;i<=samples;i++){
+    const x=i*step,a=x*PI/256;
+    const reef=max(0,1-abs(x-99)/46,1-abs(x-151)/23,1-abs(x-476)/36);
+    columns.push({
+      x,reef,
+      beach:394+4*sin(a*2)+2.5*cos(a*5)-reef*4,
+      delay:.17*sin(a-.4)+.048*cos(a*4)+.021*sin(a*9)+reef*.065,
+      bay:sin(3*a)*3+cos(7*a)*1.4,
+      rough:sin(a*27)+.46*sin(a*51)+.32*cos(a*93)
+    });
+  }
+  function height(n,col){
+    return 28+4.8*sin(n*2.04)+3.1*cos(n*1.32+col.x*PI/128)+col.bay-6*col.reef;
+  }
+  function localClock(col){
+    return clock-col.delay+.04*sin(.75*time+col.x*PI/128);
+  }
+  const heights=[];
+  let clock=0,level=0,foamTime=-1;
+  function ribbon(front,back,color){
+    c.beginPath();c.moveTo(0,front[0]);
+    for(let i=1;i<=samples;i++)c.lineTo(i*step,front[i]);
+    if(typeof back==='number'){
+      c.lineTo(512,back);c.lineTo(0,back);
+    }else for(let i=samples;i>=0;i--)c.lineTo(i*step,back[i]);
+    c.fillStyle=color;c.fill();
+  }
   function surf(){
     if(time===foamTime)return;
-    foamTime=time;
+    foamTime=time;clock=phaseClock(time);
     c=foam.getContext('2d');
     c.setTransform(d,0,0,d,0,-320*d);
-    c.clearRect(0,320,256,130);
-    const left=0;
-    // Three breakers at different stages. Run-up leaves a darker wet margin.
-    const u=time*2*PI/5.6;
-    for(let k=0;k<3;k++){
-      const ridge=[],foot=[];
-      const phase=(time/5.6%1+k)/3;
-      for(let x=left;x<=256;x+=2){
-        const y=328+phase*phase*(shore(x)-328)+3*sin(x*PI/64-u)+1.3*sin(x*PI/16+u*2)+.68*cos(x*PI/4+u);
-        ridge.push(x,y);foot.push(x,y+3+5*phase);
-      }
-      const shape=ridge.slice();
-      for(let i=foot.length-2;i>=0;i-=2)shape.push(foot[i],foot[i+1]);
-      c.globalAlpha=sin(phase*PI)*.76;
-      path('#077781',shape);
-      c.fillStyle='#e7f9eb';
-      for(let j=0;j<ridge.length-2;j+=2){
-        const x=ridge[j],y=ridge[j+1];
-        const curl=.52+.34*sin(x*PI/32+u)+.26*cos(x*PI/8-u);
-        if(curl>.12){
-          c.fillRect(x,y,2.2,2.6*curl);
-          c.fillRect(x,y+sin(x*PI*163/256+u)*2,1.5,curl);
-          c.fillRect(x,y+cos(x*PI*82/256+u)*2-1,1.2,.88);
-        }
-      }
-      c.globalAlpha=1;
+    c.clearRect(0,320,512,130);
+    level=2.8*sin(time*.033);
+    for(let i=0;i<=samples;i++){
+      const col=columns[i],u=localClock(col),n=floor(u),p=u-n;
+      const a=col.x*PI/256;
+      const base=col.beach+level;
+      const ripple=1.6*sin(14*a+time*1.7)+.86*sin(31*a-time*2.2)+col.rough;
+      const strength=height(n,col);
+      heights[i]=strength;
+      const last=height(n-1,col);
+      // Incoming sheet slows uphill, then drains for much longer. Before
+      // takeover, the tail of the last wave is still running down the sand.
+      const rise=clamp(p/.31),drain=clamp((p-.31)/.84);
+      const y=base+strength*(rise*(2-rise)-ease(drain));
+      const back=base+last*(1-ease(clamp((p+.69)/.84)));
+      active[i]=max(y,back)+ripple*.65;
+      wash[i]=active[i]-2.8-2.3*sin(a*9+time)-1.6*cos(a*19-time*1.4);
+      // A fading high-water mark outlasts the breaker, including when the
+      // following wave is weaker. At p=0 these terms exchange roles.
+      const prev=height(n-2,col);
+      wet[i]=max(active[i],base+prev*(1-p)*.67,base+last*(1-.33*p),
+        base+strength*rise*(2-rise))+1.3+col.rough*.45;
+      // The next visible crest arrives exactly where run-up starts.
+      const bend=col.bay*sin(PI*p)+ripple*.5;
+      crest[i]=base-40*(1-p)+bend;
+      strengths[i]=sin(PI*p);
+      froth[i]=sin(a*17+time*2)+.51*cos(a*37-time*3)+col.rough*.48;
     }
-    const edge=[];
-    for(let x=left;x<=256;x+=2){
-      const t=u+.42*sin(x*PI/64);
-      const y=shore(x)+12*sin(t)+1.7*sin(x*PI/8+t)+cos(x*PI/4-t);
-      edge.push(x,y);
+    ribbon(wet,active,fade(393,438,'#704439c4','#985d3999','#c4895260'));
+    ribbon(active,368,fade(368,434,'#24a8a900','#42bbae','#94d6be','#ffdf97'));
+    // Individual breaking patches fade at both ends of their travel:
+    // never join the last column of one wave to the start of the next.
+    c.fillStyle='#d7fff496';
+    for(let i=0;i<samples;i++){
+      const h=strengths[i]*(1.8+froth[i]);
+      if(h>.2)c.fillRect(i*step,crest[i]-h,step+.25,h);
     }
-    const wet=edge.slice();
-    for(let x=256;x>=left;x-=2)wet.push(x,shore(x)+17+sin(x*PI*32/256));
-    path('#85554178',wet);
-    path(fade(376,442,'#1ba9a128','#81dbbc','#fff5b9'),[left,376,...edge,256,376]);
-    path('#e0ffeb96',edge,7);path('#ffffeb',edge,2);
-    c.fillStyle='#f4fff3b8';
-    for(let j=0;j<edge.length;j+=2){
-      const x=edge[j],y=edge[j+1];
-      c.fillRect(x,y-5-4*sin(x*PI*326/256+tide(x))-3*cos(x*PI*32/256+u),2.7,1.6);
+    ribbon(active,wash,'#fcfff8a8');
+    // Disconnected flecks and porous trailing lace, not a solid white stroke.
+    c.fillStyle='#fbfff3ce';
+    for(let i=0;i<samples;i++){
+      const x=i*step,noise=froth[i];
+      if(noise>-.55)c.fillRect(x,active[i]-1.3+noise,step+.3,1.5+noise*.55);
+      if(noise>-.4)c.fillRect(x,wash[i]-abs(noise)*2,1.3,1.1);
+      if(noise>.6)c.fillRect(x,active[i]-5-4*noise,1.1,.86);
+      if(noise>.12)c.fillRect(x,crest[i]+noise,2.2,strengths[i]*1.3);
     }
-    function tide(x){return u+.3*cos(x*PI*8/256)}
+  }
+  function splash(x,y){
+    const i=round(x/step),u=localClock(columns[i]),age=u-floor(u);
+    // Locate the impact on this wave's rising limb instead of replaying
+    // a spray timer while a rock is dry.
+    const rise=(y-columns[i].beach-level)/heights[i];
+    if(rise>=1)return;
+    const impact=.31*(1-Math.sqrt(1-clamp(rise)));
+    const p=(age-impact)/.17;
+    if(p<0||p>=1||active[i]<y)return;
+    const strength=1+.22*sin(floor(u)*2.04+x);
+    c.globalAlpha=(1-p)*min(1,p*12);
+    for(let i=0;i<31;i++){
+      const dx=sin(i*117)*p*23,dy=p*(1-p)*(34+33*sin(i*56))*strength;
+      dot('#ffffffde',x+dx,y-dy,1.3-p);
+    }
+    c.globalAlpha=1;
   }
   function ocean(left,lo,hi){
-    c.drawImage(foam,left,320,256,130);
-    c.drawImage(foam,left+256,320,256,130);
+    c.drawImage(foam,left,320,512,130);
     c.fillStyle='#d4fdf099';
     for(let i=0;i<280;i++){
       const x=left+(i*137%512),y=306+(i*57%79);
@@ -362,7 +414,7 @@ export function startCoast(canvas,motion,camera){
       for(let i=0;i<150;i++){
         const y=i*.67+305,x=358+sin(i*73)*(y-280)*.39;
         const h=cos(4*time+i);
-        c.fillRect(x,y,3+h*3,.8+h*.56);
+        if(y<active[round(x/step)]-2)c.fillRect(x,y,3+h*3,.8+h*.56);
       }
     }
   }
@@ -438,14 +490,7 @@ export function startCoast(canvas,motion,camera){
       crab(329,450,0);crab(268,469,4);
       const lamp=max(0,cos(time*1.24))**24;
       if(lamp>.02){c.globalAlpha=lamp;glow(126,205,14,'#fff2adff');c.globalAlpha=1}
-      for(const [x,y] of [[96,396],[151,413],[476,389]]){
-        const f=(time/5.6+x*.023)%1;
-        if(f>.35)continue;
-        for(let i=0;i<45;i++){
-          const s=f/.35,dx=sin(i*117)*s*24,dy=s*(1-s)*(40+42*sin(i*56));
-          dot('#ffffffbe',x+dx,y-dy,1.25-s);
-        }
-      }
+      splash(96,396);splash(146,408);splash(476,389);
     }
     birds(lo,hi);
     if(sphere)sphere.update(strip,lo*d,top*d);

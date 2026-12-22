@@ -9,7 +9,7 @@
 <script>
 {
   const scene = new URLSearchParams(location.search).get('scene');
-  const modules = scene === 'coast' ? ['./lobby-coast.js?v=2', './lobby-taiwan.js?v=12']
+  const modules = scene === 'coast' ? ['./lobby-coast.js?v=3', './lobby-taiwan.js?v=12']
     : scene === 'savanna' ? ['./lobby-savanna-fauna.js?v=4', './lobby-savanna.js?v=7'] : [];
   for (const href of modules) {
     const link = document.createElement('link');
@@ -53,7 +53,7 @@
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=23">
-<script src="lobby-world.js?v=154" defer></script>
+<script src="lobby-world.js?v=155" defer></script>
 <script src="lobby-ambient.js?v=18" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
