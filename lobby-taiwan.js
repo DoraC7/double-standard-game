@@ -200,8 +200,18 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     const f=cycle%1;
     person(373,299,1.15,6,cycle*tau-PI/2,'ball');
     const by=290-4*f*(1-f)*(30+4*cos(t*2.1));
-    oval(396,299,10,2,'#49213b77');oval(396,by,9,9,'#ec702d');
-    path('#773619',1.4,387,by,405,by);path('#773619',1.4,396,by-9,396,by+9);
+    const lift=(290-by)/34, squash=.15*Math.max(0,1-17*Math.min(f,1-f));
+    c.save();c.globalAlpha=1-.66*lift;
+    oval(396+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
+    c.save();c.translate(396,by+9*squash);c.scale(1+squash,1-squash);
+    oval(0,0,9,9,'#ee742b');oval(-2,-2,6,6,'#ff9a48');
+    c.rotate(cycle*1.1);
+    path('#773619',1.15,-9,0,9,0);path('#773619',1.15,0,-9,0,9);
+    for(const side of [-1,1]){
+      c.beginPath();c.moveTo(side*4,-8);c.quadraticCurveTo(side*9,0,side*4,8);
+      c.strokeStyle='#773619';c.lineWidth=1;c.stroke();
+    }
+    c.restore();
     if(bounce!==floor(cycle)){
       if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
       bounce=floor(cycle);
@@ -557,11 +567,12 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     night();
     paint();
   });
+  if(!market)canvas.addEventListener('front-return',()=>{bounce=-1;paint()});
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){
       t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(sphere?30:24));
-      paint(true);
+      if(!canvas.outOfView)paint(true);
     }
     frame=requestAnimationFrame(tick);
   }

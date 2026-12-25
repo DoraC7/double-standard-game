@@ -1,5 +1,5 @@
 // A continuous painted shoreline. Coordinates on the belt are 512 per quarter turn.
-import {marketSphere} from './lobby-taiwan.js?v=12';
+import {marketSphere} from './lobby-taiwan.js?v=13';
 
 export function startCoast(canvas,motion,camera){
   const {sin,cos,PI,min,max,abs,floor,round}=Math;
@@ -496,17 +496,35 @@ export function startCoast(canvas,motion,camera){
     if(sphere)sphere.update(strip,lo*d,top*d);
     else fallback.getContext('2d').drawImage(strip,lo*d,top*d);
   }
+  let coverage=null;
   function paint(animated=false){
     if(lost)return;
     surf();
+    if(!canvas.swash||time-canvas.swash.at>=.08){
+      const mid=samples/2,u=localClock(columns[mid]);
+      canvas.swash={at:time,phase:u-floor(u),strength:heights[mid]/28};
+      document.dispatchEvent(new Event('coast-wash'));
+    }
     const [a,b,z]=view(),x=256+a*512;
     // Quantize the origin instead of changing canvas dimensions during a pan.
     // At nonzero pitch the poles can expose every azimuth.
     const half=(canvas.width/canvas.height<=.62?283:303)/z+3;
-    if(b||flat)drawSpan(0,W);
+    // A camera refresh between swells can reuse the uploaded belt. Keep
+    // the unwrapped bounds so a turn across zero is not a cache miss.
+    const offset=coverage?x-coverage.center:0;
+    if(sphere&&coverage&&coverage.time===time&&
+        (b?coverage.full:(!coverage.full&&abs(offset-W*round(offset/W))+half<=coverage.radius))){
+      sphere.draw(false,[top,bottom]);
+      return;
+    }
+    if(b||flat){
+      drawSpan(0,W);
+      coverage={time,full:true,center:x};
+    }
     else{
       const lo=(floor((x-half)/32)*32+W)%W;
       const hi=lo+Math.ceil(half/16)*32+32;
+      coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2};
       drawSpan(lo,min(hi,W));
       if(hi>W)drawSpan(0,hi-W,strips[1]);
     }
@@ -544,7 +562,7 @@ export function startCoast(canvas,motion,camera){
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;sync()});
   canvas.addEventListener('webglcontextrestored',()=>{
-    sphere.init();upload();lost=false;lastFraming=undefined;resize();sync();
+    coverage=null;sphere.init();upload();lost=false;lastFraming=undefined;resize();sync();
   });
   window.addEventListener('resize',resize);
   new ResizeObserver(resize).observe(document.querySelector('.feature-poster'));

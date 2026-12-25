@@ -1081,7 +1081,9 @@ vec3 atmosphere(vec3 ray){
     vec2 core=(ray.xy-vec2(.19,.155))*vec2(1.7,3.9);
     core.y+=.88*core.x;
     float bulge=exp(-dot(core,core)*2.8)*smoothstep(.48,.91,ray.z);
-    vec3 glow=vec3(.54,.32,.20)*bulge*(.08+grain*.32+dust*1.5);
+    float halo=exp(-abs(lane)*3.6)*smoothstep(.16,.85,ray.z);
+    vec3 glow=vec3(.64,.38,.22)*bulge*(.13+grain*.39+dust*1.5);
+    glow+=vec3(.083,.104,.205)*halo*grain*(.38+grain);
     return vec3(.011,.019,.051)+glow+dust*vec3(.35,.44,.72)
       +star*starlight*mix(.45,2.3,pow(magnitude,3.));
   }
@@ -3849,6 +3851,13 @@ void main(){
       float ocean=smoothstep(.018,.13,mat.b-max(mat.r,mat.g));
       col+=pow(max(0.,dot(reflect(-sun,n),-ray)),48.)*ocean*vec3(.28,.41,.48);
     }
+    // A low bank of haze picks up sunlight along the valley floor.
+    if((mode(6.)||mode(7.)||mode(3.))&&depth>16.){
+      float low=1.-smoothstep(1.,mode(6.)?10.:6.,p.y);
+      float air=low*smoothstep(16.,58.,depth);
+      vec3 mist=mode(3.)?vec3(.69,.40,.29):mode(6.)?vec3(.69,.78,.86):vec3(.84,.82,.69);
+      col=mix(col,mist,air*(mode(6.)?.24:.14));
+    }
     float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
     if(mode(3.) && id==2.){
       // Recede block geometry into dusk without washing out the landmark or the near shopfronts.
@@ -3966,6 +3975,36 @@ void main(){
       }
     }
   }
+  // Mid-water shoals orbit the reef. Three staggered streams use integer
+  // numbers of cells per revolution; neither the fins nor the shoal mask
+  // pop when longitude wraps. One candidate per stream, no extra ray march.
+  if(mode(0.)&&abs(ray.y)<.27){
+    vec2 off=origin.xz-vec2(0.,10.);
+    float aa=dot(ray.xz,ray.xz),bb=dot(off,ray.xz);
+    for(int j=0;j<3;j++){
+      float row=float(j),r=19.+row*3.;
+      float d=(sqrt(bb*bb+aa*(r*r-dot(off,off)))-bb)/aa;
+      if(id!=0.&&d>depth+.25)continue;
+      vec3 v=origin+ray*d;
+      float u=atan(v.x,10.-v.z)/6.28318530718-t*.007;
+      float group=cos(u*18.849556+2.);
+      if(group<.41)continue;
+      float pitch=4.25+row*1.03+1.02*sin(u*12.566371+.3*t);
+      float cells=40.+row*4.,slot=u*cells+row*.49;
+      float seed=hash(vec2(mod(floor(slot),cells),row+18.));
+      vec2 q=vec2((fract(slot)-.5)*3.1,v.y-pitch+.55*(seed-.5));
+      if(abs(q.y)>.42||seed<.19)continue;
+      q.y+=.105*sin(2.8*t+seed*52.+q.x*.8);
+      q/= .75+.45*seed;
+      float body=length(q*vec2(1.,2.85))-.59;
+      float tail=max(abs(q.x+.66)-.19,abs(q.y)-(.13-.49*(q.x+.66))*(.8+.2*sin(9.*t+seed*55.)));
+      float edge=clamp(d*max(1.,.83/aspect)/uSize.y,.012,.15);
+      float mask=(1.-smoothstep(-edge,edge,min(body,tail)))*smoothstep(.41,.77,group);
+      if(id!=0.)mask*=smoothstep(-.25,.25,depth-d);
+      vec3 silver=mix(vec3(.012,.083,.109),vec3(.22,.47,.49),smoothstep(-.14,.12,q.y));
+      col=mix(col,silver,mask*(.72-.12*row));
+    }
+  }
   if((mode(0.)||mode(2.)||mode(5.))&&abs(ray.y)<.96){
     // Two vertical cylinders surround the entire camera path. Wrap only
     // the random cell IDs, so motes cross the seam without jumping.
@@ -3990,6 +4029,11 @@ void main(){
         cell.x=mod(cell.x,cells);
         float seed=hash(cell+17.);
         vec2 center=.27+.46*vec2(hash(cell+4.),hash(cell+9.));
+        // Bounded offsets keep the particle within its wrapped cell.
+        float phase=seed*37.+t*(.61+seed*.49);
+        if(mode(0.))center+=vec2(.107*sin(phase),.046*cos(phase*.8));
+        else if(mode(2.))center+=vec2(.124*sin(phase*2.1),.065*cos(phase*1.7));
+        else center+=vec2(.12*sin(phase*.8),.083*sin(phase*1.33));
         float radius=mix(.014,.035,seed);
         float pixel=clamp(plane*lens/spacing,.005,.12);
         float widen=radius+.58*pixel;
@@ -3997,7 +4041,9 @@ void main(){
         // Keep approximate coverage as a particle shrinks below one pixel.
         float opacity=radius*radius/(widen*widen);
         float heightFade=mode(0.)?.59:smoothstep(.75,4.8,point.y)*.67;
-        col+=tint*falloff*opacity*heightFade*polarFade*visible*step(.38,seed)*mix(1.,.66,distance);
+        // Only embers radiate; pollen brightens when crossing sunlight.
+        float lightCycle=mode(2.)?1.15+.68*sin(phase*3.4):mode(5.)?.8+.56*sin(phase):1.;
+        col+=tint*lightCycle*falloff*opacity*heightFade*polarFade*visible*step(.38,seed)*mix(1.,.66,distance);
       }
     }
   }

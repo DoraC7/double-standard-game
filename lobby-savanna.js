@@ -337,10 +337,15 @@
         previous=now;
         due+=1000/30;
         if(due<now) due=now+1000/30;
-        draw();
+        if(!canvas.outOfView)draw();
       }
       frame=requestAnimationFrame(tick);
     }
+    canvas.addEventListener('front-away',()=>{
+      lifted=0;
+      document.dispatchEvent(new Event('savanna-rest'));
+    });
+    canvas.addEventListener('front-return',()=>draw(true));
     function playback() {
       document.dispatchEvent(new Event('savanna-rest'));
       cancelAnimationFrame(frame);

@@ -11,12 +11,36 @@
     muted = value;
     try { sessionStorage.setItem(preferenceKey, value ? '1' : '0'); } catch {}
   }
+  const sceneCanvas=document.querySelector('#lobby-world');
+  let releaseScene;
   function build() {
     master = ctx.createGain();
     master.gain.setValueAtTime(0, ctx.currentTime);
     master.gain.linearRampToValueAtTime(.2, ctx.currentTime + .48);
     master.connect(ctx.destination);
     const random = (min, max) => min + Math.random() * (max - min);
+
+    // Anchor short, stationary sounds to the panorama. Moving engines
+    // keep their own pass-by envelope. Only live emitters follow a turn.
+    const emitters=new Map();
+    const bearing=()=>sceneCanvas?.viewRadians||0;
+    function orient(){
+      for(const [node,azimuth] of emitters)
+        node.pan.setTargetAtTime(Math.sin(azimuth-bearing()),ctx.currentTime,.035);
+    }
+    function place(node,side,source){
+      const azimuth=Math.asin(side);
+      node.pan.value=Math.sin(azimuth-bearing());
+      emitters.set(node,azimuth);
+      source.addEventListener('ended',()=>emitters.delete(node),{once:true});
+    }
+    document.addEventListener('lobby-view',orient);
+    document.addEventListener('market-camera',orient);
+    releaseScene=()=>{
+      document.removeEventListener('lobby-view',orient);
+      document.removeEventListener('market-camera',orient);
+      emitters.clear();
+    };
 
     // Share one noise buffer across resonators. Space uses only oscillators.
     let noiseBuffer;
@@ -64,7 +88,7 @@
     }
 
     // Schedule entire phrases on the audio clock; all transient sources stop.
-    function event(source, at, duration, peak, attack, endHz, pan = 0) {
+    function event(source, at, duration, peak, attack, endHz, pan = 0, passing = false) {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, ctx.currentTime);
       gain.gain.setValueAtTime(0, at);
@@ -77,8 +101,11 @@
       output.connect(gain);
       if (pan && ctx.createStereoPanner) {
         const position = ctx.createStereoPanner();
-        position.pan.setValueAtTime(pan, at);
-        position.pan.linearRampToValueAtTime(-pan, at + duration);
+        if(passing){
+          const start=pan*Math.cos(bearing());
+          position.pan.setValueAtTime(start,at);
+          position.pan.linearRampToValueAtTime(-start,at+duration);
+        }else place(position,pan,source.noise||source);
         gain.connect(position).connect(master);
       } else gain.connect(master);
       const generator = source.noise || source;
@@ -164,7 +191,7 @@
     function motor(t, hz, side, duration) {
       return [1, 2, 3, 5].map((k,i) => {
         const engine = wave(hz*k, i ? 'sine' : 'triangle');
-        const node = event(engine,t,duration,[.091,.056,.032,.011][i],duration*.36,hz*k*.68,side);
+        const node = event(engine,t,duration,[.091,.056,.032,.011][i],duration*.36,hz*k*.68,side,true);
         engine.frequency.exponentialRampToValueAtTime(hz*k*1.14,t+duration*.38);
         engine.frequency.exponentialRampToValueAtTime(hz*k*.79,t+duration*.57);
         return node;
@@ -465,19 +492,35 @@
       document.addEventListener('sprint-cue',sprintCue);
     }
     function coast() {
-      // Long wash followed by thinner foam draining back into the shingle.
-      let count=0;
-      repeat(4.9,6.4,t=>{
-        const side=random(-.52,.52);
-        event(band(194,.54),t,5.8,random(.37,.55),1.28,84,side);
-        event(band(760,.48),t+.72,4.8,.22,1.05,1610,-side);
-        event(band(2150,.76),t+1.5,3.1,.079,.39,3100,side);
-        if(++count%3===2){
-          for(const delay of [0,.41]){
-            const call=wave(random(920,1080));
-            modulate(call.frequency,9,32,t+delay+1);
-            event(call,t+delay,.68,.033,.085,575,-.63);
-          }
+      // The same local phase as the middle of the beach. Smooth between
+      // animation samples instead of scheduling an unrelated repeating surge.
+      function wash(hz,q,offset){
+        const source=band(hz,q), level=ctx.createGain();
+        level.gain.value=0;
+        source.filter.connect(level).connect(master);
+        source.noise.start(0,offset);
+        return level.gain;
+      }
+      const rumble=wash(175,.59,0),foam=wash(1030,.56,.83),shingle=wash(2450,.82,1.67);
+      function tide(){
+        const {phase:p=.16,strength:s=1}=sceneCanvas?.swash||{};
+        const run=Math.sin(Math.PI*Math.min(1,p/.62))**2;
+        const drain=Math.sin(Math.PI*Math.max(0,(p-.31)/.69))**2;
+        const now=ctx.currentTime;
+        rumble.setTargetAtTime(.05+.37*s*run,now,.12);
+        foam.setTargetAtTime(.018+.15*s*run+.079*drain,now,.09);
+        shingle.setTargetAtTime(.058*s*drain,now,.14);
+      }
+      tide();
+      document.addEventListener('coast-wash',tide);
+      const release=releaseScene;
+      releaseScene=()=>{release();document.removeEventListener('coast-wash',tide)};
+      repeat(10,19,t=>{
+        const side=random(-.72,.65);
+        for(const delay of [0,.41]){
+          const call=wave(random(920,1080));
+          modulate(call.frequency,9,32,t+delay+1);
+          event(call,t+delay,.68,.033,.085,575,side);
         }
       });
     }
@@ -487,6 +530,7 @@
   function stop() {
     enabled = false;
     clearTimeout(timer);
+    releaseScene?.();releaseScene=null;
     if(sprintCue) document.removeEventListener('sprint-cue',sprintCue);
     sprintCue=null;
     if(paperFold) document.removeEventListener('paper-fold',paperFold);

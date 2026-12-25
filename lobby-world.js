@@ -104,7 +104,9 @@
   row.insertBefore(heading,controls);
   function compass(){
     const value=(Math.round(angle*900)%3600+3600)%3600;
-    heading.textContent=(value/10)+'°';
+    const text=(value/10)+'°';
+    if(heading.textContent!==text)heading.textContent=text;
+    canvas.viewRadians=bearing()*Math.PI/2;
   }
   let angle = 0, targetAngle = 0, viewFrame = 0, drag = null, dragged = false;
   let tilt=0, zoom=1, targetTilt=0, targetZoom=1;
@@ -763,9 +765,6 @@
         gl.uniform4fv(traffic.cars, traffic.positions);
         gl.uniform4fv(traffic.brakes, traffic.braking);
       }
-      // Keep the decorative light in sync with the scene; controls never move.
-      body.style.setProperty('--world-light-x', (Math.sin(elapsed * .85) * 29).toFixed(2) + 'px');
-      body.style.setProperty('--world-light-y', (Math.cos(elapsed * .63) * 13).toFixed(2) + 'px');
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if(edgeReady){
         if(glowReady)glow.render(edgeTexture,w,h);
@@ -828,7 +827,7 @@
             if (world === 8) credit.textContent = '球幕地球貼圖：Solar System Scope';
             credit.hidden = false;
           }
-          draw();
+          if(!active())draw();
         };
         if (fallback) {
           image.onerror = () => {
@@ -896,51 +895,51 @@
     window.addEventListener('resize',draw,options);
     window.addEventListener('pagehide', () => {cancelAnimationFrame(request);request=0;},options);
     window.addEventListener('pageshow',syncMotion,options);
-    draw();
+    // sync draws the still frame itself; playing scenes start on the next refresh.
     sync();
   }
 
   if(flat){
-    import('./lobby-ring.js?v=2').then(({panorama})=>{
+    import('./lobby-ring.js?v=3').then(({panorama})=>{
       ring=panorama(canvas,world,poster,motion);
       ring(bearing(),tilt,zoom);
     });
     document.addEventListener('paper-fold',()=>move('Home'));
   }
   if (world === 4 && new URLSearchParams(location.search).get('style') !== 'classic') {
-    import('./lobby-paper.js?v=1')
+    import('./lobby-paper.js?v=2')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
   }
   if (world === 13) {
-    import('./lobby-coast.js?v=3').then(({startCoast})=>{
+    import('./lobby-coast.js?v=4').then(({startCoast})=>{
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Coast:',error.message));
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=2').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=3').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=12')
+    import('./lobby-taiwan.js?v=13')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=7')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=8')])
       .then(() => window.startSavanna(canvas, motion))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=127', scriptURL))
+  fetch(new URL('lobby-world.frag?v=128', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

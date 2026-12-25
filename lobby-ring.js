@@ -25,9 +25,15 @@ export function panorama(front,world,poster,motion){
   }
   function tree(x,y,k){
     c.save();c.translate(x,y);c.scale(k,k);
+    // Contact, trunk and broken crown shadow share the local baseline.
+    const cast=school?'#183c4736':rice?'#61512f42':'#6b302654';
+    oval(cast,0,0,12,2.8);
+    poly(cast,-4,0,4,0,41,9,35,10);
+    for(let i=-1;i<=1;i++)oval(cast,42+i*16,9+i*1.5,18,4.5+cos(i+x));
     poly(ink,-5,0,-3,-80,4,-80,7,0);
     for(let j=-2;j<=2;j++){
-      const a=j*(rice||school?13:28),b=-93+Math.abs(j)*9;
+      const a=j*(rice||school?13:28)+3*sin(x+j*7);
+      const b=-93+Math.abs(j)*9+5*cos(x*3+j*9)+1.5*sin(time*1.6+x+j*.44);
       poly(ink,0,-32,a-4,b,a+4,b,2,-46);
       const leaf=school?'#428654':rice?'#467440':'#603829';
       oval(ink,a,b,23,rice||school?26:11);
@@ -38,13 +44,20 @@ export function panorama(front,world,poster,motion){
   }
   function building(x,y,w,n){
     c.save();c.translate(x,y);
+    poly('#32343845',-w/2,0,w/2,-1,w/2+22,8,-w/2+15,8);
     box(ink,-w/2,-n*35,w,35*n);
     for(let j=0;j<n;j++){
       const h=-35*(j+1);
       box(j%2?'#edac72':'#e08751',-w/2,h,w-5,32);
       box(paper,-w/2,h,w,4);
       for(let a=-w/2+8;a<w/2-14;a+=24){
-        box(ink,a,h+8,17,19);box('#5e9496',a+2,h+9,13,11);box(paper,a+7,h+8,2,18);
+        const light=sin(a*3.21+x+j*9);
+        box(ink,a,h+8,17,19);
+        box(light>.65?'#ffcf82':'#5e9496',a+2,h+9,13,15);
+        poly('#fff6d548',a+2,h+18,a+10,h+9,a+15,h+9,a+2,h+23);
+        box('#25333569',a+2,h+9,13,3+light*2);
+        box(paper,a+7,h+8,2,18);
+        box('#733c35',a-1,h+27,19,2);
       }
     }
     const h=-n*35;
@@ -125,6 +138,13 @@ export function panorama(front,world,poster,motion){
       oval('#9e643b',0,52,170,29);oval('#fcca7a',0,48,160,23);
       oval('#b9794a',10,52,143,16);
       for(let j=0;j<8;j++)box('#ffd689',sin(j*25)*94-20+8*sin(time+j),40+j*2.4,39+10*cos(time*2+j),1);
+      // Ripple rings stretch across the shallow pool in perspective.
+      for(let i=0;i<3;i++){
+        const p=(time*.38+i*.39)%1;
+        c.strokeStyle='#fff2b0';c.globalAlpha=.65*(1-p);c.lineWidth=1.1;
+        c.beginPath();c.ellipse(52-i*13,54,3+p*39,1+p*6,0,0,2*PI);c.stroke();
+      }
+      c.globalAlpha=1;
       tree(-122,26,.93);
     }else if(q===2){
       for(let i=-2;i<=2;i++){
@@ -182,6 +202,11 @@ export function panorama(front,world,poster,motion){
     const zoom=Math.max(z,1+2*Math.abs(shift));
     if(!animated){
       front.style.transform='translate('+(-a*100*z)+'%,'+shift*100+'%) scale('+zoom+')';
+      const hidden=Math.abs(a)>=1;
+      if(hidden!==Boolean(front.outOfView)){
+        front.outOfView=hidden;
+        front.dispatchEvent(new Event(hidden?'front-away':'front-return'));
+      }
       front.style.opacity=String(Math.min(1,Math.max(0,(1-Math.abs(a))*2)));
       const edge=Math.min(25,Math.abs(a)*110);
       front.style.maskImage=a===0?'':a>0?'linear-gradient(to left,transparent,black '+edge+'%)':'linear-gradient(to right,transparent,black '+edge+'%)';

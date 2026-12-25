@@ -236,7 +236,7 @@ export function startPaper(canvas,motion,poster,row,view){
         progress=Math.min(1,progress+dt/3.4);
         if(progress===1)title();
       }
-      render();
+      if(!canvas.outOfView)render();
     }
     frame=requestAnimationFrame(tick);
   }
@@ -263,7 +263,7 @@ export function startPaper(canvas,motion,poster,row,view){
   resize();sync();
   new ResizeObserver(resize).observe(poster);
   addEventListener('resize',resize);
-  document.addEventListener('lobby-view',render);
+  document.addEventListener('lobby-view',()=>{if(!canvas.outOfView)render()});
   document.addEventListener('visibilitychange',sync);
   motion.addEventListener('change',sync);
   new MutationObserver(()=>{if(paused!==still()){paused=still();sync();}})
