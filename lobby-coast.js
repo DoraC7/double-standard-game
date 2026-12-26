@@ -2,6 +2,14 @@
 // Same painter on both paths: hand over all layers together, never expose a half-built turn.
 if (typeof document === 'undefined') {
   self.onmessage = ({data:d}) => {
+    if (d.art) {
+      const paint = renderCoast(1,null,null,null,null,d.art);
+      self.onmessage = ({data}) => {
+        const tiles = paint(data);
+        self.postMessage({...data,tiles},tiles);
+      };
+      return;
+    }
     const art = renderCoast(d);
     self.postMessage(art, [art.sea,art.land,art.caps]);
   };
@@ -36,12 +44,12 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     const wide=innerWidth>940;
     return [a-(wide?.34:0)*(1-abs(b)),b,z*(wide?.78:1),framing];
   }
-  if(!canvas){
+  if(!canvas&&!art){
     build();
     return {rocks,sea:sea.transferToImageBitmap(),land:land.transferToImageBitmap(),caps:caps.transferToImageBitmap()};
   }
-  const sphere=marketSphere(canvas,view);
-  const flat=sphere?null:canvas.getContext('2d');
+  const sphere=canvas&&marketSphere(canvas,view);
+  const flat=sphere?null:canvas?.getContext('2d');
   const fallback=flat&&sheet(W*d,H*d);
   function rect(color,x,y,w,h){c.fillStyle=color;c.fillRect(x,y,w,h)}
   function dot(color,x,y,w,h=w){
@@ -553,22 +561,67 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       if(lamp>.02){c.globalAlpha=lamp;glow(126,205,14,'#fff2adff');c.globalAlpha=1}
     }
     birds(lo,hi);
+    if(!canvas)return strip.transferToImageBitmap();
     if(sphere)sphere.update(strip,lo*d,top*d);
     else fallback.getContext('2d').drawImage(strip,lo*d,top*d);
   }
-  let coverage=null;
-  function paint(animated=false){
+  if(!canvas){
+    mapRocks();
+    return ({at,lo,hi})=>{
+      time=at;surf();
+      const tiles=[drawSpan(lo,min(hi,W))];
+      if(hi>W)tiles.push(drawSpan(0,hi-W,strips[1]));
+      return tiles;
+    };
+  }
+
+  // One in flight, no queue. Fast pans can outrun the padded strip; use
+  // the original synchronous painter in that case and on legacy browsers.
+  let coverage=null,worker,ready,busy=false,deadline,origin;
+  function discard(frame){
+    frame?.tiles.forEach(tile=>tile.close());
+  }
+  function stopWorker(){
+    clearTimeout(deadline);
+    worker?.terminate();worker=null;
+    discard(ready);ready=null;busy=false;
+  }
+  function startWorker(){
+    if(!sphere || d!==1 || !art || !window.Worker)return;
+    try{
+      worker=new Worker(import.meta.url,{type:'module'});
+      worker.onerror=worker.onmessageerror=stopWorker;
+      worker.onmessage=({data})=>{
+        clearTimeout(deadline);
+        busy=false;
+        if(!raf||lost||data.at<=time)discard(data);
+        else ready=data;
+      };
+      worker.postMessage({art:{sea,land,rocks}});
+    }catch{stopWorker()}
+  }
+  function region(pad){
+    const [a,b,z]=view(),x=256+a*512;
+    const half=(canvas.width/canvas.height<=.62?283:303)/z+3;
+    const lo=b?0:(floor((x-half)/32)*32-pad+W)%W;
+    const hi=b?W:lo+Math.ceil(half/16)*32+32+2*pad;
+    return {a,b,z,x,half,lo,hi};
+  }
+  function ahead(at){
+    const {lo,hi}=region(compact?96:0);
+    busy=true;
+    worker.postMessage({at,lo,hi});
+    deadline=setTimeout(stopWorker,650);
+  }
+  function paint(animated=false,frame=null){
     if(lost)return;
-    surf();
     if(!canvas.swash||time-canvas.swash.at>=.08){
-      const mid=samples/2,u=localClock(columns[mid]);
-      canvas.swash={at:time,phase:u-floor(u),strength:heights[mid]/28};
+      clock=phaseClock(time);
+      const mid=columns[samples/2],u=localClock(mid);
+      canvas.swash={at:time,phase:u-floor(u),strength:height(floor(u),mid)/28};
       document.dispatchEvent(new Event('coast-wash'));
     }
-    const [a,b,z]=view(),x=256+a*512;
-    // Quantize the origin instead of changing canvas dimensions during a pan.
-    // At nonzero pitch the poles can expose every azimuth.
-    const half=(canvas.width/canvas.height<=.62?283:303)/z+3;
+    const {a,b,z,x,half,lo,hi}=region(compact?32:0);
     // A camera refresh between swells can reuse the uploaded belt. Keep
     // the unwrapped bounds so a turn across zero is not a cache miss.
     const offset=coverage?x-coverage.center:0;
@@ -577,14 +630,23 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       sphere.draw(false,[top,bottom]);
       return;
     }
+    if(frame){
+      const {lo,hi,tiles}=frame;
+      const dx=x-(hi+lo)/2;
+      if(hi-lo===W || (!b && abs(dx-W*round(dx/W))+half<=(hi-lo)/2)){
+        sphere.update(tiles[0],lo,top);
+        if(tiles.length>1)sphere.update(tiles[1],0,top);
+        coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2,full:hi-lo===W};
+        sphere.draw(animated,[top,bottom]);
+        return;
+      }
+    }
+    surf();
     if(b||flat){
       drawSpan(0,W);
       coverage={time,full:true,center:x};
     }
     else{
-      const pad=compact?32:0;
-      const lo=(floor((x-half)/32)*32-pad+W)%W;
-      const hi=lo+Math.ceil(half/16)*32+32+2*pad;
       coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2};
       drawSpan(lo,min(hi,W));
       if(hi>W)drawSpan(0,hi-W,strips[1]);
@@ -617,7 +679,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   function steer(){
     if(raf && sphere && small && !motion.matches){
       const now=performance.now(),gap=now-lastTurn;
-      late=lastTurn&&gap>41&&gap<180 ? late+1:0;
+      late=lastTurn&&gap>36&&gap<180 ? late+1:0;
       lastTurn=now;
       if(compact || late>=2){
         clearTimeout(settle);
@@ -642,7 +704,22 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   function tick(now){
     // Resizing clears WebGL. Switch only in the same callback as its redraw.
     if(dirty && late>=2 && !compact)resolution(true);
-    if(!last){last=now;due=now+1000/30;}
+    if(!last){last=now;due=now+1000/30;origin=now-time*1000;}
+    if(worker){
+      const next=(now-origin)/1000+1/30;
+      if(ready && now>=due-1){
+        time=ready.at;
+        last=now;due=max(now,due+1000/30);
+        // Dispatch before uploading this frame, so painting overlaps projection.
+        const frame=ready;ready=null;
+        ahead(next);
+        paint(true,frame);dirty=false;
+        discard(frame);
+      }else if(dirty){dirty=false;paint()}
+      if(!busy&&!ready)ahead(next);
+      raf=requestAnimationFrame(tick);
+      return;
+    }
     // Reproject once between swells, but never reuse a stale or off-axis belt.
     if(compact && dirty && coverage && coverage.time===time && now-last<96 && !coverage.reused){
       dirty=false;paint();coverage.reused=true;
@@ -655,6 +732,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   function sync(){
     cancelAnimationFrame(raf);raf=last=due=0;
+    discard(ready);ready=null;
     sharpen();
     if(dirty){dirty=false;paint()}
     if(!lost&&!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still'))raf=requestAnimationFrame(tick);
@@ -675,6 +753,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   upload();
   document.body.classList.add('world-rendered');
   resize();sync();
+  if(raf)requestAnimationFrame(()=>{if(raf)startWorker()});
   if(!motion.matches&&!document.body.classList.contains('arcade-still')){
     canvas.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
   }
