@@ -5,33 +5,11 @@
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const storageKey = 'dora-lobby-world-cycle';
   const body = document.body;
   const scriptURL = new URL(document.currentScript.src);
 
-  function chooseWorld() {
-    let previous = -1;
-    let remaining = [];
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(storageKey));
-      if (Number.isInteger(saved?.previous)) previous = saved.previous;
-      if (Array.isArray(saved?.remaining)) {
-        remaining = [...new Set(saved.remaining.filter(n => Number.isInteger(n) && n >= 0 && n < worlds.length && n !== previous))];
-      }
-    } catch {}
-    const refill = !remaining.length;
-    if (refill) remaining = worlds.map((_, i) => i).filter(i => i !== previous);
-    const [next] = remaining.splice(Math.floor(Math.random() * remaining.length), 1);
-    // After a cycle the previous world remains eligible, just not as the first pick.
-    if (refill && previous >= 0 && previous < worlds.length) remaining.push(previous);
-    try { sessionStorage.setItem(storageKey, JSON.stringify({previous:next, remaining})); } catch {}
-    return next;
-  }
-
   const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽', '潮汐觀景台'];
-  const preview = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon','coast']
-    .indexOf(new URLSearchParams(location.search).get('scene'));
-  const world = preview < 0 ? chooseWorld() : preview;
+  const world = lobbyLaunch.world;
   body.dataset.world = String(world);
   label.textContent = worlds[world];
   document.querySelector("#world-dial").textContent = instruments[world];
@@ -931,10 +909,13 @@
     return;
   }
   if (world === 13) {
-    import('./lobby-coast.js?v=4').then(({startCoast})=>{
-      spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom]);
+    Promise.all([import('./lobby-coast.js?v=5'), import('./lobby-taiwan.js?v=13')])
+    .then(async ([{startCoast},{marketSphere}])=>{
+      const art = await lobbyLaunch.coast;
+      spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
       controls.children[5].disabled=!spherical;
-    }).catch(error=>console.warn('Coast:',error.message));
+    }).catch(error=>console.warn('Coast:',error.message))
+      .finally(()=>delete document.documentElement.dataset.coastPending);
     return;
   }
   if (world === 12) {

@@ -13,5 +13,5 @@ function opening(){stop();if(!allowed())return;poster.setAttribute('data-opening
  timer=setTimeout(()=>{poster.removeAttribute('data-opening');status.textContent='開場動畫結束。';timer=null;},720);
 }
 motion.addEventListener('click',()=>{globalMotion?.click();sync();});replay.addEventListener('click',opening);new MutationObserver(sync).observe(body,{attributes:true,attributeFilter:['class']});reduced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',stop);
-const dialog=document.getElementById('pick-dialog'),surprise=document.getElementById('surprise');let opener=null;surprise.addEventListener('click',()=>{opener=surprise;});dialog.addEventListener('close',()=>{opener?.focus();opener=null;});sync();opening();
+const dialog=document.getElementById('pick-dialog'),surprise=document.getElementById('surprise');let opener=null;surprise.addEventListener('click',()=>{opener=surprise;});dialog.addEventListener('close',()=>{opener?.focus();opener=null;});sync();if(document.body.dataset.world!=='13'&&!document.documentElement.hasAttribute('data-coast-pending'))opening();
 };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();

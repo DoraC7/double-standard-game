@@ -1,15 +1,30 @@
 // A continuous painted shoreline. Coordinates on the belt are 512 per quarter turn.
-import {marketSphere} from './lobby-taiwan.js?v=13';
+// Same painter on both paths: hand over all layers together, never expose a half-built turn.
+if (typeof document === 'undefined') {
+  self.onmessage = ({data:d}) => {
+    const art = renderCoast(d);
+    self.postMessage(art, [art.sea,art.land,art.caps]);
+  };
+}
 
-export function startCoast(canvas,motion,camera){
+export function startCoast(canvas,motion,camera,marketSphere,art){
+  const d=innerWidth>=940?2:1;
+  if(art && art.sea.width!==2048*d){
+    for(const bitmap of Object.values(art))bitmap.close();
+    art=null;
+  }
+  return renderCoast(d,canvas,motion,camera,marketSphere,art);
+}
+
+function renderCoast(d,canvas,motion,camera,marketSphere,art){
   const {sin,cos,PI,min,max,abs,floor,round}=Math;
   const W=2048, H=640, horizon=304, top=190, bottom=482;
-  const d=innerWidth>=940?2:1;
   const sheet=(w,h)=>{
+    if(!canvas)return new OffscreenCanvas(w,h);
     const el=document.createElement('canvas');
     el.width=w;el.height=h;return el;
   };
-  const sea=sheet(W*d,H*d),land=sheet(W*d,H*d),caps=sheet(1024,512);
+  const {sea,land,caps}=art||{sea:sheet(W*d,H*d),land:sheet(W*d,H*d),caps:sheet(1024,512)};
 
   // A single contiguous upload for most headings; split only at the seam.
   const strips=[sheet(1,(bottom-top)*d),sheet(1,(bottom-top)*d)];
@@ -20,6 +35,10 @@ export function startCoast(canvas,motion,camera){
     const [a,b,z]=camera();
     const wide=innerWidth>940;
     return [a-(wide?.34:0)*(1-abs(b)),b,z*(wide?.78:1),framing];
+  }
+  if(!canvas){
+    build();
+    return {sea:sea.transferToImageBitmap(),land:land.transferToImageBitmap(),caps:caps.transferToImageBitmap()};
   }
   const sphere=marketSphere(canvas,view);
   const flat=sphere?null:canvas.getContext('2d');
@@ -286,7 +305,6 @@ export function startCoast(canvas,motion,camera){
       c.rotate(rand(0,6));dot('#80553d',0,2,7,6);dot('#f4cda0',0,0,7,6);
       for(let j=-2;j<=2;j++)path('#bf7052',[0,5,j*3,-5+abs(j)],.8);
     });
-    upload();
   }
   function upload(){
     const backdrop=fallback||sheet(W*d,H*d);
@@ -571,7 +589,12 @@ export function startCoast(canvas,motion,camera){
   window.addEventListener('pageshow',sync);
   motion.addEventListener('change',sync);
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+  if(!art)build();
+  upload();
   document.body.classList.add('world-rendered');
-  build();resize();sync();
+  resize();sync();
+  if(!motion.matches&&!document.body.classList.contains('arcade-still')){
+    canvas.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
+  }
   return true;
 }

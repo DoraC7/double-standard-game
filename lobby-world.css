@@ -319,3 +319,37 @@ body[data-world="11"]{--world-accent:#ffcb69;--world-back:#662039;--world-edge:#
 .view-tools button:nth-child(2){width:54px;padding:0;font-variant-numeric:tabular-nums}
 @media(max-width:380px){.view-tools{width:100%;max-width:296px}.view-tools button{flex:1;min-width:0;padding:0}.view-tools button:nth-child(2){flex:0 0 48px}}
 body[data-world="13"]{--world-accent:#ffe5ac;--world-back:#226879;--world-edge:#89eee0}
+
+/* Keep the poster and controls in their final slots while the coast is being painted. */
+[data-coast-pending] .arcade-lobby{--world-back:#226879;--world-accent:#ffe5ac}
+[data-coast-pending] .feature-poster{
+  min-height:clamp(300px,42vw,510px);display:flex;flex-direction:column;justify-content:space-between;
+  background:linear-gradient(180deg,#071523a8,transparent 24%,transparent 64%,#071523e8);
+}
+[data-coast-pending] .feature-poster>svg{display:none}
+[data-coast-pending] .poster-label,[data-coast-pending] .poster-caption{background:none;border:0;color:#f4faff}
+[data-coast-pending] .poster-caption p{color:#e5edf5}
+[data-coast-pending] #world-dial{padding:6px 10px;border-radius:24px;background:#0a1e29;color:#ffe5ac}
+/* Match the wrapping of .view-row even if the deferred controller is still in flight. */
+[data-coast-pending] #lobby-world-name:empty{
+  align-self:stretch;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px;
+}
+[data-coast-pending] #lobby-world-name:empty::before{content:"台灣東北角"}
+[data-coast-pending] #lobby-world-name:empty::after{content:"";font:600 12px monospace;width:calc(296px + 6ch + 12px);max-width:100%;height:42px}
+[data-coast-pending] body:not([data-world]) #world-dial{visibility:hidden}
+[data-coast-pending] .view-tools{display:flex;visibility:hidden;border:1px solid transparent}
+@media(max-width:660px){
+  [data-coast-pending] .feature-bottom{margin-top:12px}
+  [data-coast-pending] .poster-label,[data-coast-pending] .poster-caption{padding:9px 12px}
+  [data-coast-pending] .poster-caption h2{font-size:21px}
+  [data-coast-pending] .feature-poster{grid-row:1;min-height:clamp(205px,36svh,315px)}
+}
+/* One continuous horizon behind the controls, even before the first real frame. */
+[data-coast-pending] #lobby-world,body[data-world="13"] #lobby-world{
+  visibility:visible;background:linear-gradient(#153853,#51889a 25%,#c9ae8b 37%,#216785 48%,#285768 60%,#6f554b 72%,#131e27);
+}
+/* Leave offscreen cards searchable, focusable and in normal document order. */
+.cards .card{content-visibility:auto;contain-intrinsic-block-size:auto 390px}
+@media(max-width:660px){
+  .cards .card{contain-intrinsic-block-size:auto 265px}
+}
