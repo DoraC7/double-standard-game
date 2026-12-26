@@ -753,4 +753,4 @@ Linux 明確區分 GNOME／Files 與 KDE Plasma／Dolphin 預設；macOS 的 Ret
 
 在首頁場景名稱旁按左右箭頭切換視角，按「回正」復原。也能在推薦卡左右拖曳微調，輕點仍會開啟遊戲。
 
-新增「國小操場」（`?scene=school`）及「基隆廟口夜市」（`?scene=keelung`），另有「黑客松」（`?scene=hackathon`）及「台灣東北角」（`?scene=coast`），共十四種輪替背景。可拖曳推薦卡看左右、開關動畫與環境音。
+新增「國小操場」（`?scene=school`）及「基隆廟口夜市」（`?scene=keelung`），另有「黑客松」（`?scene=hackathon`）及「台灣東北角」（`?scene=coast`）。另有 KTV 包廂（`?scene=ktv`）、F1 維修區（`?scene=f1`）、飯店吃到飽（`?scene=buffet`）、阿里山日出（`?scene=alishan`）及颱風夜便利商店（`?scene=mart`），共十九種輪替背景。可拖曳推薦卡看左右、開關動畫與環境音。

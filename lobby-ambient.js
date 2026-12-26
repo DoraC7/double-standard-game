@@ -527,7 +527,81 @@
         }
       });
     }
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast];
+    // Match short sounds to the animation clock. Stop scheduled tails when
+    // the participant pauses, and never replay cues skipped while muted.
+    function stage(){
+      const live=new Set();
+      const send=(...args)=>{
+        const src=event(...args);
+        live.add(src);src.addEventListener('ended',()=>live.delete(src),{once:true});
+      };
+      let beat=0;
+      function cue({detail}){
+        const t=ctx.currentTime+.01;
+        switch(detail){
+          case 'beat': {
+            // Original electric-piano backing for the four lines on screen.
+            const chords=[[146.83,220,329.63],[174.61,261.63,392],[130.81,196,293.66],[164.81,246.94,369.99]];
+            const chord=chords[Math.floor(beat/8)%4];
+            const n=beat%8;
+            const hz=chord[[1,2,1,0,2,1,0,2][n]]*(n===4?2:1);
+            send(wave(hz),t,.49,.079,.012,hz);
+            if(n%2===0)send(wave(chord[0],'triangle'),t,.67,.073,.02,chord[0]);
+            beat++;break;
+          }
+          case 'bell':
+            for(let i=0;i<3;i++)send(band(5300,2.2),t+.06*i,.09,.065,.004,6400,.65);
+            break;
+          case 'clap':
+            for(let i=0;i<7;i++)send(band(1540,1.1),t+i*.082,.1,.14,.003,900,random(-.7,.7));
+            break;
+          case 'air':
+            for(let i=0;i<7;i++)send(band(2100,2),t+i*.037,.058,.22,.004,640,i%2?.4:-.4);
+            break;
+          case 'launch':
+            for(const k of [1,2,4])send(wave(155*k,'triangle'),t,1.3,.056,.27,462*k,.75,true);
+            break;
+          case 'pass':
+            for(const src of motor(t,402,-.92,1.1)){
+              live.add(src);src.addEventListener('ended',()=>live.delete(src),{once:true});
+            }
+            break;
+          case 'flame':
+            send(band(463,.72),t,1.35,.24,.19,1370,.19);
+            for(let i=0;i<8;i++)send(band(3900,1),t+random(.1,1),.05,.07,.004,2300,.23);
+            break;
+          case 'plate': case 'lid': case 'ding':
+            for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,detail==='lid'?.9:-.3);
+            break;
+          case 'whistle':
+            for(const h of [510,641]){
+              send(wave(h),t,1.24,.045,.16,h*.94,-.22);
+              send(wave(h),t+1.46,.54,.031,.09,h*.97,.6);
+            }
+            break;
+          case 'rail':
+            for(let i=0;i<6;i++)for(const j of [0,.116]){
+              const when=t+i*.43+j;
+              send(band(425,1),when,.14,.14,.006,185,.35);
+              send(wave(159,'triangle'),when,.094,.042,.008,87,.35);
+            }
+            break;
+          case 'door':
+            send(band(812,.71),t,3.97,.101,.51,293,.12);
+            send(wave(990),t,.34,.049,.01,990);
+            send(wave(742),t+.23,.57,.044,.01,742);
+            break;
+          case 'scan':send(wave(1720),t,.101,.035,.003,1720,.85);break;
+        }
+      }
+      function hush(){for(const src of live)src.stop();live.clear()}
+      const observer=new MutationObserver(()=>{if(document.body.classList.contains('arcade-still'))hush()});
+      observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+      document.addEventListener('stage-cue',cue);
+      const release=releaseScene;
+      releaseScene=()=>{hush();release();observer.disconnect();document.removeEventListener('stage-cue',cue)};
+    }
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {
@@ -573,8 +647,7 @@
   const cue = document.querySelector('#world-sound-cue');
   const updateCue = () => { if (cue) cue.hidden = muted || enabled || interacted; };
   updateCue();
-  button.addEventListener('click', event => {
-    if (!event.isTrusted) return;
+  function toggle() {
     interacted = true;
     updateCue();
     if (ctx) {
@@ -584,6 +657,27 @@
       setMuted(false);
       play();
     }
+  }
+  // Chrome can suppress the next synthetic click after a panorama fling.
+  // Only accept an actual tap ending on this button, not a scroll or drag.
+  let tap, lastTap = -Infinity;
+  button.addEventListener('pointerdown', e => {
+    if (e.isTrusted && e.isPrimary && e.pointerType === 'touch')
+      tap = {id:e.pointerId, x:e.clientX, y:e.clientY};
+  });
+  button.addEventListener('pointercancel', () => { tap = null; });
+  button.addEventListener('pointerup', e => {
+    if (!e.isTrusted || tap?.id !== e.pointerId) return;
+    const start = tap;
+    tap = null;
+    if (Math.hypot(start.x-e.clientX, start.y-e.clientY) > 10 ||
+        !button.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+    lastTap = e.timeStamp;
+    toggle();
+  });
+  button.addEventListener('click', e => {
+    if (!e.isTrusted || (e.detail && e.pointerType !== 'mouse' && e.timeStamp-lastTap < 500)) return;
+    toggle();
   });
   // Match browser activation events: mouse press, touch/pen release,
   // keyboard input and assistive-technology click.

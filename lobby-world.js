@@ -1,14 +1,14 @@
 (() => {
   'use strict';
 
-  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市', '黑客松', '台灣東北角'];
+  const worlds = ['深海', '太空漫遊', '火山熔岩', '台北市區', '台灣郊區', '亞馬遜叢林', '高山草原', '魚塭旁的工地', '拉斯維加斯大道', '非洲大草原', '國小操場', '基隆夜市', '黑客松', '台灣東北角', 'KTV 包廂', 'F1 維修區', '飯店吃到飽', '阿里山日出', '颱風夜便利商店'];
   const canvas = document.querySelector('#lobby-world');
   const label = document.querySelector('#lobby-world-name');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const body = document.body;
   const scriptURL = new URL(document.currentScript.src);
 
-  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽', '潮汐觀景台'];
+  const instruments = ['深潛觀景窗', '軌道瞭望台', '熔岩觀測站', '台北街景台', '田野風景台', '林冠觀測台', '稜線瞭望台', '魚塭工地觀景窗', '霓虹大道觀景台', '五大動物觀察站', '下課十分鐘', '夜市食光', '極限開發賽', '潮汐觀景台', '今晚不散場', '極速進站', '開放式廚房', '清晨第一班車', '深夜避雨站'];
   const world = lobbyLaunch.world;
   body.dataset.world = String(world);
   label.textContent = worlds[world];
@@ -906,6 +906,16 @@
     import('./lobby-paper.js?v=2')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
       .catch(error => console.warn('Paper valley:',error.message));
+    return;
+  }
+  if (world >= 14) {
+    Promise.all(lobbyLaunch.modules.map(url => import(url)))
+      .then(([{startStage}, scene]) => {
+        spherical=true;
+        controls.children[5].disabled=false;
+        startStage(canvas, motion, poster, ()=>[bearing(),tilt,zoom], scene);
+      }).catch(error=>console.warn('Lobby stage:',error.message))
+      .finally(()=>delete document.documentElement.dataset.stagePending);
     return;
   }
   if (world === 13) {
