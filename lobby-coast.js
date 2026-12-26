@@ -481,18 +481,61 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       }
     }
   }
+  // The hull and its wake share the same perspective as the boat heads
+  // into port. Emission times are fixed, so old patches stay on the water.
+  function course(x){
+    const away=clamp((x-370)/400);
+    return {y:336-28*away,scale:1-.5/.62*away,alpha:clamp((790-x)/80)*clamp((x+80)/48)};
+  }
+  function wake(x){
+    const tick=floor(time*4);
+    for(let i=tick-36;i<=tick;i++){
+      const age=time-i/4,at=x-8*age;
+      const {y,scale,alpha}=course(at);
+      if(!alpha||(age>6&&i%2))continue;
+      const life=alpha*(1-age/9.25)**1.65;
+      const sx=at-16*scale;
+      const drift=sin(2*time+i*.61)*.55;
+      // Turbulent prop wash dissipates sooner than the two divergent arms.
+      if(age<4){
+        c.globalAlpha=life;
+        rect('#a2f1e599',sx-2,y+drift-1.6*scale,3.5,3.2*scale);
+        rect('#fffbe5d9',sx+sin(i*7)*2,y+drift+sin(i*4.1)*scale,2.8,scale);
+      }
+      for(const side of [-1,1]){
+        const spread=(1.2+age*1.68+sin(i*.77+side)*.65)*scale;
+        const h=y+drift+side*spread;
+        const ripple=sin(i*5.7+side*2+time);
+        const foam=sin(i*.82+side*2.4+age*.69);
+        c.globalAlpha=life*clamp(.58+.29*ripple+.38*foam);
+        if(age<3)rect('#13677d',sx-1,h+scale,3,scale);
+        rect('#fcffed',sx-1.4+ripple,h-.6*scale,3.4+foam,scale*(1.45+.7*ripple));
+        if(ripple>.35)rect('#effffb',sx+1,h+side*(1.7+ripple)*scale,1.4,.85*scale);
+      }
+    }
+  }
   function trawler(lo,hi){
-    // Enter behind the cape, then recede into the harbour behind the pier.
     const x=-80+(390+time*8)%880;
-    if(x>=lo-32&&x<hi+80){
-      const recede=max(0,min(1,(x-370)/400));
-      const size=.62-.5*recede, y=336-28*recede;
-      c.save();c.globalAlpha=min(1,max(0,(790-x)/80));
-      place(x,y,size/.62,()=>{
-        for(let i=0;i<40;i++)rect('#fffadaaa',-14-i*1.2,.1*i+sin(i*1.3-time*5),4,1);
-        boat(0,0,.62,1);
-      });
-      c.restore();
+    // Keep the previous pass's last foam alive while the ship re-enters.
+    for(const pos of [x,x+880]){
+      if(pos>884)continue;
+      for(const shift of [0,W]){
+        if(pos+shift<lo-26||pos+shift>hi+96)continue;
+        const {scale,y,alpha}=course(pos);
+        c.save();c.translate(shift,0);
+        wake(pos);
+        c.globalAlpha=alpha;
+        place(pos,y,scale,()=>{
+          for(let i=0;i<6;i++){
+            const p=(time*1.6+i/6)%1;
+            c.globalAlpha=alpha*(1-p);
+            dot('#f7ffe9',16-p*9,sin(p*PI)*(1+i%3)+.5,1.3-p,.72);
+          }
+          c.globalAlpha=alpha;
+          boat(0,0,.62,1);
+        });
+        c.restore();
+      }
     }
   }
   function birds(lo,hi){
@@ -507,17 +550,52 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       }
     }
   }
+  // Eight strides per crossing. The outer toes press a paired trail into
+  // the sand. Reconstruct it from the clock, even after a turn or a pause.
+  const crossing=4.4,dash=2.45;
+  function sandY(y,x){return y+1.4*sin(x*.105+y)+.55*cos(x*.23)}
+  function toe(cx,y,dir,k,side,i){
+    const x=cx+dir*(64*clamp((k+.25)/8)-32)+side*(i===0||i===3?6.5:8.6);
+    return [x,sandY(y,x)+i*1.55-1.8];
+  }
+  const prints=Array.from({length:16},(_,j)=>{
+    const k=j*.5;
+    // Inverse smoothstep: the stationary toe lifts half a stride after planting.
+    const lift=dash*(.5-sin(Math.asin(1-2*(k+1)/9)/3));
+    return {k,lift};
+  });
+  function tracks(cx,y,n,elapsed){
+    const dir=n%2?-1:1;
+    for(const {k,lift} of prints){
+      const age=elapsed-lift;
+      if(age<0||age>5.8)continue;
+      const i=(k%1===0)===(dir===1)?0:3; // Alternate rear and front toes on the trailing side.
+      const [x,h]=toe(cx,y,dir,k,-dir,i);
+      c.globalAlpha=clamp(age*10)*clamp((5.8-age)/3.9);
+      const tilt=(i===0?-1:1)*(.55+.2*sin(k*9));
+      path('#ffdfa6c2',[x-dir,h+.7,x+.55*dir,h+tilt+.7],1);
+      path('#653824d9',[x-dir,h,x+.55*dir,h+tilt],1.25);
+      rect('#8050369c',x-dir*1.5,h+tilt*1.9,.9,.8);
+    }
+    c.globalAlpha=1;
+  }
   function crab(cx,y,phase){
-    const t=time+phase;
-    // Ease into a short sideways dash, then wait with one claw raised.
-    const step=max(-1,min(1,sin(t*.78)*1.7));
-    const x=cx+21*step,walk=abs(step)<1?1:0;
-    place(x,y,1,()=>{
+    const t=time+phase+1.15,n=floor(t/crossing),elapsed=t-n*crossing;
+    const dir=n%2?-1:1,p=9*ease(clamp(elapsed/dash))-.5;
+    const x=cx+dir*(8*max(0,min(8,p))-32),h=sandY(y,x);
+    tracks(cx,y,n-1,elapsed+crossing);
+    tracks(cx,y,n,elapsed);
+    place(x,h,1,()=>{
       dot('#65382375',-1,1,9,1.4);
       for(const side of [-1,1]){
-        for(let i=0;i<3;i++){
-          const dx=side*(5+i*1.2);
-          path('#913923',[side*3,-2,dx,-3+i,dx+side*(1+walk*sin(t*24+i*3)),.6],.95);
+        for(let i=0;i<4;i++){
+          const offset=((i+(side>0?1:0))%2)*.5;
+          const k=floor(p+offset)-offset;
+          const swing=clamp((p-k-.5)*2),u=ease(swing);
+          const [ax,ay]=toe(cx,y,dir,k,side,i);
+          const [bx,by]=toe(cx,y,dir,k+1,side,i);
+          const fx=ax+(bx-ax)*u-x,fy=ay+(by-ay)*u-h-1.7*sin(PI*swing);
+          path('#913923',[side*3,-2,side*5+fx*.25,fy-2.9,fx,fy],.95);
         }
         const lift=side>0?sin(t*2.3):0;
         path('#a63820',[side*3,-2,side*6,-5-lift],1.6);
@@ -556,7 +634,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     c.drawImage(land,0,0,W,H);
     if(lo<896&&hi>576)harbour();
     if(lo<512){
-      crab(329,450,0);crab(268,469,4);
+      crab(329,450,0);crab(268,469,5.1);
       const lamp=max(0,cos(time*1.24))**24;
       if(lamp>.02){c.globalAlpha=lamp;glow(126,205,14,'#fff2adff');c.globalAlpha=1}
     }
