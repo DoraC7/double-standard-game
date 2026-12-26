@@ -10,7 +10,7 @@ if (typeof document === 'undefined') {
 export function startCoast(canvas,motion,camera,marketSphere,art){
   const d=innerWidth>=940?2:1;
   if(art && art.sea.width!==2048*d){
-    for(const bitmap of Object.values(art))bitmap.close();
+    for(const bitmap of [art.sea,art.land,art.caps])bitmap.close();
     art=null;
   }
   return renderCoast(d,canvas,motion,camera,marketSphere,art);
@@ -24,7 +24,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     const el=document.createElement('canvas');
     el.width=w;el.height=h;return el;
   };
-  const {sea,land,caps}=art||{sea:sheet(W*d,H*d),land:sheet(W*d,H*d),caps:sheet(1024,512)};
+  const {sea,land,caps,rocks=[]}=art||{sea:sheet(W*d,H*d),land:sheet(W*d,H*d),caps:sheet(1024,512)};
 
   // A single contiguous upload for most headings; split only at the seam.
   const strips=[sheet(1,(bottom-top)*d),sheet(1,(bottom-top)*d)];
@@ -38,7 +38,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   if(!canvas){
     build();
-    return {sea:sea.transferToImageBitmap(),land:land.transferToImageBitmap(),caps:caps.transferToImageBitmap()};
+    return {rocks,sea:sea.transferToImageBitmap(),land:land.transferToImageBitmap(),caps:caps.transferToImageBitmap()};
   }
   const sphere=marketSphere(canvas,view);
   const flat=sphere?null:canvas.getContext('2d');
@@ -124,6 +124,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     }
   }
   function rock(x,y,w,h){
+    if(x<W && y>=380 && y<=444)rocks.push({x,y,w,h});
     const p=[x-w,y,x-w*.78,y-h*.7,x-w*.32,y-h,x+w*.68,y-h*.85,x+w,y-h*.12,x+w*.64,y];
     dot('#0b39445c',x,y,w*1.1,h*.19);
     path('#253547',p);
@@ -285,7 +286,8 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     village();across(cape);
     for(let i=0;i<62;i++)rock(rand(654,912),rand(403,443),rand(3,18),rand(5,16));
     for(let i=0;i<35;i++)rock(rand(1595,1890),rand(380,426),rand(6,36),rand(12,35));
-    for(const p of [[38,402,43,45],[96,399,29,26],[145,414,19,17],[119,421,10,9],
+    across(()=>rock(38,402,43,45));
+    for(const p of [[96,399,29,26],[145,414,19,17],[119,421,10,9],
       [186,411,9,8],[444,392,14,11],[482,387,22,18],[520,390,18,25],[561,409,38,33]])rock(...p);
     // A small tide pool between the exposed rock shelves.
     dot('#8a6049',169,450,54,7);dot('#5e9892',171,449,51,6);
@@ -315,45 +317,62 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   // A swell takes several seconds to break and recede; the mean water
   // level changes much more slowly. All functions wrap over 512 units.
-  const foam=sheet(512*d,130*d);
+  // The swell repeats; the shore does not. Bake the actual rock feet into
+  // a run-up limit once, including the headland across the panorama seam.
   const samples=d===1?128:256,step=512/samples,columns=[];
+  const limit=new Float32Array(4*samples).fill(460);
+  const shelter=new Float32Array(limit.length);
   const active=[],wash=[],wet=[],crest=[],strengths=[],froth=[];
+  const front=[],trail=[],tide=[];
   const clamp=x=>max(0,min(1,x));
   const ease=x=>x*x*(3-2*x);
+  function mapRocks(){
+    for(const {x,y,w,h} of rocks){
+      const lip=y-min(h*.32,5),reach=w+(460-lip)*1.25+6;
+      for(let j=Math.floor((x-reach)/step);j<=Math.ceil((x+reach)/step);j++){
+        const k=(j+limit.length)%limit.length;
+        const edge=abs(j*step-x);
+        // Stop inside the opaque base. Let the water advance farther in
+        // the gaps, rounding off the two shoulders instead of a square cut.
+        const gap=max(0,edge-.72*w);
+        const depth=lip+1.08*gap*gap/(gap+9);
+        if(depth<limit[k]){
+          limit[k]=depth;
+          shelter[k]=min(1,gap/13);
+        }
+      }
+    }
+  }
   const phaseClock=t=>t/5.7+.084*sin(.47*t)+.09*sin(.26*t+1);
   for(let i=0;i<=samples;i++){
     const x=i*step,a=x*PI/256;
-    const reef=max(0,1-abs(x-99)/46,1-abs(x-151)/23,1-abs(x-476)/36);
     columns.push({
-      x,reef,
-      beach:394+4*sin(a*2)+2.5*cos(a*5)-reef*4,
-      delay:.17*sin(a-.4)+.048*cos(a*4)+.021*sin(a*9)+reef*.065,
+      x,
+      beach:394+4*sin(a*2)+2.5*cos(a*5),
+      delay:.17*sin(a-.4)+.048*cos(a*4)+.021*sin(a*9),
       bay:sin(3*a)*3+cos(7*a)*1.4,
       rough:sin(a*27)+.46*sin(a*51)+.32*cos(a*93)
     });
   }
   function height(n,col){
-    return 28+4.8*sin(n*2.04)+3.1*cos(n*1.32+col.x*PI/128)+col.bay-6*col.reef;
+    return 28+4.8*sin(n*2.04)+3.1*cos(n*1.32+col.x*PI/128)+col.bay;
   }
   function localClock(col){
     return clock-col.delay+.04*sin(.75*time+col.x*PI/128);
   }
   const heights=[];
   let clock=0,level=0,foamTime=-1;
-  function ribbon(front,back,color){
-    c.beginPath();c.moveTo(0,front[0]);
-    for(let i=1;i<=samples;i++)c.lineTo(i*step,front[i]);
+  function ribbon(edge,back,color,first,end){
+    c.beginPath();c.moveTo(first*step,edge[first]);
+    for(let i=first+1;i<=end;i++)c.lineTo(i*step,edge[i]);
     if(typeof back==='number'){
-      c.lineTo(512,back);c.lineTo(0,back);
-    }else for(let i=samples;i>=0;i--)c.lineTo(i*step,back[i]);
+      c.lineTo(end*step,back);c.lineTo(first*step,back);
+    }else for(let i=end;i>=first;i--)c.lineTo(i*step,back[i]);
     c.fillStyle=color;c.fill();
   }
   function surf(){
     if(time===foamTime)return;
     foamTime=time;clock=phaseClock(time);
-    c=foam.getContext('2d');
-    c.setTransform(d,0,0,d,0,-320*d);
-    c.clearRect(0,320,512,130);
     level=2.8*sin(time*.033);
     for(let i=0;i<=samples;i++){
       const col=columns[i],u=localClock(col),n=floor(u),p=u-n;
@@ -381,58 +400,76 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       strengths[i]=sin(PI*p);
       froth[i]=sin(a*17+time*2)+.51*cos(a*37-time*3)+col.rough*.48;
     }
-    ribbon(wet,active,fade(393,438,'#704439c4','#985d3999','#c4895260'));
-    ribbon(active,368,fade(368,434,'#24a8a900','#42bbae','#94d6be','#ffdf97'));
+  }
+  function runup(lo,hi){
+    // Pad for droplets whose origin is just outside the visible strip.
+    const first=lo/step,end=hi/step,pad=Math.ceil(22/step);
+    for(let j=max(0,first-pad);j<=min(limit.length,end+pad);j++){
+      const i=j%samples,k=j%limit.length;
+      const cap=limit[k]+shelter[k]*(froth[i]*1.25+columns[i].rough*1.7);
+      // Compress the last stretch of run-up instead of freezing the wave
+      // against a rigid wall. It can never travel beyond the rock foot.
+      const gap=max(0,active[i]-cap+11);
+      const blocked=gap*gap/(gap+11);
+      front[j]=active[i]-blocked;
+      // At contact the wash thickens on the seaward side. The damp
+      // footprint stays behind as the water drains, never past the rock.
+      trail[j]=front[j]-max(.4,active[i]-wash[i])-min(2,blocked*.26);
+      tide[j]=min(wet[i],cap+7);
+    }
+    ribbon(tide,front,fade(393,438,'#704439c4','#985d3999','#c4895260'),first,end);
+    ribbon(front,368,fade(368,434,'#24a8a900','#42bbae','#94d6be','#ffdf97'),first,end);
     // Individual breaking patches fade at both ends of their travel:
     // never join the last column of one wave to the start of the next.
     c.fillStyle='#d7fff496';
-    for(let i=0;i<samples;i++){
-      const h=strengths[i]*(1.8+froth[i]);
-      if(h>.2)c.fillRect(i*step,crest[i]-h,step+.25,h);
+    for(let j=first;j<end;j++){
+      const i=j%samples,h=strengths[i]*(1.8+froth[i]);
+      if(h>.2&&crest[i]<front[j]-2)c.fillRect(j*step,crest[i]-h,step+.25,h);
     }
-    ribbon(active,wash,'#fcfff8a8');
+    ribbon(front,trail,'#fcfff8a8',first,end);
     // Disconnected flecks and porous trailing lace, not a solid white stroke.
     c.fillStyle='#fbfff3ce';
-    for(let i=0;i<samples;i++){
-      const x=i*step,noise=froth[i];
-      if(noise>-.55)c.fillRect(x,active[i]-1.3+noise,step+.3,1.5+noise*.55);
-      if(noise>-.4)c.fillRect(x,wash[i]-abs(noise)*2,1.3,1.1);
-      if(noise>.6)c.fillRect(x,active[i]-5-4*noise,1.1,.86);
-      if(noise>.12)c.fillRect(x,crest[i]+noise,2.2,strengths[i]*1.3);
+    for(let j=first;j<end;j++){
+      const i=j%samples,x=j*step,noise=froth[i];
+      if(noise>-.55)c.fillRect(x,front[j]-1.3+noise,step+.3,1.5+noise*.55);
+      if(noise>-.4)c.fillRect(x,trail[j]-abs(noise)*2,1.3,1.1);
+      if(noise>.6)c.fillRect(x,front[j]-5-4*noise,1.1,.86);
+      if(noise>.12&&crest[i]<front[j]-3)c.fillRect(x,crest[i]+noise,2.2,strengths[i]*1.3);
     }
   }
-  function splash(x,y){
-    const i=round(x/step),u=localClock(columns[i]),age=u-floor(u);
+  function splash(x,y,side,lo,hi){
+    if(x+22<lo||x-22>hi)return;
+    const j=round(x/step),i=j%samples,u=localClock(columns[i]),age=u-floor(u);
     // Locate the impact on this wave's rising limb instead of replaying
     // a spray timer while a rock is dry.
     const rise=(y-columns[i].beach-level)/heights[i];
     if(rise>=1)return;
     const impact=.31*(1-Math.sqrt(1-clamp(rise)));
-    const p=(age-impact)/.17;
+    const p=(age-impact)/.145;
     if(p<0||p>=1||active[i]<y)return;
     const strength=1+.22*sin(floor(u)*2.04+x);
+    const origin=front[j]-1.5;
     c.globalAlpha=(1-p)*min(1,p*12);
-    for(let i=0;i<31;i++){
-      const dx=sin(i*117)*p*23,dy=p*(1-p)*(34+33*sin(i*56))*strength;
-      dot('#ffffffde',x+dx,y-dy,1.3-p);
+    for(let i=0;i<17;i++){
+      const dx=side*p*(11+9*sin(i*117)),dy=p*(1-p)*(36+30*sin(i*56))*strength;
+      dot('#ffffffde',x+dx,origin-dy,1.14-p*.75);
     }
     c.globalAlpha=1;
   }
   function ocean(left,lo,hi){
-    c.drawImage(foam,left,320,512,130);
     c.fillStyle='#d4fdf099';
     for(let i=0;i<280;i++){
       const x=left+(i*137%512),y=306+(i*57%79);
       if(x<lo-14||x>hi)continue;
       const h=sin(time*2.6+cos(i*8)*4+i);
-      if(h>0)c.fillRect(x,y+sin(i+time)*2,1+h*(y-300)*.116,h*.97);
+      if(h>0&&y<front[round(x/step)]-3)c.fillRect(x,y+sin(i+time)*2,1+h*(y-300)*.116,h*.97);
     }
     if(left===0&&lo<420&&hi>305){
       c.fillStyle="#fffac5";
       for(let i=0;i<150;i++){
         const y=i*.67+305,x=358+sin(i*73)*(y-280)*.39;
         const h=cos(4*time+i);
-        if(y<active[round(x/step)]-2)c.fillRect(x,y,3+h*3,.8+h*.56);
+        if(y<front[round(x/step)]-2)c.fillRect(x,y,3+h*3,.8+h*.56);
       }
     }
   }
@@ -500,7 +537,13 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     if(strip.width!==width)strip.width=width;
     c=strip.getContext('2d');c.setTransform(d,0,0,d,-lo*d,-top*d);
     c.drawImage(sea,0,0,W,H);
+    runup(lo,hi);
     for(let left=floor(lo/512)*512;left<hi;left+=512)ocean(left,lo,hi);
+    // Foam kicks outward at exposed shoulders, behind the solid rock faces.
+    if(lo<640){
+      splash(122,394,1,lo,hi);splash(129,409,-1,lo,hi);splash(162,409,1,lo,hi);
+      splash(461,382,-1,lo,hi);splash(595,402,1,lo,hi);
+    }
     trawler(lo,hi);
     c.drawImage(land,0,0,W,H);
     if(lo<896&&hi>576)harbour();
@@ -508,7 +551,6 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       crab(329,450,0);crab(268,469,4);
       const lamp=max(0,cos(time*1.24))**24;
       if(lamp>.02){c.globalAlpha=lamp;glow(126,205,14,'#fff2adff');c.globalAlpha=1}
-      splash(96,396);splash(146,408);splash(476,389);
     }
     birds(lo,hi);
     if(sphere)sphere.update(strip,lo*d,top*d);
@@ -590,6 +632,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   motion.addEventListener('change',sync);
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
   if(!art)build();
+  mapRocks();
   upload();
   document.body.classList.add('world-rendered');
   resize();sync();

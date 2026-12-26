@@ -35,7 +35,7 @@ const lobbyLaunch = (() => {
   const scene = scenes[world];
   const ring = './lobby-ring.js?v=3', taiwan = './lobby-taiwan.js?v=13';
   const modules = new Map([
-    ['coast', ['./lobby-coast.js?v=5', taiwan]],
+    ['coast', ['./lobby-coast.js?v=6', taiwan]],
     ['hackathon', ['./lobby-hackathon.js?v=3', taiwan]],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
     ['countryside', new URLSearchParams(location.search).get('style') === 'classic'
@@ -104,7 +104,7 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=24">
-<script src="lobby-world.js?v=158" defer></script>
+<script src="lobby-world.js?v=159" defer></script>
 <script src="lobby-ambient.js?v=20" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
