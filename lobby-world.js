@@ -909,7 +909,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=6'), import('./lobby-taiwan.js?v=13')])
+    Promise.all([import('./lobby-coast.js?v=7'), import('./lobby-taiwan.js?v=13')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);

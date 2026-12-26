@@ -582,8 +582,9 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       coverage={time,full:true,center:x};
     }
     else{
-      const lo=(floor((x-half)/32)*32+W)%W;
-      const hi=lo+Math.ceil(half/16)*32+32;
+      const pad=compact?32:0;
+      const lo=(floor((x-half)/32)*32-pad+W)%W;
+      const hi=lo+Math.ceil(half/16)*32+32+2*pad;
       coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2};
       drawSpan(lo,min(hi,W));
       if(hi>W)drawSpan(0,hi-W,strips[1]);
@@ -595,20 +596,57 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       for(let j=-1;j<=1;j++)flat.drawImage(fallback,j*W,0,W,H);
     }
   }
-  let lastFraming;
+  // If a moving phone misses two refresh budgets in a row, prioritize
+  // steering. Keep the source artwork and the DOM at full resolution.
+  let lastFraming,fullWidth,fullHeight,small,compact=false,lastTurn=0,late=0,settle;
+  function resolution(reduced){
+    compact=reduced;
+    const scale=reduced ? .64 : 1;
+    canvas.width=round(fullWidth*scale);
+    canvas.height=round(fullHeight*scale);
+    coverage=null;
+  }
+  function sharpen(){
+    clearTimeout(settle);
+    lastTurn=late=0;
+    if(!compact)return;
+    resolution(false);
+    dirty=false;
+    paint();
+  }
+  function steer(){
+    if(raf && sphere && small && !motion.matches){
+      const now=performance.now(),gap=now-lastTurn;
+      late=lastTurn&&gap>41&&gap<180 ? late+1:0;
+      lastTurn=now;
+      if(compact || late>=2){
+        clearTimeout(settle);
+        settle=setTimeout(sharpen,165);
+      }
+    }
+    if(raf)dirty=true;else paint();
+  }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     const density=min(devicePixelRatio,w<950?1.25:1.4,Math.sqrt(2000000/(w*h)));
     const p=document.querySelector('.feature-poster').getBoundingClientRect();
     framing=w<=660&&h>w?max(-.58,min(.28,(h/2-p.top-scrollY-p.height*.51)/w-.26)):0;
     const width=round(w*density),height=round(h*density);
-    if(canvas.width===width&&canvas.height===height&&lastFraming===framing)return;
+    if(fullWidth===width&&fullHeight===height&&lastFraming===framing)return;
     lastFraming=framing;
-    canvas.width=width;canvas.height=height;paint();
+    fullWidth=width;fullHeight=height;small=w<940;
+    clearTimeout(settle);
+    lastTurn=late=0;
+    resolution(false);paint();
   }
   function tick(now){
+    // Resizing clears WebGL. Switch only in the same callback as its redraw.
+    if(dirty && late>=2 && !compact)resolution(true);
     if(!last){last=now;due=now+1000/30;}
-    if(now>=due-1){
+    // Reproject once between swells, but never reuse a stale or off-axis belt.
+    if(compact && dirty && coverage && coverage.time===time && now-last<96 && !coverage.reused){
+      dirty=false;paint();coverage.reused=true;
+    }else if(now>=due-1){
       time+=min(120,now-last)/1000;
       last=now;due=max(now,due+1000/30);
       dirty=false;paint(true);
@@ -617,6 +655,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   function sync(){
     cancelAnimationFrame(raf);raf=last=due=0;
+    sharpen();
     if(dirty){dirty=false;paint()}
     if(!lost&&!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still'))raf=requestAnimationFrame(tick);
   }
@@ -626,7 +665,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   });
   window.addEventListener('resize',resize);
   new ResizeObserver(resize).observe(document.querySelector('.feature-poster'));
-  document.addEventListener('lobby-view',()=>{if(raf)dirty=true;else paint()});
+  document.addEventListener('lobby-view',steer);
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('pageshow',sync);
   motion.addEventListener('change',sync);
