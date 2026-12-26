@@ -22,6 +22,7 @@ vec3 cameraArc(vec3 f){
   return vec3(0.);
 }
 uniform float uWorkPass;
+uniform vec4 uLeap; // landing XZ, seconds from impact, direction
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
 uniform sampler2D uBark;
@@ -3394,6 +3395,7 @@ void main(){
     uv*=1.+.37*wideFrame;
   }
   if(mode(2.)||mode(7.))uv.x-=.30*wideFrame;
+  if(mode(7.))uv.y-=.086*(1.-wideFrame);
   float t=uTime;
   vec3 origin=vec3(sin(t*.19)*.60,5.,12.+sin(t*.14)*1.25);
   if(mode(0.)){
@@ -3421,7 +3423,7 @@ void main(){
   if(mode(4.))target=vec3(1.4,1.7,-19.);
   if(mode(5.))target=vec3(4.2,4.1,-27.);
   if(mode(6.))target=vec3(0.,8.2,-30.);
-  if(mode(7.))target=vec3(1.70,1.68,-15.);
+  if(mode(7.))target=vec3(3.90,1.68,-15.);
   // Dolly without constantly steering at the landmark. Far clouds retain
   // their direction while nearby facades still move with perspective.
   vec3 eye=mode(3.)?vec3(2.2,3.1,12.):origin;
@@ -3464,7 +3466,18 @@ void main(){
     vec3 far=origin+ray*73.;
     float crown=.88+2.25*noise(far.xz*.21)+.72*noise(far.xz*.68);
     float windbreak=1.-smoothstep(crown-.18,crown+.22,far.y);
+    vec3 sun=normalize(vec3(.19,.059,-1.));
+    float radius=length(ray-sun);
+    sky+=vec3(1.,.56,.16)*(.76*exp(-radius*6.)+1.65*(1.-smoothstep(.026,.032,radius)));
     sky=mix(sky,vec3(.42,.46,.37),windbreak*.82);
+    // Stagger a darker belt of individual crowns in front of the hazy ridge.
+    if(far.y<6.&&far.y>-.45){
+      float grove=noise(far.xz*.094);
+      float leaf=noise(far.xz*1.55+far.y*.32);
+      float h=.55+grove*2.6+leaf*.95+noise(far.xz*4.)*.38;
+      sky=mix(sky,mix(vec3(.10,.19,.14),vec3(.46,.47,.22),leaf),
+              smoothstep(-.45,.99,far.y)*smoothstep(.30,.64,grove)*(1.-smoothstep(h-.12,h+.12,far.y))*.86);
+    }
   }
   if(mode(6.)||mode(2.)||mode(4.)){
     float weight=smoothstep(-.6,-.16,ray.z);
@@ -3772,6 +3785,23 @@ void main(){
           *(1.-smoothstep(.42,1.6,spread))*mix(.32,1.,bandNoise(p.xz*17.+t*.42,pixel*17.));
         vec3 water=mix(vec3(.18,.31,.30),skyWater,.24+.65*fresnel)
           +vec3(.14,.16,.14)*froth;
+        if(pond>0.){
+          // Broken sunlight, dark shallow margins and a turbulent paddle plume.
+          vec3 bounce=reflect(ray,ripple);
+          float glint=length((bounce.xy-vec2(.186,.058))*vec2(1.,.48));
+          water+=vec3(1.,.66,.25)*exp(-glint*17.)*max(0.,-bounce.z)*1.08;
+          water*=.58+.42*smoothstep(.35,1.25,-workWaterEdge(p.xz)+.18*wave);
+          float jet=length((p.xz-PondAerator-vec2(0.,.48))*vec2(.95,1.55));
+          if(jet<1.55)water+=vec3(.60,.74,.70)*(1.-smoothstep(.37,1.53,jet))
+            *(.37+.63*noise(p.xz*9.-vec2(0.,t*6.)));
+          float age=uLeap.z;
+          if(age>=0.&&age<2.5){
+            float r=length(p.xz-uLeap.xy);
+            float pulse=r-age*(1.92-.31*age);
+            float crest=exp(-abs(pulse)*8.)+.53*exp(-abs(pulse+.34)*9.);
+            water+=vec3(.66,.76,.72)*crest*(1.-smoothstep(.08,2.5,age));
+          }
+        }
         col=mix(col,water,pond);
         col=mix(col,skyWater,puddles*(1.-pond)*(.20+.42*fresnel));
       }
@@ -3908,6 +3938,58 @@ void main(){
       float aa=max(.012,d*max(1.,.83/aspect)/uSize.y);
       float wire=1.-smoothstep(.0,aa,abs(dist)-.009);
       col=mix(col,vec3(.105,.12,.14),wire*min(.85,.034/aa));
+    }
+  }
+  // Local vertical sections, depth tested against the truck, berm and floats.
+  if(mode(7.)&&ray.z<-.2){
+    float lens=max(1.,.83/aspect)/uSize.y;
+    // Broken clumps along the front lip of the bund, below the sightline to the fish.
+    float bank=(-10.1-origin.z)/ray.z;
+    vec2 grass=origin.xy+ray.xy*bank;
+    if(grass.x>6.85&&grass.x<19.1&&grass.y>.74&&grass.y<1.96&&
+       (id==0.||depth>bank-.28)){
+      float base=workBase(vec2(grass.x,-10.1))-.07;
+      float y=grass.y-base;
+      float tuft=noise(vec2(grass.x*1.34,7.));
+      float blade=grass.x*8.+y*(1.15*sin(t*1.6+grass.x)+2.2*sin(grass.x*7.));
+      float seed=hash(vec2(floor(blade),3.));
+      float height=(.24+.51*seed)*smoothstep(.26,.82,tuft);
+      float alpha=(1.-smoothstep(height-.08,height+.02,y))*smoothstep(-.02,.08,y)
+         *(1.-smoothstep(.04,.46,abs(fract(blade)-.5)+y*.25));
+      col=mix(col,mix(vec3(.12,.21,.06),vec3(.82,.75,.27),seed*y*1.62),alpha);
+    }
+    float d=(PondAerator.y-origin.z)/ray.z;
+    vec2 q=origin.xy+ray.xy*d-vec2(PondAerator.x,.11);
+    if(abs(q.x)<1.22&&q.y>0.&&q.y<1.25&&(id==0.||depth>d-.18)){
+      float jet=.34+.22*cos(t*PaddleSpeed*4.-q.y*4.);
+      float mist=noise(q*vec2(13.,9.)-vec2(0.,t*6.));
+      float foam=(1.-smoothstep(.58,.96,abs(q.x)))*(1.-smoothstep(.06,.56+jet,q.y));
+      col=mix(col,vec3(.94,1.,.96),foam*smoothstep(.16,.79,mist)*.89);
+    }
+    float age=uLeap.z;
+    if(age>=-.74&&age<.62){
+      d=(uLeap.y-origin.z)/ray.z;
+      q=origin.xy+ray.xy*d-vec2(uLeap.x,.11);
+      q.x*=uLeap.w;
+      if(abs(q.x)<2.1&&q.y>0.&&q.y<1.5&&(id==0.||depth>d-.15)){
+        float aa=d*lens*.72;
+        if(age<0.){
+          float a=1.+age/.74;
+          vec2 axis=normalize(vec2(1.56,4.*(1.-2.*a)));
+          vec2 body=q-vec2((a-1.)*1.56,4.*a*(1.-a));
+          vec2 b=vec2(dot(body,axis),dot(body,vec2(-axis.y,axis.x)));
+          float fish=length(b*vec2(.39,1.))-.119;
+          float tail=max(abs(b.x+.325)-.105,abs(b.y+.05*sin(36.*age))+.56*(b.x+.22)-.033);
+          vec3 scales=mix(vec3(.91,.88,.63),vec3(.055,.19,.20),smoothstep(-.066,.051,b.y));
+          col=mix(col,scales,1.-smoothstep(-aa,aa,min(fish,tail)));
+        }else{
+          float arc=age*(.62-age)*7.;
+          float spray=abs(abs(q.x)-age*1.45)+abs(q.y-arc*.59)*.49;
+          float drop=noise(q*15.-vec2(0.,age*13.));
+          col=mix(col,vec3(1.,.99,.84),(1.-smoothstep(.04,.42,spray))*
+            smoothstep(.14,.60,drop)*(1.-smoothstep(.18,.62,age)));
+        }
+      }
     }
   }
   if((mode(4.)&&abs(ray.z)>.12)||(mode(7.)&&ray.z<-.18)){

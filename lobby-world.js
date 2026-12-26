@@ -580,9 +580,24 @@
     const pitch = gl.getUniformLocation(program, 'uPitch');
     const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
-    // Only the loader clock rests. Each integer is a parked empty bucket;
-    // after the last pass the clock counts seconds for the truck departure.
     const workPass = world === 7 && gl.getUniformLocation(program, 'uWorkPass');
+    // X, Z, and landing time. Keep all splash rings clear of the bund.
+    const leap = workPass && gl.getUniformLocation(program, 'uLeap');
+    const landings = [[9.7,-14.6,2.8],[14.5,-19,8.9],[11.8,-28,16.2],
+      [10.6,-17.6,20.4],[16,-25,29.8],[9.3,-15.2,36.1]];
+    let lastPondTime = resumeAt;
+    function drawLeap(t, still) {
+      const clock = t % 43;
+      const [x,z,at] = landings.find(point => clock < point[2]+2.5) || landings[landings.length-1];
+      const age = clock-at;
+      gl.uniform4f(leap, x, z, age, x < 12 ? 1 : -1);
+      if (!still && age >= 0 && age < .14 && t-lastPondTime > age) {
+        const side = Math.sin(Math.atan2(x-5.6-.52*Math.sin(t*.19),6.2-z)+.08);
+        document.dispatchEvent(new CustomEvent('pond-leap',{detail:side}));
+      }
+      lastPondTime = t;
+    }
+    // Only the loader rests between passes. After pass three the truck leaves.
     function loaderClock(t) {
       if (t < 14) return Math.min(1, t / 8);
       if (t < 34) return 1 + Math.min(1, (t - 14) / 9.5);
@@ -748,7 +763,10 @@
       gl.uniform1f(pitch, tilt);
       gl.uniform1f(time, elapsed);
       const pass = workPass && loaderClock(elapsed);
-      if (workPass) gl.uniform1f(workPass, pass);
+      if (workPass) {
+        gl.uniform1f(workPass, pass);
+        drawLeap(elapsed, still);
+      }
       if (traffic) {
         stripTraffic(elapsed, traffic.positions, traffic.braking);
         // Only inbound lanes; z increases towards the camera at z=12.
@@ -939,7 +957,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=128', scriptURL))
+  fetch(new URL('lobby-world.frag?v=129', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

@@ -266,17 +266,20 @@
 
     function worksite() {
       // Isolated plops and reeds; no surf-like continuous water.
-      let nextCall = 0, firstRipple = true;
+      const splash = ({detail:side}) => {
+        if (document.hidden || ctx.state !== 'running') return;
+        const t = ctx.currentTime;
+        event(wave(365), t, .21, .13, .006, 760, side);
+        event(band(1450, .8), t+.018, .24, .19, .012, 380, side);
+        for (const delay of [.13,.26])
+          event(wave(random(560,850)), t+delay, .1, .04, .004, 1150, side);
+      };
+      document.addEventListener('pond-leap',splash);
+      const release = releaseScene;
+      releaseScene = () => { release(); document.removeEventListener('pond-leap',splash); };
+      let nextCall = 0;
       repeat(2.1, 6.8, t => {
-        const shore = random(-.4, .4);
-        if (firstRipple || Math.random()<.48) {
-          firstRipple = false;
-          // Water breaks the surface, followed by two smaller ripples.
-          event(wave(365), t, .23, .135, .008, 760, shore);
-          event(band(1450, .8), t+.06, .18, .18, .02, 380, shore);
-          for (const delay of [.32,.55]) event(wave(random(560,850)), t+delay, .13, .058, .004, 1150);
-        }
-
+        const shore = random(.18, .53);
         const drops = Math.floor(random(2, 8));
         for (let i = 0; i < drops; i++) {
           const hz = random(440, 1220);
