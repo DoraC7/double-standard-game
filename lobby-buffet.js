@@ -47,19 +47,25 @@ export function back(a,q){
     oval('#1a112678',65,90,58,7);
     box('#46313b',59,30,12,58);
     oval('#bd905b',65,86,33,5);
-    box('#d6ad85',9,21,112,15,6);
-    oval('#c49a82',65,32,56,13);
+    box('#885636',9,21,112,15,6);
+    oval('#66432e',65,32,56,13);
     oval('#fff0cf',65,21,56,16);
-    oval('#9a5f43',65,21,49,13);
+    oval('#c18350',65,21,48,13);
   });
-  counters[q]=a.layer(465,108,()=>{
+  counters[q]=a.layer(398,132,()=>{
     a.ctx().translate(0,-300);
-    box(grad(312,90,'#bd8455','#58362b','#30212b'),0,312,465,96);
-    box('#ffca85',0,314,465,3);
+    // The stone top, end panel and feet all end behind the aisle.
+    path('#3b2d31',[52,358,370,358,370,425,52,425]);
+    for(let i=0;i<25;i++)box('#925940',54+i*13,369,8,47);
+    path('#49313a',[370,358,393,336,393,403,370,425]);
+    path('#ac7d57',[52,311,393,311,370,360,52,360]);
+    path(grad(310,52,'#69463a','#493339','#855743'),[52,311,391,311,368,357,52,357]);
+    path('#ffe3a0',[52,359,369,359,393,311],3);
+    box('#241d28',52,362,317,6);
+    box('#f1ab61',52,367,317,2);
+    box('#211924',52,417,318,8);
     box('#343041',52,315,137,27,5);box('#766e67',52,324,133,13,2);
-    for(const x of [91,171]){
-      for(let i=0;i<6;i++)oval(i%2?'#b4a8a5':'#f9eddd',x,381-4*i,37,8);
-    }
+    for(let i=0;i<4;i++)oval(i%2?'#b4a8a5':'#f9eddd',76,349-i*2.4,21,5);
     if(!q){
       box('#181a27',198,309,128,34,6);
       for(let i=0;i<10;i++)path('#685658',[202+i*11,340,214+i*11,311],2);
@@ -86,15 +92,22 @@ export function back(a,q){
     box('#28172d',x-2,0,4,155);path('#ca8150',[x-13,125,x+13,125,x+40,166,x-40,166]);
     oval('#fff4ca',x,165,40,6);glow('#ffb94999',x,176,94);
   }
-  box('#2e2430',0,311,640,145);box('#cd945f',0,413,640,4);
-  for(let i=0;i<53;i++)box('#754b36',i*12,421,4,34);
-  for(let i=0;i<8;i++)path('#ffdfab40',[i*80,456,i*130-180,680],2);
+  box('#342131',0,311,640,66);
+  // Continuous tiled floor, visible between the kitchen and the banquette.
+  box(grad(377,303,'#876450','#be9470','#573947',floor),0,377,640,303);
+  for(const y of [379,400,430,470,525,602])path('#ffe2b64a',[0,y,640,y],1.5);
+  for(let i=0;i<=10;i++)path('#3e27394f',[i*64,377,i*100-180,680],1.4);
+  path('#24162264',[0,420,318,420,345,435,0,435]);
   a.ctx().translate(-inset,0);
   box('#4b3031',52,206,145,106);box('#1c1a2a',62,214,125,98);
   box('#f3ab64',62,213,125,4);box('#ac7957',53,310,138,4);
   for(let x=70;x<185;x+=28)box('#42333c',x,221,22,83);
-  // Open dining alcove, with the chair behind the diner.
-  box('#251b29',465,181,175+inset,275);
+  // Recessed window bay. Keep an open passage between x=393 and 485.
+  box('#251b29',465,181,175+inset,196);
+  box('#79503a',393,211,72,165);
+  for(let j=0;j<6;j++)box('#593837',394+j*12,211,5,165);
+  box('#382435',393,369,72,8);
+  box('#ffdc99',421,251,14,30,6);glow('#ffd7936b',428,265,44);
   box(grad(188,140,'#343664','#dc8864','#f6cc89'),475,188,155+inset,140);
   for(let i=0;i<16;i++){
     const h=26+rand()*62;
@@ -103,8 +116,18 @@ export function back(a,q){
   }
   for(const x of [475,549,627,679])box('#4f3434',x,181,4,149);
   box('#985539',465,330,175+inset,6);
-  for(const x of [497,539])box('#ad6848',x,418,6,40);
-  box('#934431',489,362,12,62,5);box('#c0653e',491,412,60,12,5);
+  // Upholstered wall bench, not a freestanding chair in the walking path.
+  path('#382e3988',[472,435,689,435,689,494,462,494]);
+  path('#30494a',[490,380,677,380,691,490,465,490]);
+  for(const y of [403,430,460,486])path('#e4c78955',[488-(y-380)*.2,y,675+(y-380)*.1,y],2);
+  box('#271b26',483,416,190,34,5);
+  box('#224044',483,342,190,83,9);
+  for(let i=0;i<7;i++)box(grad(348,69,'#477779','#234449'),487+i*26,347,24,70,6);
+  box('#3e6b69',479,412,199,20,7);box('#7da29a',483,414,190,3,2);
+  box('#af7342',481,432,194,5,2);
+  oval('#172a2a88',584,474,91,10);
+  box('#e5b967',649,306,3,29);oval('#cc9c63',650,334,9,2);
+  path('#ffdf9c',[641,296,659,296,666,316,634,316]);glow('#ffdf9050',650,315,38);
 }
 
 const ramp=n=>Math.min(1,Math.max(0,n));
@@ -139,11 +162,13 @@ export function service(q,t){
   const distance=105*(travel+leave),stride=distance*Math.PI/35;
   const sit=ease((u-setDown)/.85)-ease((u-15.25)/.86);
   const table=ease((u-8.68)/.27)-ease((u-16.12)/.55);
-  const bob=-3*Math.sin(stride)**2+sit*23;
+  // The diner walks diagonally from the rear counter to the nearer table.
+  const depth=20*(1-travel+leave);
+  const bob=depth-3*Math.sin(stride)**2+sit*16;
   const bite=ramp((u-firstBite)/(3*biteTime))*3,age=bite%1;
   const eat=ease(age/.36)-ease((age-.50)/.35);
   const taken=Math.ceil(bite);
-  const px=x-63+119*turn,py=366+bob-23*sit-9*Math.sin(Math.PI*turn)+19*table;
+  const px=x-63+119*turn,py=366+bob-16*sit-9*Math.sin(Math.PI*turn)+19*table;
   // Load one piece per trip. A piece belongs to the board, the tongs
   // or the guest, never two of those at once.
   const stocking=u>=7;
@@ -155,17 +180,17 @@ export function service(q,t){
   const open=ease((u-8.18)/.88)-ease((u-13.74)/.99);
   const chef=220+55*(ease((u-2.12)/3.1)-ease((u-5.7)/1.23))
     +.18*(toolX-259)-41*(ease((u-7.65)/1.65)-ease((u-13.5)/1.45));
-  return {u,x,bob,px,py,turn,stride,sit,table,eat,taken,age,toolX,toolY,
+  return {u,x,depth,bob,px,py,turn,stride,sit,table,eat,taken,age,toolX,toolY,
     chef,trayX,open,stocking,restocked,delivered,carrying,jaws};
 }
 function riseAcross(t){return ease((t-.13)/.73)}
 function guest(a,q,g){
   const {at,box,oval,path,grad}=a;
-  const {x,bob,stride,turn,px,py,sit,eat,taken,age}=g;
+  const {x,depth,bob,stride,turn,px,py,sit,eat,taken,age}=g;
   const shirt=['#328888','#cc5e49','#5575bb','#a35276'][q];
   const skin=['#f8bd90','#d4926b','#edac75','#ffcea7'][q];
   const face=2*turn-1;
-  oval('#120c1f69',x,459,41,7);
+  oval('#120c1f69',x,459+depth,41,7);
   for(const k of [-1,1]){
     // At each half-stride one shoe stays planted. Swing only the opposite shoe.
     const step=stride/Math.PI, n=Math.min(5,Math.floor(step)), phase=step-n;
@@ -176,10 +201,10 @@ function guest(a,q,g){
       ?mix(n===0?521:anchor(n-1),n===5?521:anchor(n+1),ease(phase))
       :anchor(n));
     const foot=455-(moving?9*Math.sin(Math.PI*phase):0);
-    path('#222038',[x+9*k,391+bob,mix(x+9*k,toe,.52)+face*(4+(455-foot)*.56)+sit*17,423,toe,foot],15);
-    path('#e5dad2',[toe-4*face,foot,toe+11*face,foot],7);
+    const ground=20*(toe-10*k-416)/105;
+    path('#222038',[x+9*k,391+bob,mix(x+9*k,toe,.52)+face*(4+(455-foot)*.56)+sit*17,423+depth,toe,foot+ground],15);
+    path('#e5dad2',[toe-4*face,foot+ground,toe+11*face,foot+ground],7);
   }
-  tables[q](512,364);
   at(x,0,1,()=>{
     const hair=['#342233','#251f29','#48303c','#271e24'][q];
     if(q%2===0)oval(hair,-face*14,313+bob,16,30);
@@ -193,13 +218,16 @@ function guest(a,q,g){
     oval(skin,face*22,312+bob,4,3);
     path('#963b39',[face*11,318+bob,face*15,320+bob,face*18,318+bob],1.6);
   });
+  // Table rim in front of the lap, behind the arms and plate.
+  tables[q](512,384);
   // Set the plate down before sitting. The fork lifts one portion at a time.
   const piece=px-20+20*(Math.max(0,taken-1)+(taken<3?ease((age-.85)/.15):0));
   const tipX=mix(piece,x+17,eat),tipY=mix(py-8,318+bob,eat);
   for(const k of [-1,1]){
     const reach=k===-1?sit:0;
-    const palm=mix(px+19*k,tipX+10,reach),handY=mix(py+7,tipY+12,reach);
-    const elbow=x+k*16+face*28;
+    const palm=mix(px+19*k,tipX+10,reach)-sit*(k===1?32:0);
+    const handY=mix(py+7,tipY+12,reach)+sit*(k===1?7:0);
+    const elbow=x+k*16+face*28-sit*(k===1?17:0);
     path(skin,[elbow,374+bob,palm,handY],12);
     path(shirt,[x+16*k,341+bob,elbow,373+bob],17);
     oval(skin,palm,handY,10,7);

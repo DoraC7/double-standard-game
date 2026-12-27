@@ -307,58 +307,89 @@ export function exchange(u,k,side){
   const lag=(k+1)*.025+(side+1)*.017;
   return {off:clamp((u-1.03-lag)/.43),on:clamp((u-1.59-lag)/.47)};
 }
-// The idle pose is identical between stops, including the parked tyres.
-// Keep the two sides separate so passing cars remain correctly occluded.
+// Solve a bent elbow from a shoulder and glove. The two rigid links are
+// in projected drawing units. The worker steps in rather than stretching.
+export function arm(sx,sy,wx,wy,bend){
+  const dx=wx-sx,dy=wy-sy,d=Math.hypot(dx,dy);
+  const upper=13,lower=12;
+  const along=(d*d+upper*upper-lower*lower)/(2*d);
+  const across=bend*Math.sqrt(Math.max(0,upper*upper-along*along));
+  return [sx,sy,sx+(dx*along-dy*across)/d,sy+(dy*along+dx*across)/d,wx,wy];
+}
+export function crewPose(d,k,side){
+  const {u,crew,lift}=d,{off,on}=exchange(u,k,side);
+  const {x,y,newX,newY}=tyrePose(k,side,off,on);
+  const hx=320+x,hy=pit+y-6*lift;
+  // Stage the spare before the stop. The removed set rolls back to the
+  // outer rack; the next approach starts at exactly that same spot.
+  const spare=on===0,stage=spare?1:ease((u-14.35)/1.18);
+  const idle=side>0?84:49;
+  const rackX=hx+k*(44-84*stage),oldRackX=spare?hx+k*44:rackX,rackY=hy+side*(idle+(40-idle)*crew);
+  const clear=ease((u-1.04)/.26)-ease((u-1.82)/.28);
+  const working=crew*(1-clear);
+  const gunX=hx+k*(72*(1-crew)+19*crew+53*clear);
+  const gunY=hy+side*(idle*(1-crew)+19*crew+14*clear);
+  const driving=on>0&&u<2.5;
+  const release=ease((u-2.15)/.23);
+  const handsX=driving?320+newX:rackX,handsY=driving?pit+newY-6*lift:rackY;
+  const withdraw=u<3?release:1;
+  const restX=hx-k*40,restY=rackY;
+  const tyreX=handsX+(restX-handsX)*withdraw,tyreY=handsY+(restY-handsY)*withdraw;
+  return {hx,hy,rackX,oldRackX,rackY,off,on,working,gunX,gunY,tyreX,tyreY};
+}
+function worker(a,side,color,x,y,lean,spread,crouch){
+  const {oval,box,path}=a;
+  const cx=x+lean,cy=y+side*(19-5*crouch);
+  oval('#07152572',cx+3,cy+9,21,8);
+  for(const sign of [-1,1]){
+    const knee=cx+sign*(14+crouch*2);
+    path('#151e2f',[cx+sign*7,cy+5,knee,cy+8,cx+sign*10,cy+14],8);
+    oval('#070e1b',cx+sign*10,cy+14,5,3);
+  }
+  box(color,cx-13,cy-9,26,20,6);
+  box('#ece1c5',cx-11,cy+side*5,22,2);
+  for(const sign of [-1,1]){
+    const points=arm(cx+sign*9,cy,x+sign*spread,y,side*sign);
+    path('#131f32',points,8);
+    path(color,points,6);
+    oval('#cbd4d7',points[2],points[3],3.4,2.6);
+    oval('#0a1222',points[4],points[5],4.4,4);
+  }
+  const head=cy-10+2*crouch;
+  oval('#131c2e',cx,head,11,10);
+  oval('#384256',cx,head-2,9,7);
+  box('#80cee8',cx-8,head-side*4-2,16,4,2);
+  box('#cfe9f5',cx-5,head-side*4-2,7,1);
+}
+// Cache only completely stationary poses. Keep the two rows separate
+// so the car can occlude the far crew.
 const waiting=new Map();
 function mechanics(a,side,d){
-  if(d.u<3||d.u>14.9)return paintCrew(a,side,d);
-  const y=side<0?280:440,key=d.num+side+d.rim;
+  if(d.u<3||d.u>14.35)return paintCrew(a,side,d);
+  const y=side<0?264:446,key=d.num+side+d.rim;
   if(!waiting.has(key)){
-    waiting.set(key,a.layer(364,100,()=>{
-      a.ctx().translate(-138,-y);
+    waiting.set(key,a.layer(360,108,()=>{
+      a.ctx().translate(-140,-y);
       paintCrew(a,side,d);
     }));
   }
-  waiting.get(key)(138,y);
+  waiting.get(key)(140,y);
 }
-function paintCrew(a,side,{crew,u,rim,fresh,lift,color}){
-  const {at,path,oval,box}=a;
+function paintCrew(a,side,d){
+  const {path,oval}=a;
   for(const k of [-1,1]){
-    const {off,on}=exchange(u,k,side);
-    const {x,y,newX,newY}=tyrePose(k,side,off,on);
-    const cx=320+x+k*(36+32*(1-crew)),cy=pit+y+side*(47+(side===1?37:2)*(1-crew))-6*lift;
-    at(cx,cy,side<0?.65:.78,()=>{
-      oval('#0b15298a',0,17,31,7);
-      path('#151e2f',[-21,14,-14,0,9,0,19,14],13);
-      box(color,-17,-36,35,37,8);box('#ffede4',-15,-23,31,5);
-      oval('#222b3b',6,-43,18);box('#8ed3ea',2,-47,20,9,4);
-      path('#101927',[14,-6,4,12,-23,14,-55,17],3);
-    },k===1);
-    // The wheel gun is clear before the jack comes down.
-    const toolX=cx-k*(14+22*crew),toolY=cy-side*crew*47;
-    path(color,[cx-k*9,cy-21,cx-k*16,cy-6,toolX+k*10,toolY],9);
-    path('#94aaba',[toolX+k*12,toolY,toolX,toolY],6);
-    oval('#151d2e',toolX+k*12,toolY,5);
-    const heldX=cx-k*76*crew,heldY=cy-side*7*crew;
-    // A second crew member guides the replacement to this hub, then
-    // pulls back. Hands and tyre use the same pose at the hand-off.
-    const carrierX=320+x+k*(38-78*crew),carrierY=cy+side*(side<0?6:15);
-    // In the next approach the parked set is the spare, not the car's hub.
-    const atRack=on===0||u>=3;
-    const gripX=atRack?heldX:320+newX;
-    const gripY=atRack?heldY:pit+newY-6*lift;
-    const release=ease((u-2.15)/.15)-ease((u-14.9)/.72);
-    const gx=gripX+(carrierX-gripX)*release,gy=gripY+(cy-gripY)*release;
-    oval('#10152077',carrierX,carrierY+9,18,5);
-    path('#131c2c',[carrierX-10,carrierY+7,carrierX,carrierY,carrierX+10,carrierY+7],7);
-    box(color,carrierX-11,carrierY-17,22,26,6);
-    oval('#162336',carrierX,carrierY-21,12);
-    box('#9addec',carrierX-9,carrierY-23,18,6,3);
-    path(color,[carrierX,carrierY-8,(carrierX+gx)/2,gy-17,gx,gy-9],8);
-    oval('#182130',gx,gy-9,6);
-
-    if(on===0)wheel(a,heldX,heldY,0,k*crew,widthFor(k),fresh);
-    if(off===1)wheel(a,cx+k*8*crew,heldY,0,k*crew,widthFor(k),rim);
+    const p=crewPose(d,k,side);
+    const {gunX,gunY,working,rackX,rackY,tyreX,tyreY}=p;
+    worker(a,side,d.color,gunX,gunY,k*6,5,working);
+    // A fixed-length angled driver puts its socket on the wheel nut.
+    const angle=Math.PI/4+(1-working)*.86;
+    const tipX=gunX-k*19*Math.SQRT2*Math.cos(angle),tipY=gunY-side*19*Math.SQRT2*Math.sin(angle);
+    path('#111827',[gunX,gunY,tipX,tipY],6);
+    path('#b3c1d3',[gunX,gunY,tipX,tipY],3);
+    oval('#172134',tipX,tipY,4);
+    worker(a,side,d.color,tyreX-k*5,tyreY+side*10,-k*3,10,d.crew);
+    if(p.on===0)wheel(a,rackX,rackY,0,k*d.crew,widthFor(k),d.fresh);
+    if(p.off===1)wheel(a,p.oldRackX,rackY,0,k*d.crew,widthFor(k),d.rim);
   }
 }
 export function field(t,team){
