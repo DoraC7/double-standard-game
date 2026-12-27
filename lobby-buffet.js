@@ -3,11 +3,14 @@ export const sky='#29182a',floor='#332335',accent='#ffdc91',pad=12;
 const inset=52;
 const cycle=18,offset=[0,4,9.7,14];
 const arrivals=[3.05,4.36,5.67],refills=[10.56,12.11,13.66];
-const handoff=arrivals[2],setDown=8.95,firstBite=10.2,biteTime=1.6;
+const handoff=arrivals[2],setDown=8.95;
+// Times are local to each table. The final mark is when the utensil rests.
+const bites=[[10.14,11.96,13.39,14.98],[10.32,11.76,13.47,14.94],
+  [10.07,11.58,13.52,15.01],[10.23,11.88,13.27,14.97]];
 export const cues=[[cycle,1.35,'flame',259-inset],...offset.flatMap((dt,q)=>
-  [...arrivals,setDown,firstBite+biteTime,firstBite+2*biteTime,16.12].map(at=>
+  [...arrivals,setDown,bites[q][1],bites[q][2],16.12].map(at=>
     [cycle,(at+cycle-dt)%cycle,'plate',q*640+(at<=handoff?353:577)-inset]))];
-// Three separate portions: what leaves on the fork is no longer on the plate.
+// Three separate portions: what leaves on the utensil is no longer on the plate.
 function portion({oval,path,box},q,i){
   if(q===0){
     path('#60271c',[-10,-12,-4,-21,9,-17,8,1,-9,3]);
@@ -42,7 +45,11 @@ export function back(a,q){
   plates[q]=a.layer(100,32,()=>{
     oval('#513a3a77',50,17,46,14);oval('#ffeed8',50,13,45,13);oval('#dbc7af',50,13,37,9);
   });
-  servings[q]=[0,1,2].map(i=>a.layer(28,44,()=>{a.ctx().translate(14,36);portion(a,q,i)}));
+  servings[q]=[0,1,2].map(i=>a.layer(28,44,()=>{
+    const c=a.ctx(),size=[.91,.78,.73,.91][q];
+    c.translate(14,36);c.scale(size,size);
+    portion(a,q,i);
+  }));
   tables[q]=a.layer(124,110,()=>{
     oval('#1a112678',65,90,58,7);
     box('#46313b',59,30,12,58);
@@ -166,10 +173,10 @@ export function service(q,t){
   // The diner walks diagonally from the rear counter to the nearer table.
   const depth=20*(1-travel+leave);
   const bob=depth-3*Math.sin(stride)**2+sit*16;
-  const bite=Math.min(3,Math.max(0,(u-firstBite)/biteTime));
-  const index=Math.min(2,Math.floor(bite)),age=bite-index;
+  const times=bites[q],index=Number(u>=times[1])+Number(u>=times[2]);
+  const age=ramp((u-times[index])/(times[index+1]-times[index]));
   const eat=ease(age/.36)-ease((age-.52)/.45);
-  const taken=Math.ceil(bite);
+  const taken=index+Number(age>0);
   const px=x-63+119*turn,py=366+bob-16*sit-9*Math.sin(Math.PI*turn)+19*table;
   // Load one piece per trip. A piece belongs to the board, the tongs
   // or the guest, never two of those at once.
@@ -181,41 +188,53 @@ export function service(q,t){
   const trayX=-5+143*(ease((u-6.25)/1.65)-ease((u-14.97)/1.65));
   const open=ease((u-8.18)/.88)-ease((u-13.74)/.99);
   // Follow the work with the torso; the wrist rotates a rigid pair of tongs.
-  const chef=218+.5*(toolX-259)+19*(ease((u-1.85)/.9)-ease((u-5.7)/.91));
+  // Take a stance for each tray instead of skating with every return.
+  const serve=ease((u-1.76)/.95)-ease((u-5.75)/1.12);
+  const cross=ease((u-2.78)/2.9)-ease((u-5.75)/1.12);
+  const prep=ease((u-7.7)/1.6)-ease((u-13.56)/1.35);
+  const chef=218+40*serve+21*cross-27*prep+.17*(toolX-259);
   const angle=-.76+1.58*ease((toolX-157)/112);
   const gripX=toolX-43*Math.sin(angle);
   // Tilt the tool into depth when passing back over the hot plate.
   const gripY=Math.max(276,toolY-9-43*Math.cos(angle));
   const server=joint(chef+15,280+1.5*Math.sin(t*3.3+q+1),gripX,gripY,1,18);
-  // Leave the fork on the table until seated. Between bites return to
-  // the NEXT piece, not the previous one. The last return parks the fork.
+  // Leave the utensil on the table until seated. Between bites return to
+  // the NEXT piece, not the previous one. The last return parks the utensil.
   const hold=ease((u-9.27)/.36)-ease((u-15.04)/.45);
-  const ready=ease((u-9.63)/.57);
+  const ready=ease((u-9.63)/(times[0]-9.63));
   const nod=ease((age-.15)/.21)-ease((age-.51)/.29);
-  const chew=ease((age-.36)/.09)-ease((age-.5)/.09);
+  const chew=ease((age-.31)/.06)-ease((age-.45)/.07);
+  const jaw=(ease((age-.49)/.1)-ease((age-.85)/.14))*(1-Math.cos((age-.49)*Math.PI*9));
+  const glance=sit*(1-ease((age-.21)/.14)+ease((age-.63)/.23));
   const mouthX=x+18+7*nod,mouthY=318+bob+5*nod;
-  const restX=568,restY=416;
+  const restX=573,restY=415;
   const current=px+(index-1)*20;
   const returning=ease((age-.52)/.45);
   const destX=index===2?restX:current+20,destY=index===2?restY:py-8;
   const baseX=mix(mix(restX,current,ready),destX,returning);
   const baseY=mix(mix(restY,py-8,ready),destY,returning);
-  const tipX=mix(baseX,mouthX,eat);
-  const tipY=mix(baseY,mouthY,eat)-12*Math.sin(Math.PI*eat)-9*Math.sin(Math.PI*ready);
-  const tilt=2.98-2.27*eat;
-  const forkX=tipX+23*Math.cos(tilt),forkY=tipY+23*Math.sin(tilt);
+  const arc=Math.sin(Math.PI*eat);
+  const tipX=mix(baseX,mouthX,eat)+arc*(age<.52?2:-3);
+  const tipY=mix(baseY,mouthY,eat)-(10+index)*arc-9*Math.sin(Math.PI*ready);
+  // Rotate through depth: the projected handle shortens as it turns
+  // toward the viewer. The food never pivots around the wrist.
+  const length=[24,24,22,29][q];
+  const forkX=tipX+length*mix(-.98,.78,eat);
+  const forkY=tipY+length*mix(-.18,.52,eat)+12*arc;
+  const pinch=(ease((u-9.63)/(times[0]-9.63))*(1-ease((u-times[0]+.16)/.16)))
+    +(ease((age-.45)/.15)-ease((age-.87)/.13));
   const face=turn*2-1;
   const hands=[-1,1].map(k=>{
     // Grip the underside, not the food. The far arm is foreshortened.
     const carryX=px-24*face+k*(27-15*face*face);
     const wx=mix(carryX,k<0?forkX:552,k<0?hold:sit);
     const wy=mix(py+7-3*k*face,k<0?forkY:393,k<0?hold:sit);
-    const sx=x+k*(17-10*face*face)+nod*4;
+    const sx=x+k*(17-10*face*face)+nod*4+3*glance;
     return joint(sx,341+bob,wx,wy,k,17+6*k*face,k<0?eat:0);
   });
   return {u,x,depth,bob,px,py,turn,stride,sit,table,eat,taken,age,toolX,toolY,
     chef,trayX,open,stocking,restocked,delivered,carrying,jaws,server,hands,
-    index,hold,tipX,tipY,forkX,forkY,nod,chew};
+    index,hold,tipX,tipY,forkX,forkY,nod,chew,jaw,glance,pinch,length};
 }
 // Two fixed 33-unit segments. Bend down and out in 3D, then project;
 // the near and far elbows keep their sides through the diner's turn.
@@ -233,7 +252,7 @@ function sleeve(a,j,color,skin){
   path(color,[ex,ey,mix(ex,wx,.28),mix(ey,wy,.28)],13);
   oval(skin,wx,wy,7,5.5);
 }
-function riseAcross(t){return ease((t-.13)/.73)}
+function riseAcross(t){return t*.75+.25*ease((t-.09)/.82)}
 function guest(a,q,g){
   const {at,box,oval,path,grad}=a;
   const {x,depth,bob,stride,turn,px,py,sit,taken,age}=g;
@@ -264,13 +283,15 @@ function guest(a,q,g){
     box(grad(330,66,shirt,shirt,'#23364b'),-24,329+bob,48,68,12);
     path('#ffffff45',[-15,337+bob,-3,345+bob,15,333+bob],2);
     box(skin,-8+4*g.nod,316+bob,16,18,4);
-    at(7*g.nod,5*g.nod,1,()=>{
+    at(7*g.nod+2*g.glance,5*g.nod+g.glance,1,()=>{
+      const blink=1-Math.pow(Math.max(0,Math.cos(g.u*Math.PI*.51+q)),160);
       oval(skin,face*4,305+bob,20,24);
       oval(hair,-face*2,291+bob,22,15);
       oval(hair,-face*15,304+bob,8*Math.abs(face),16);
-      for(const side of [-1,1])if(face*side>-.55)oval('#272337',face*9+6*side,307+bob,2,3);
+      for(const side of [-1,1])if(face*side>-.55)oval('#272337',face*9+6*side,307+bob+2*g.glance,2,.6+2.4*blink);
       oval(skin,face*22,312+bob,4,3);
-      path('#963b39',[face*15-4,318+bob,face*15,320+bob+g.chew,face*15+4,318+bob],1.6);
+      const lip=318+bob+g.jaw;
+      path('#963b39',[face*15-4,lip,face*15,lip+2+g.chew,face*15+4,lip],1.6);
       if(g.chew)oval('#742b32',16,318+bob,4,3*g.chew);
     });
   });
@@ -283,16 +304,30 @@ function guest(a,q,g){
   // Table rim in front of the lap, behind the arms and plate.
   tables[q](512,384);
   const {tipX,tipY,forkX,forkY,index,hold}=g;
+  if(g.table)oval('#49261455',px+1,py+5,45*g.table,12*g.table);
   plates[q](px-50,py-13);
+  for(let i=taken;i<g.delivered;i++)oval('#66311766',px+20*(i-1),py+1,10,3);
+  if(age>0&&age<.16)oval('#66311766',px+20*(index-1),py+1,10*(1-ease(age/.16)),3);
   food(q,px,py,taken,g.delivered);
-  // A continuous handle and three tines, with the grip behind the tips.
-  const dx=(forkX-tipX)/23,dy=(forkY-tipY)/23;
-  const metal='#edf2f2';
-  path('#616674',[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],4);
-  path(metal,[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],2);
-  for(const k of [-2,0,2])path(metal,[tipX-k*dy,tipY+k*dx,tipX+7*dx,tipY+7*dy],1.6);
+  // Draw the utensil through the grip. The chopsticks meet at the
+  // fingers and open only after letting go of the sushi.
+  const dx=(forkX-tipX)/g.length,dy=(forkY-tipY)/g.length;
+  if(q===3){
+    for(const k of [-1,1]){
+      const gap=k*(3+5*g.pinch);
+      const gx=forkX-dy*k*1.8,gy=forkY+dx*k*1.8;
+      path('#562914',[tipX-gap*dy,tipY+gap*dx,gx,gy,
+        forkX+dx*12-dy*k*2,forkY+dy*12+dx*k*2],3);
+      path('#ffcc82',[tipX-gap*dy,tipY+gap*dx,gx,gy],1.4);
+    }
+  }else{
+    const metal=q===2?'#ffe2a3':'#edf2f2';
+    path('#535b69',[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],4);
+    path(metal,[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],2);
+    for(const k of [-2,0,2])path(metal,[tipX-k*dy,tipY+k*dx,tipX+7*dx,tipY+7*dy],1.6);
+  }
   if(age>0&&age<.48){
-    const size=1-.45*ease(age/.36)-.55*ease((age-.36)/.12);
+    const size=1-.32*ease(age/.36)-.68*ease((age-.36)/.12);
     if(size>0)at(tipX,tipY+8*size,size,()=>servings[q][index](-14,-36));
   }
   const j=g.hands[near];
@@ -300,7 +335,10 @@ function guest(a,q,g){
   if(sit<1)oval(skin,j.wx+face*3,j.wy-5,5,3*(1-sit));
   sleeve(a,j,shirt,skin);
 
-  if(hold)path(skin,[j.wx-3,j.wy-2,j.wx+3,j.wy-5],4);
+  if(hold){
+    path('#69412d',[j.wx-4*dx,j.wy-4*dy,j.wx+4*dx,j.wy+4*dy],2*hold);
+    path(skin,[j.wx+dy*4,j.wy-dx*4,j.wx-dy*2,j.wy+dx*2],4*hold);
+  }
 }
 // The hatch wall masks the kitchen end of the rail. A hinged arm lifts
 // the cover; the server and portion follow the same point during transfer.
