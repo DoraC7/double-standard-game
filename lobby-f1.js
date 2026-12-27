@@ -1,20 +1,27 @@
 export const sky='#11263a',floor='#151c29',accent='#ffb09c',pad=0;
-// The 07 covers two laps per service cycle; both straights are continuous.
-const lap=16/3;
-export const cues=[[16,.15,'brake'],[16,1.1,'air'],[16,1.91,'air'],[16,2.8,'launch'],
-  [16,9.36,'pass'],[lap,2.41,'pass'],[lap,.17,'pass']];
+// Each box is one quarter-turn wide. Offset service windows keep the
+// three cars separated both on the straight and at the merge.
+export const teams=[
+  {q:0,delay:0,num:'07',name:'APEX',color:'#fa422e'},
+  {q:1,delay:6,num:'42',name:'NOVA',color:'#418ef0'},
+  {q:3,delay:10,num:'81',name:'DUSK',color:'#0ec29c'}
+];
+export const cues=teams.flatMap(({q,delay})=>
+  [[.15,'brake'],[1.1,'air'],[1.91,'air'],[2.8,'launch'],[9.36,'pass']]
+    .map(([at,sound])=>[16,(delay+at)%16,sound,320+640*q]));
 const clamp=u=>Math.max(0,Math.min(1,u));
 const ease=u=>clamp(u)**2*(3-2*clamp(u));
 export function route(t){
   const run=(t+13.2)%16, v=5120/12.4;
   const coast=seconds=>v*seconds**2/3.2;
   const dist=run<1.6?coast(run):run<12.4?v*(run-.8):run<14?5120-coast(14-run):5120;
-  const merge=ease((dist-187)/392)*ease((5120-dist-187)/392);
+  const merge=ease((dist-150)/300)*ease((5120-dist-150)/300);
   const speed=clamp(Math.min(run,14-run)/1.6);
   return {dist, merge, speed};
 }
 const red='#fa422e',lime='#bafd55';
 export function back({box,grad,oval,path,rand,text,glow},q){
+  const team=teams.find(v=>v.q===q);
   box(grad(0,680,sky,'#497bb1','#ffc39b','#66748a','#2f3646',floor),0,0,640,680);
   for(let i=0;i<28;i++)oval('#ffdec92b',rand()*640,100+rand()*110,30+rand()*68,6);
   box('#1b2a40',0,194,640,112);
@@ -40,19 +47,17 @@ export function back({box,grad,oval,path,rand,text,glow},q){
   box('#dfe8f2',0,267,640,3);
   for(let i=0;i<16;i++)box(i%2?red:'#fff',40*i,304,40,8);
   box('#152230',0,312,640,24);
-  text('#c5e1fb',['PIT   LANE','TIMING    •    SECTOR  2','START    FINISH','TYRE   SERVICE'][q],320,325,15);
+  text('#c5e1fb',team?'PIT   '+team.num:'START    FINISH',320,325,15);
   box('#4a505d',0,336,640,112);
   for(let i=0;i<580;i++)box('#151e2f57',rand()*640,336+rand()*112,1+rand()*13,.7);
-  if(q===1||q===3){
-    const g=a=>q===1?a:640-a;
-    // Open the wall between track and pits only along the slip roads.
-    box('#414b57',0,269,640,150);
-    for(let i=0;i<15;i++){
-      const x=i*45;
-      path('#f5f1dc',[g(x),403-120*ease((x+92)/401),g(x+24),403-120*ease((x+116)/401)],3);
+  // No solid barrier across the pit entry/exit tapers.
+  for(const dir of [-1,1]){
+    const dx=dir<0?0:512;
+    box('#414b57',dx,300,128,136);
+    for(let x=0;x<128;x+=25){
+      const h=308+(dir<0?x:128-x)*.5;
+      path('#d7e3ee',[dx+x,h,dx+x+14,h-dir*7],3);
     }
-    for(let i=0;i<11;i++)box(i%2?'#e33d21':'#eee',g(116+i*25),407,15,4);
-    text('#fce9a1',q===1?'PIT EXIT    ↗':'↘    PIT ENTRY',320,389,19);
   }
   if(q===2){
     for(let x=0;x<640;x+=24)box('#7b8b97',x,361,22,65);
@@ -65,27 +70,18 @@ export function back({box,grad,oval,path,rand,text,glow},q){
     path('#a0b3c215',[x,442,x+21,442,x+40,511,x-15,511]);
   }
   for(let i=0;i<12;i++)path('#98b3d829',[i*54,449,i*87-180,678],2);
-  if(q!==2){
+  if(team){
     box('#101c30',0,0,640,175);
     for(let i=0;i<8;i++){
       path('#354555',[i*80,40,i*80+80,112,i*80,112,i*80+80,40],5);
       box('#edefff',i*80+4,105,72,4);glow('#87deff66',i*80+38,106,47);
     }
-    box(red,0,122,640,6);box('#304357',0,167,640,6);
-    text('#f4faff',['07    /    APEX   RACING','LIVE    TELEMETRY','','GARAGE    07'][q],320,149,25);
-    for(const x of [35,566]){
-      box('#282b38',x,175,39,161);
-      for(let i=0;i<6;i++)path('#fce04b',[x,288+i*8,x+37,276+i*8],4);
+    box(team.color,0,122,640,6);box('#304357',0,167,640,6);
+    text('#f4faff',team.num+'   /   '+team.name+'   RACING',320,149,25);
+    for(const x of [36,564]){
+      box('#282b38',x,175,39,85);
+      for(let i=0;i<4;i++)path('#fce04b',[x,235+i*8,x+37,223+i*8],4);
     }
-  }
-  if(q===1){
-    box('#0a1727',128,174,384,91);
-    ['07   APEX     1:28.309','42   NOVA    +0.183','81   DUSK    +1.512'].forEach((s,i)=>text(i?'#fff':lime,s,310,189+29*i,18));
-  }
-  if(q===3)for(let x=107;x<=520;x+=95)for(let i=0;i<4;i++){
-    box('#151928',x,238-i*20,81,24,8);box(i%2?red:'#ffe35e',x,242-i*20,81,4);
-  }
-  if(!q){
     for(let i=0;i<13;i++){
       const y=399+rand()*25;
       path('#0a102430',[0,y-10,253,y,414,y,640,y-9],2+rand()*4);
@@ -117,15 +113,19 @@ function paintTyre({oval,path},x,y,r,side){
 // Transfer both sets along the same paths used by the mechanics' gloves.
 export function tyrePose(k,side,off,on){
   const x=k*66+(side<0?22:0),y=side<0?-56:-16;
-  return {x,y,oldX:x+k*37*off,oldY:y+side*31*off,
-    newX:x-k*17*(1-on),newY:y+side*31*(1-on)};
+  // Withdraw perpendicular to the car before sliding the wheel aside.
+  // The spare never passes through the old tyre or the opposite axle.
+  const parked=ease((off-.53)/.47),pickup=ease(on/.47);
+  return {x,y,oldX:x+k*44*parked,oldY:y+side*36*ease(off/.53),
+    newX:x-k*40*(1-pickup),newY:y+side*36*(1-ease((on-.47)/.53))};
 }
 function car(a,x,y,s,color,num,roll,velocity,service=null){
   const {at,oval,box,path,text,grad}=a;
-  const {off=0,on=0,rim='#ffdb5d',fresh}=service||{};
+  const {u,rim,fresh}=service;
   at(x,y,s,()=>{
     function axle(side){
       for(const k of [-1,1]){
+        const {off,on}=exchange(u,k,side);
         const hub=tyrePose(k,side,off,on);
         const r=k===1?16:18;
         path('#0a101a',[11+k*29,-38,hub.x,hub.y,11+k*27,-29],4);
@@ -153,61 +153,84 @@ function car(a,x,y,s,color,num,roll,velocity,service=null){
     axle(1);
   });
 }
-function mechanics(a,side,crew,off,on,rim,fresh,lift){
+export function exchange(u,k,side){
+  // Four independent crews, working in parallel, with a small stagger.
+  const lag=(k+1)*.025+(side+1)*.017;
+  return {off:clamp((u-1.03-lag)/.43),on:clamp((u-1.59-lag)/.47)};
+}
+function mechanics(a,side,{crew,u,rim,fresh,lift,color}){
   const {at,path,oval,box}=a;
   for(const k of [-1,1]){
-    const {x,y}=tyrePose(k,side,off,on);
-    const cx=320+x+k*(36+74*(1-crew)),cy=442+y+side*(43+(side===1?14:0)*(1-crew))-6*lift;
+    const {off,on}=exchange(u,k,side);
+    const {x,y,newX,newY}=tyrePose(k,side,off,on);
+    const cx=320+x+k*(36+32*(1-crew)),cy=442+y+side*(43+(side===1?14:10)*(1-crew))-6*lift;
     at(cx,cy,.8,()=>{
       oval('#0b15298a',0,17,31,7);
       path('#151e2f',[-21,14,-14,0,9,0,19,14],13);
-      box(red,-17,-36,35,37,8);box('#ffede4',-15,-23,31,5);
+      box(color,-17,-36,35,37,8);box('#ffede4',-15,-23,31,5);
       oval('#222b3b',6,-43,18);box('#8ed3ea',2,-47,20,9,4);
       path('#101927',[14,-6,4,12,-23,14,-55,17],3);
     },k===1);
     // The wheel gun is clear before the jack comes down.
     const toolX=cx-k*(14+22*crew),toolY=cy-side*crew*43;
-    path(red,[cx-k*9,cy-21,cx-k*16,cy-6,toolX+k*10,toolY],9);
+    path(color,[cx-k*9,cy-21,cx-k*16,cy-6,toolX+k*10,toolY],9);
     path('#94aaba',[toolX+k*12,toolY,toolX,toolY],6);
     oval('#151d2e',toolX+k*12,toolY,5);
-    const heldX=cx-k*(53*crew),heldY=cy-side*12*crew;
-    if(on===0)wheel(a,heldX,heldY,17,crew*2,fresh);
-    if(off===1)wheel(a,cx+k*crew,heldY,17,crew*2,rim);
+    const heldX=cx-k*76*crew,heldY=cy-side*7*crew;
+    // A second crew member guides the replacement to this hub, then
+    // pulls back. Hands and tyre use the same pose at the hand-off.
+    const carrierX=320+x+k*(38-78*crew),carrierY=cy+side*15;
+    // In the next approach the parked set is the spare, not the car's hub.
+    const atRack=on===0||u>=3;
+    const gripX=atRack?heldX:320+newX;
+    const gripY=atRack?heldY:442+newY-6*lift;
+    const release=ease((u-2.15)/.15)-ease((u-14.9)/.72);
+    const gx=gripX+(carrierX-gripX)*release,gy=gripY+(cy-gripY)*release;
+    oval('#10152077',carrierX,carrierY+9,18,5);
+    path('#131c2c',[carrierX-10,carrierY+7,carrierX,carrierY,carrierX+10,carrierY+7],7);
+    box(color,carrierX-11,carrierY-17,22,26,6);
+    oval('#162336',carrierX,carrierY-21,12);
+    box('#9addec',carrierX-9,carrierY-23,18,6,3);
+    path(color,[carrierX,carrierY-8,(carrierX+gx)/2,gy-17,gx,gy-9],8);
+    oval('#182130',gx,gy-9,6);
+    const radius=k===1?16:18;
+    if(on===0)wheel(a,heldX,heldY,radius,k*crew,fresh);
+    if(off===1)wheel(a,cx+k*8*crew,heldY,radius,k*crew,rim);
   }
 }
+export function field(t,team){
+  const localTime=t+32-team.delay,u=localTime%16;
+  const {dist,merge,speed}=route(localTime);
+  const set=Math.floor(localTime/16)%2, compounds=['#ffdb5d','#f24242'];
+  return {...team,u,dist,speed,merge,x:(320+team.q*640+dist)%2560,
+    crew:ease((u-.8)/.23)-ease((u-2.23)/.44),
+    lift:ease((u-.8)/.2)-ease((u-2.43)/.23),
+    rim:compounds[set],fresh:compounds[1-set]};
+}
 export function live(a,q,t,left,right){
-  const {box,text,at,path,oval,person,glow}=a;
-  const u=t%16, {dist,merge,speed}=route(t);
-  const stop=u>=.8&&u<2.8, crew=ease((u-.31)/.55)-ease((u-2.25)/.48);
-  const lift=ease((u-.8)/.2)-ease((u-2.43)/.23);
-  const off=ease((u-1.07)/.34),on=ease((u-1.52)/.34);
-  const set=Math.floor(t/16)%2, compounds=['#ffdb5d','#f24242'];
-  const rim=compounds[set],fresh=compounds[1-set];
-  function crossing(x,paint){
-    const local=x%2560-q*640;
-    for(const px of [local,local-2560,local+2560])if(px>left-175&&px<right+175&&px>-175&&px<815)paint(px);
+  const {text,oval,glow}=a;
+  const drivers=teams.map(team=>field(t,team));
+  function draw(d){
+    const local=d.x-q*640;
+    for(const px of [local,local-2560,local+2560]){
+      if(px<Math.max(0,left)-175||px>Math.min(640,right)+175)continue;
+      car(a,px,442-141*d.merge-6*d.lift,1-.41*d.merge,d.color,d.num,
+        d.dist*(Math.PI*78/5120),d.speed,d);
+    }
   }
-  for(const [start,col,num] of [[1516,'#4ea2ff','42'],[36,'#14e1c0','81']]){
-    const x=start+t*480;
-    crossing(x,px=>car(a,px,301,.59,col,num,x*(Math.PI*62/2560),1));
-  }
-  const visible=right>54&&left<586;
-  if(!q&&visible){
-    const ready=u>=2.72&&u<4.8;
-    text(ready?lime:stop?'#ffcf6a':'#edf6ff',ready?'GO   ››':stop?((u-.8).toFixed(2)+' SEC'):u<.8||u>=15?'BOX  BOX':'ON TRACK',320,205,19);
+  for(const d of drivers)if(d.merge===1)draw(d);
+  const home=drivers.find(d=>d.q===q);
+  const visible=home&&right>70&&left<570;
+  if(visible){
+    const {u}=home,ready=u>=2.72&&u<4.8,stop=u>=.8&&u<2.8;
+    text(ready?lime:stop?'#ffce79':'#fff',ready?'GO   ››':stop?((u-.8).toFixed(2)+' SEC'):u<.8||u>=15?'BOX  BOX':'ON TRACK',320,205,19);
     for(let i=0;i<5;i++){
       const x=270+i*25,light=ready?lime:stop||u<.8||u>=15?red:'#465263';
       if(ready||stop)glow(light+'90',x,242,14);
       oval(light,x,242,6);
     }
-    mechanics(a,-1,crew,off,on,rim,fresh,lift);
+    mechanics(a,-1,home);
   }
-  crossing(320+dist,px=>car(a,px,442-141*merge-6*lift,1-.41*merge,red,'07',dist*(Math.PI*78/5120),speed,{off,on,rim,fresh}));
-  if(q===2||!visible)return;
-  if(q){
-    person(130,543,1.05,red,2,t,'point');person(243,552,1.08,'#4b6584',1,t,'',true);
-    for(let i=0;i<3;i++)wheel(a,412+i*49,493,25);
-    return;
-  }
-  mechanics(a,1,crew,off,on,rim,fresh,lift);
+  for(const d of drivers)if(d.merge<1)draw(d);
+  if(visible)mechanics(a,1,home);
 }
