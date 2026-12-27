@@ -11,18 +11,34 @@ function cedar(a,x,y,s){
     }
   });
 }
+function ridge(r,k){
+  return 194+29*k+sin(8*r+k)*26+sin(23*r+k*3)*10+cos(75*r)*3+13*sin(5*r);
+}
+const horizon=new Path2D();
 export function back(a,q){
   const {box,grad,oval,rand,path,glow}=a;
   box(grad(0,332,sky,'#b67d94','#fc9c7b','#ffdb8d','#f4bb97'),0,0,640,332);
   box('#3c5360',0,332,640,348);
   for(let i=0;i<72;i++)oval('#fff0df40',rand()*640,80+rand()*112,rand()*54,rand()*3);
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
-  if(q===0)glow('#ffdc7ea0',360,204,179);
+  if(!q){
+    const warm=grad(0,295,'#ffe4ce00','#ffe7be66','#ffaa547e');
+    box(warm,0,0,640,295);
+    glow('#ffdc7e95',365,204,179);
+    horizon.moveTo(0,0);horizon.lineTo(640,0);
+    for(let j=160;j>=0;j--){
+      const x=j*4,r=x*PI/1280;
+      let top=342;
+      for(let k=0;k<5;k++)top=Math.min(top,ridge(r,k));
+      horizon.lineTo(x,top);
+    }
+    horizon.closePath();
+  }
   for(let k=0;k<5;k++){
     const points=[0,342];
     for(let j=0;j<=160;j++){
       const x=j*4,r=(x+640*q)*PI/1280;
-      points.push(x,194+29*k+sin(8*r+k)*26+sin(23*r+k*3)*10+cos(75*r)*3+13*sin(5*r));
+      points.push(x,ridge(r,k));
     }
     path(['#99586d','#865570','#795773','#594e67','#35435e'][k],[...points,640,342]);
   }
@@ -35,11 +51,11 @@ export function back(a,q){
   for(let j=0;j<80;j++)box('#ffcb6d',j*8,393,5,5,1);
   for(let j=0;j<18;j++)box('#31232e77',0,406+j*j*.9,640,2);
 }
-function train(a,x,engine){
+function train(a,x,engine,roll){
   const {at,box,oval,text,grad,path,glow}=a;
   at(x,363,1,()=>{
     box('#201f31',-103,-15,207,9);
-    for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5)}
+    for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5);oval('#c7bbac',k+4*cos(roll+k),-3+4*sin(roll+k),1.7)}
     box(grad(-89,76,'#a63231','#f0482d','#9b2929'),-97,-89,194,76,6);
     box('#ffe1a1',-97,-33,194,5);
     if(engine){
@@ -64,8 +80,19 @@ function train(a,x,engine){
 export function live(a,q,t){
   const {box,oval,path,glow,text,person,at}=a;
   if(!q){
-    const y=155+49*cos(PI*Math.min(1,t/16));
+    const c=a.ctx(),dawn=.5-.5*cos(PI*Math.min(1,t/16));
+    const y=217-100*dawn;
+    c.save();c.clip(horizon);
     glow('#ffb14c80',365,y,115);oval('#ffea98',365,y,29);oval('#fff7ce',365,y,25);
+    for(let j=0;j<6;j++){
+      const x=305+((j*99+t*1.8)%255);
+      oval('#ffcc9740',x,135+j*10,51+j*4,1.8+j*.4);
+    }
+    c.restore();
+    c.save();c.globalAlpha=.25+dawn*.67;
+    glow('#ffb05683',365,y+19,153);
+    for(let j=0;j<4;j++)path('#ffdc8628',[351+j*7,y,223+j*62,339,244+j*61,339]);
+    c.restore();
   }
   if(q===2){
     for(let k=0;k<8;k++){
@@ -82,8 +109,8 @@ export function live(a,q,t){
   const lead=(u*80+277-85*sin(u*PI/16))%2560;
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
-    for(const v of [x,x+2560,x-2560])if(v>=-107&&v<=764){
-      train(a,v,!j);
+    for(const v of [x,x+2560,x-2560])if(v>=-148&&v<=766){
+      train(a,v,!j,t*80/11-85*sin(t*PI/16)/11);
       if(!j)for(let k=0;k<7;k++){
         const p=(t*.65+k/7)%1;
         oval('rgba(246,225,208,'+(.32*(1-p))+')',v-49-55*p,249-p*55,5+15*p,5+10*p);

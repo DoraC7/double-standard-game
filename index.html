@@ -34,7 +34,7 @@ const lobbyLaunch = (() => {
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
   const ring = './lobby-ring.js?v=3', taiwan = './lobby-taiwan.js?v=13';
-  const modules = world>=14 ? ['./lobby-stage.js?v=1','./lobby-'+scene+'.js?v=1'] : new Map([
+  const modules = world>=14 ? ['./lobby-stage.js?v=2','./lobby-'+scene+'.js?v=2'] : new Map([
     ['coast', ['./lobby-coast.js?v=9', taiwan]],
     ['hackathon', ['./lobby-hackathon.js?v=3', taiwan]],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
@@ -110,7 +110,7 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=24">
 <script src="lobby-world.js?v=163" defer></script>
-<script src="lobby-ambient.js?v=21" defer></script>
+<script src="lobby-ambient.js?v=22" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <a class="catalog-skip" href="#catalog-heading">跳到遊戲搜尋</a>

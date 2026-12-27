@@ -1,5 +1,5 @@
 export const sky='#142538',floor='#294452',accent='#b7ffcd',pad=0;
-export const cues=[[14,1.2,'door'],[14,8.2,'door'],[14,6.5,'ding'],[14,11,'scan']];
+export const cues=[[2,.05,'rain'],[14,1.2,'door'],[14,8.2,'door'],[14,6.5,'ding'],[14,11,'scan']];
 const {sin,cos,PI}=Math;
 const goods=['#ff7433','#a3da63','#fad757','#f54e5a','#69c8da','#894f86'];
 export function back(a,q){
@@ -56,6 +56,11 @@ export function live(a,q,t){
     box('#243655',x,300,100,24,6);box('#3a526f',x+17,288,63,20,6);
     box('#ffefbb',x,307,12,5);glow('#ffe6a38c',x,310,48);
     box('#ff3256',x+93,305,7,6);box('#ffb57266',x-33,333,46,3);
+    for(let i=0;i<7;i++){
+      const r=x-3+Math.sin(i*13+t*9)*8;
+      box('#ffe6a143',r,329+i*5,15+(i%3)*6,2);
+      box('#ff655744',r+89,331+i*5,10+i*2,1.6);
+    }
     c.beginPath();
     for(let i=0;i<163;i++){
       const h=10+(i%7)*2,px=(i*111+t*174+32*gust)%684-34,py=136+(i*79+t*(244+i%5*32))%245;
@@ -68,9 +73,10 @@ export function live(a,q,t){
     }
     // Arrive from the pavement, shelter inside, then retrace the route.
     const walk=Math.min(1,Math.max(0, (u<7?u-1:12.9-u)/3.45));
-    const stride=walk*Math.PI*10,inside=walk>.52;
+    const sidewalk=u<1?u-1:u>12.9?12.9-u:0;
+    const stride=(walk+sidewalk*.56)*Math.PI*10,inside=walk>.52;
     function rider(){
-      const x=walk<.52?158+walk*311:320+(walk-.52)*220;
+      const x=walk<.52?158+walk*311+sidewalk*202:320+(walk-.52)*220;
       const y=329+walk*91;
       at(x,y,.58+walk*.48,()=>{
         oval('#152b4166',0,0,38,6);
@@ -79,7 +85,7 @@ export function live(a,q,t){
           path('#29334d',[9*k,-50,dx,-5-lift],13);
           oval('#182938',dx,-4-lift,11,5);
         }
-        at(0,2*cos(stride*2),1,()=>{
+        at(0,2*cos(stride*2)+1.3*sin(t*3),1,()=>{
           path('#ffbc18',[-20,-114,17,-114,36,-32,-30,-33]);
           path('#e49427',[-16,-109,-2,-36,-29,-33]);
           path('#fff8ba',[-29,-46,31,-46],5);
@@ -90,8 +96,13 @@ export function live(a,q,t){
           oval('#264154',0,-134,22,18);
           box('#77bcc5',-13,-134,36,12,5);
           path('#d4f6ff',[-7,-132,-2,-126],2);
-          box('#fff0c6',11,-65,23,28,4);
-          text('#248474','日夜',22,-52,9);
+          const pickup=Math.min(1,Math.max(0,(u-6.27)*3.2));
+          if(pickup)at(21,-64,pickup,()=>{
+            ctx().rotate(.2*sin(stride)+.04*cos(t*4));
+            path('#ece6c8',[-7,5,0,-4,7,5],2);
+            box('#fff0c6',-12,4,24,29,4);
+            text('#248474','日夜',0,19,9);
+          });
         });
       });
     }
@@ -107,6 +118,12 @@ export function live(a,q,t){
       for(let j of [0,123])box('#bbd7d6',dx+j,169,5,208);
       path('#e6fffa27',[dx+6,173,dx+68,173,dx+6,347]);
       box('#def3ed',dx,271,128,11);box('#1f887e',dx,277,128,4);
+      for(let j=0;j<14;j++){
+        const width=dx+11+(j*43)%107,height=178+(j*137+t*(11+j%5*6))%187;
+        path('#c5eafa56',[width-2,height-5-j%7,width,height],1);
+        oval('#e1ffff9c',width,height,1.2,1.8);
+      }
+      for(let j=0;j<6;j++)box('#dcf2ff30',dx+6+sin(j+t)*4,381+j*7,113,2);
       text('#fff',k<0?'◀':'▶',dx+64,258,21);
     }
     if(inside)rider();

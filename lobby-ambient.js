@@ -535,19 +535,33 @@
         const src=event(...args);
         live.add(src);src.addEventListener('ended',()=>live.delete(src),{once:true});
       };
-      let beat=0;
-      function cue({detail}){
+      // Phase comes from the stage, not the moment sound was switched on.
+      const chords=[[146.83,220,329.63],[174.61,261.63,392],[130.81,196,293.66],[164.81,246.94,369.99]];
+      const notes=[1,2,1,0,2,1,0,2];
+      function cue({detail:{name,time}}){
         const t=ctx.currentTime+.01;
-        switch(detail){
+        switch(name){
           case 'beat': {
-            // Original electric-piano backing for the four lines on screen.
-            const chords=[[146.83,220,329.63],[174.61,261.63,392],[130.81,196,293.66],[164.81,246.94,369.99]];
-            const chord=chords[Math.floor(beat/8)%4];
-            const n=beat%8;
-            const hz=chord[[1,2,1,0,2,1,0,2][n]]*(n===4?2:1);
-            send(wave(hz),t,.49,.079,.012,hz);
-            if(n%2===0)send(wave(chord[0],'triangle'),t,.67,.073,.02,chord[0]);
-            beat++;break;
+            const beat=Math.floor(time*2), n=beat%8, chord=chords[Math.floor(beat/8)%4];
+            const hz=chord[notes[n]]*(n===4?2:1);
+            // Electric piano with a quick hammer transient, stereo sustain and bass.
+            send(wave(hz),t,.94,.25,.016,hz);
+            send(wave(hz*2.005),t,.34,.066,.006,hz*2,-.18);
+            send(wave(hz),t+.24,.55,.047,.02,hz,.38);
+            if(n%2===0){
+              send(wave(chord[0]*.5,'triangle'),t,1.15,.25,.017,chord[0]*.5);
+              send(wave(156),t,.25,.31,.008,44);
+              for(const i of [1,2]){
+                const f=chord[i]*(i===1?1.001:.999);
+                send(wave(f,'triangle'),t,1.73,.099,.1,f,i===1?-.53:.53);
+              }
+            }else{
+              send(band(1780,.76),t,.23,.25,.004,980);
+              send(wave(209,'triangle'),t,.15,.107,.004,135);
+              if(n===7)send(wave(chord[0]),t+.25,.31,.18,.01,chord[0]);
+            }
+            send(band(7400,1.7),t+.25,.134,.11,.004,5200,.44);
+            break;
           }
           case 'bell':
             for(let i=0;i<3;i++)send(band(5300,2.2),t+.06*i,.09,.065,.004,6400,.65);
@@ -555,11 +569,20 @@
           case 'clap':
             for(let i=0;i<7;i++)send(band(1540,1.1),t+i*.082,.1,.14,.003,900,random(-.7,.7));
             break;
+          case 'brake':
+            for(const h of [230,460,690])send(wave(h,'triangle'),t,.74,.095,.09,h*.45,-.68,true);
+            break;
           case 'air':
             for(let i=0;i<7;i++)send(band(2100,2),t+i*.037,.058,.22,.004,640,i%2?.4:-.4);
             break;
           case 'launch':
-            for(const k of [1,2,4])send(wave(155*k,'triangle'),t,1.3,.056,.27,462*k,.75,true);
+            for(const k of [1,2,4]){
+              const rpm=wave(124*k,'triangle');
+              send(rpm,t,2.25,.124,.58,302*k,-.81,true);
+              rpm.frequency.exponentialRampToValueAtTime(387*k,t+.85);
+              rpm.frequency.exponentialRampToValueAtTime(279*k,t+.92);
+              rpm.frequency.exponentialRampToValueAtTime(466*k,t+1.53);
+            }
             break;
           case 'pass':
             for(const src of motor(t,402,-.92,1.1)){
@@ -571,7 +594,7 @@
             for(let i=0;i<8;i++)send(band(3900,1),t+random(.1,1),.05,.07,.004,2300,.23);
             break;
           case 'plate': case 'lid': case 'ding':
-            for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,detail==='lid'?.9:-.3);
+            for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,name==='lid'?.9:-.3);
             break;
           case 'whistle':
             for(const h of [510,641]){
@@ -586,6 +609,11 @@
               send(wave(159,'triangle'),when,.094,.042,.008,87,.35);
             }
             break;
+          case 'rain':
+            // A muffled bed behind glass, separate from the louder open door.
+            send(band(1370,.53),t,3.9,.033,.8,1100);
+            for(let j=0;j<10;j++)send(band(random(2150,4600),1.2),t+random(0,1.97),.06,.047,.003,1430,random(-.64,.64));
+            break;
           case 'door':
             send(band(812,.71),t,3.97,.101,.51,293,.12);
             send(wave(990),t,.34,.049,.01,990);
@@ -595,11 +623,13 @@
         }
       }
       function hush(){for(const src of live)src.stop();live.clear()}
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      reduced.addEventListener('change',hush);
       const observer=new MutationObserver(()=>{if(document.body.classList.contains('arcade-still'))hush()});
       observer.observe(document.body,{attributes:true,attributeFilter:['class']});
       document.addEventListener('stage-cue',cue);
       const release=releaseScene;
-      releaseScene=()=>{hush();release();observer.disconnect();document.removeEventListener('stage-cue',cue)};
+      releaseScene=()=>{hush();release();reduced.removeEventListener('change',hush);observer.disconnect();document.removeEventListener('stage-cue',cue)};
     }
     const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage];
     (scenes[Number(document.body.dataset.world)] || ocean)();

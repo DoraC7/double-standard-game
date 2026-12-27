@@ -69,12 +69,13 @@ export function back(a,q){
   for(let i=0;i<53;i++)box('#754b36',i*12,421,4,34);
   for(let i=0;i<8;i++)path('#ffdfab40',[i*80,456,i*130-180,680],2);
 }
-export function live(a,q,t){
+export function live(a,q,t,left,right){
   const {box,oval,path,grad,person,glow,at}=a;
-  person(268,377,1.02,'#fff3d9',q+1,t,'chef');
-  person(109,372,.85,'#f4b569',3,t,'point');
-  person(493,374,.9,'#6ac4b8',0,t,'',true);
+  if(left<358&&right>217)person(268,377,1.02,'#fff3d9',q+1,t,'chef');
+  if(left<182&&right>69)person(109+7*Math.sin(t*.77+q),372,.85,'#f4b569',3,t+q,'point');
+  if(left<540&&right>440)person(493,374,.9,'#6ac4b8',0,t,'',true);
   counters[q](0,300);
+  if(right<41||left>461)return;
   if(!q){
     const fire=Math.max(0,1-Math.abs(t%7-2)*1.5);
     if(fire)glow('#ff9e00aa',360,314,112*fire);
@@ -94,9 +95,27 @@ export function live(a,q,t){
     const u=(t*.56+i*.27)%1;
     oval('rgba(255,243,218,'+(.2*(1-u))+')',358+24*Math.sin(i*3+u*2),312-u*78,3+u*11,7+u*8);
   }
-  const hand=167+Math.sin(t*.71)*63;
-  path('#366b75',[hand-88,571,hand-38,473],46);
-  path('#d99666',[hand-38,457,hand-6,432,hand+23,432],25);
-  plates[q](hand-66,379);
-  oval('#f2b680',hand-40,437,15,6,-.36);
+  // Carry one plate in, set it on the counter, then pick it up and exit.
+  const phase=(t+q*1.23)%7;
+  const ramp=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)};
+  const out=ramp((phase-4.6)/1.63),enter=ramp(phase/1.48);
+  const hand=157+41*enter+127*out;
+  const drop=(1-enter+out)*318;
+  const grip=ramp((phase-1.43)/.58)-ramp((phase-3.9)/.7);
+  oval('#190e2170',hand,412+drop,60,7);
+  if(drop<310)at(0,drop-15,1,()=>{
+    at(-grip*82,grip*184,1,()=>{
+      path('#366b75',[hand-88,714,hand-38,473],46);
+      path('#d99666',[hand-38,457,hand-6,432,hand+23,432],25);
+    });
+    plates[q](hand-66,379);
+    if(grip<.24)oval('#f2b680',hand-40-40*grip,437+grip*44,15,6,-.36);
+  });
+  if(!q){
+    const heat=Math.max(0,1-Math.abs(t%7-2)*1.55);
+    if(heat)for(let j=0;j<16;j++){
+      const age=(t*2.4+j*.67)%1;
+      oval('#ffe597',295+j*6+13*age*Math.sin(j*3),315-heat*age*(55+5*j),1.5*(1-age),3*(1-age));
+    }
+  }
 }

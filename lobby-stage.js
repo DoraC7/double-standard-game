@@ -41,17 +41,19 @@ export function startStage(canvas,motion,poster,camera,scene){
   function person(x,y,s,shirt,id,t,pose='',flip=false){
     at(x,y,s,()=>{
       const skin=['#edaa7d','#ffca92','#bd734d','#f9bc93'][id%4],hair=['#291b31','#191a26','#553039'][id%3];
-      const beat=Math.sin(t*3.3+id),sing=pose==='mic',chef=pose==='chef',sit=pose==='sit';
-      const h=sit?27:0;
+      const beat=Math.sin(t*3.3+id),sing=pose==='mic',chef=pose==='chef',sit=pose==='sit'||pose==='clap';
+      const h=sit?27:0, clap=pose==='clap';
+      const pulse=.5+.5*Math.cos(4*Math.PI*t);
       oval('#110f245e',0,0,32,5);
       for(const k of [-1,1]){
         const foot=k*(sit?23:13);
         path('#242337',[k*9,-64+h,foot,-32,foot,-5],15);
         path('#fff0dd',[foot-4,-4,foot+8,-4],7);
       }
-      at(0,h+beat*1.5,1,()=>{
+      at(0,h+beat*1.5+(sing||clap?pulse*3:0),1,()=>{
         if(id%3===0)box(hair,-22,-150,41,62,18);
         box(shirt,-21,-109,43,57,12);
+        path('#ffffff36',[-19,-99,-14,-106,13,-106,5,-102,-13,-100,-17,-87]);
         path('#14133139',[-21,-99,-9,-66,21,-61,21,-53,-21,-53]);
         path('#ffffff44',[-14,-104,0,-96,13,-105],2);
         if(chef){box('#324357',-15,-91,30,37,3);path('#324357',[-13,-106,-10,-91,10,-91,13,-106],3)}
@@ -59,6 +61,7 @@ export function startStage(canvas,motion,poster,camera,scene){
         at(beat*2,-129,1,()=>{
           c.rotate(beat*.09);
           oval(skin,1,0,17,20);oval(skin,-15,2,4,5);
+          path('#a14a3c29',[-16,-9,-10,9,3,19,-10,16,-16,6]);
           oval(hair,-2,-13,19,12);oval(hair,-13,-4,6,11);
           path(hair,[-16,-9,-12,0,3,-12,15,-5,15,-14]);
           if(chef){
@@ -66,13 +69,16 @@ export function startStage(canvas,motion,poster,camera,scene){
             for(let i=-1;i<=1;i++)oval('#fffaf1',i*13,-35,11);
           }
           for(const k of [-1,1])oval('#2b2333',4+7*k,0,1.7,2.3);
-          if(sing)oval('#852d3e',6,10,4,3+beat*2);
+          if(sing)oval('#852d3e',6,10,4,1+4*pulse);
+          else if(clap)oval('#783338',5,10,4,3);
           else path('#913e3e',[1,9,6,11,10,8],1.6);
         });
         for(const k of [-1,1]){
           let a=k*25,b=-63+beat*4;
-          if(k===1&&sing){a=13;b=-101+beat*2}
-          else if(k===1&&(pose==='wave'||pose==='bell'||sing===false&&pose==='cheer')){a=42+beat*10;b=-138+beat*6}
+          if(clap){a=k*(5+(1-pulse)*21);b=-93-3*pulse}
+          else if(k===1&&sing){a=10+beat*2;b=-98+beat*2}
+          else if(k===1&&pose==='bell'){a=41+13*Math.sin(Math.PI*4*t);b=-126-14*pulse}
+          else if(k===1&&(pose==='wave'||pose==='cheer')){a=42+beat*10;b=-138+beat*6}
           else if(k===1&&chef){a=50+beat*8;b=-78+beat*7}
           else if(k===1&&pose==='point'){a=61;b=-99+beat*3}
           else if(k===-1&&sing){a=-41;b=-105+beat*16}
@@ -124,7 +130,7 @@ export function startStage(canvas,motion,poster,camera,scene){
       if(i*640>x+(w-cx)/k+scene.pad||(i+1)*640<x-cx/k-scene.pad)continue;
       at(i*640,0,1,()=>{
         c.beginPath();c.rect(0,0,640,680);c.clip();
-        scene.live(art,(i%4+4)%4,time);
+        scene.live(art,(i%4+4)%4,time,x-cx/k-i*640,x+(w-cx)/k-i*640);
       });
     }
     dirty=false;
@@ -145,7 +151,7 @@ export function startStage(canvas,motion,poster,camera,scene){
       draw();
       for(const [period,when,name] of scene.cues){
         if(Math.floor((time-when)/period)!==Math.floor((prev-when)/period))
-          document.dispatchEvent(new CustomEvent('stage-cue',{detail:name}));
+          document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name, time}}));
       }
     }else if(dirty)draw();
     raf=requestAnimationFrame(tick);
