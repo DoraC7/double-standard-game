@@ -35,28 +35,28 @@ export function back({box,grad,oval,path,rand,text,glow},q){
     path('#151c2eba',[i,195,i+28,281,i+44,281,i+15,195]);
     box('#e4edfa77',i,255,2,28);
   }
-  box('#363f4d',0,281,640,92);
-  for(let j=0;j<270;j++)box('#11172940',rand()*640,294+rand()*32,rand()*24,1);
-  box('#dfe8f2',0,289,640,3);
-  for(let i=0;i<16;i++)box(i%2?red:'#fff',40*i,326,40,8);
-  box('#152230',0,334,640,24);
-  text('#c5e1fb',['PIT   LANE','TIMING    •    SECTOR  2','START    FINISH','TYRE   SERVICE'][q],320,346,15);
-  box('#4a505d',0,358,640,90);
-  for(let i=0;i<580;i++)box('#151e2f57',rand()*640,358+rand()*91,1+rand()*13,.7);
+  box('#363f4d',0,264,640,109);
+  for(let j=0;j<270;j++)box('#11172940',rand()*640,273+rand()*34,rand()*24,1);
+  box('#dfe8f2',0,267,640,3);
+  for(let i=0;i<16;i++)box(i%2?red:'#fff',40*i,304,40,8);
+  box('#152230',0,312,640,24);
+  text('#c5e1fb',['PIT   LANE','TIMING    •    SECTOR  2','START    FINISH','TYRE   SERVICE'][q],320,325,15);
+  box('#4a505d',0,336,640,112);
+  for(let i=0;i<580;i++)box('#151e2f57',rand()*640,336+rand()*112,1+rand()*13,.7);
   if(q===1||q===3){
     const g=a=>q===1?a:640-a;
     // Open the wall between track and pits only along the slip roads.
-    box('#414b57',0,292,640,126);
+    box('#414b57',0,269,640,150);
     for(let i=0;i<15;i++){
       const x=i*45;
-      path('#f5f1dc',[g(x),399-95*ease((x+92)/401),g(x+24),399-95*ease((x+116)/401)],3);
+      path('#f5f1dc',[g(x),403-120*ease((x+92)/401),g(x+24),403-120*ease((x+116)/401)],3);
     }
     for(let i=0;i<11;i++)box(i%2?'#e33d21':'#eee',g(116+i*25),407,15,4);
     text('#fce9a1',q===1?'PIT EXIT    ↗':'↘    PIT ENTRY',320,389,19);
   }
   if(q===2){
     for(let x=0;x<640;x+=24)box('#7b8b97',x,361,22,65);
-    for(let y=0;y<5;y++)for(let j=0;j<3;j++)box((y+j)%2?'#fff':'#222',305+j*9,283+y*9,9,9);
+    for(let y=0;y<5;y++)for(let j=0;j<3;j++)box((y+j)%2?'#fff':'#222',305+j*9,260+y*9,9,9);
   }
   box('#f9d861',0,438,640,4);
   box(grad(442,238,'#3f4c5b','#1d2936',floor),0,442,640,238);
@@ -74,64 +74,106 @@ export function back({box,grad,oval,path,rand,text,glow},q){
     box(red,0,122,640,6);box('#304357',0,167,640,6);
     text('#f4faff',['07    /    APEX   RACING','LIVE    TELEMETRY','','GARAGE    07'][q],320,149,25);
     for(const x of [35,566]){
-      box('#282b38',x,175,39,183);
-      for(let i=0;i<6;i++)path('#fce04b',[x,310+i*8,x+37,298+i*8],4);
+      box('#282b38',x,175,39,161);
+      for(let i=0;i<6;i++)path('#fce04b',[x,288+i*8,x+37,276+i*8],4);
     }
   }
   if(q===1){
-    box('#0a1727',128,179,384,103);
-    ['07   APEX     1:28.309','42   NOVA    +0.183','81   DUSK    +1.512'].forEach((s,i)=>text(i?'#fff':lime,s,310,200+30*i,18));
+    box('#0a1727',128,174,384,91);
+    ['07   APEX     1:28.309','42   NOVA    +0.183','81   DUSK    +1.512'].forEach((s,i)=>text(i?'#fff':lime,s,310,189+29*i,18));
   }
   if(q===3)for(let x=107;x<=520;x+=95)for(let i=0;i<4;i++){
-    box('#151928',x,270-i*25,81,24,8);box(i%2?red:'#ffe35e',x,274-i*25,81,4);
+    box('#151928',x,238-i*20,81,24,8);box(i%2?red:'#ffe35e',x,242-i*20,81,4);
   }
   if(!q){
     for(let i=0;i<13;i++){
       const y=399+rand()*25;
       path('#0a102430',[0,y-10,253,y,414,y,640,y-9],2+rand()*4);
     }
-    for(let x of [36,586])path('#151b2e61',[x,358,x+22,358,x+72,432,x+14,432]);
-    path('#fff',[214,429,214,380,427,380,427,429],3);
+    for(let x of [36,586])path('#151b2e61',[x,336,x+22,336,x+72,432,x+14,432]);
+    path('#fff',[214,443,214,361,427,361,427,443],3);
     box('#102531',249,179,142,52,7);
   }
 }
-function wheel({oval,path},x,y,r,roll=0,side='#f3d56c'){
+const tyres=new Map();
+function wheel(a,x,y,r,roll=0,side='#f3d56c'){
+  const key=r+side,half=r+1;
+  if(!tyres.has(key)){
+    tyres.set(key,a.layer(2*half,2*half,()=>paintTyre(a,half,half,r,side)));
+  }
+  const c=a.ctx();
+  c.save();c.translate(x,y);c.rotate(roll);tyres.get(key)(-half,-half);c.restore();
+}
+function paintTyre({oval,path},x,y,r,side){
   oval('#10131b',x,y,r);oval(side,x,y,r*.87);oval('#202530',x,y,r*.8);
   oval('#0d1220',x,y,r*.61);
   for(let i=0;i<3;i++){
-    const dx=Math.sin(roll+i*Math.PI/3)*r*.55,dy=Math.cos(roll+i*Math.PI/3)*r*.55;
+    const dx=Math.sin(i*Math.PI/3)*r*.55,dy=Math.cos(i*Math.PI/3)*r*.55;
     path('#718092',[x-dx,y+dy,x+dx,y-dy],r*.09);
   }
   oval('#bdc5d5',x,y,r*.19);oval('#2d374e',x,y,r*.1);
 }
+// Orthographic, slightly above the pit: the far axle projects up and right.
+// Transfer both sets along the same paths used by the mechanics' gloves.
+export function tyrePose(k,side,off,on){
+  const x=k*66+(side<0?22:0),y=side<0?-56:-16;
+  return {x,y,oldX:x+k*37*off,oldY:y+side*31*off,
+    newX:x-k*17*(1-on),newY:y+side*31*(1-on)};
+}
 function car(a,x,y,s,color,num,roll,velocity,service=null){
   const {at,oval,box,path,text,grad}=a;
+  const {off=0,on=0,rim='#ffdb5d',fresh}=service||{};
   at(x,y,s,()=>{
-    if(velocity>.6){
-      for(let i=0;i<3;i++)box('#d0e9ff40',-95-velocity*(30+14*i),-11-i*11,velocity*(30+14*i),1.5);
-    }
-    oval('#08102189',0,2,107,6);oval('#081022ae',0,0,90,3);
-    box('#131524',-101,-51,9,41);box(color,-107,-52,26,9);
-    box('#ff635a',-102,-18,5,5);
-    path('#101627',[-94,-10,101,-11,106,-5,-95,-4]);
-    path(grad(-51,44,'#fff8ce',color,color,'#201a2d'),[-93,-22,-45,-41,-33,-55,-15,-55,-4,-34,30,-28,98,-16,98,-10,-88,-11]);
-    path('#141c27',[-39,-20,-22,-27,61,-19,28,-11,-45,-12]);
-    path('#ffefda',[-39,-32,-21,-35,86,-18],2);
-    oval('#ffcf2b',11,-40,9);box('#0e253e',10,-44,11,6);
-    path('#191b2b',[-6,-32,-3,-48,22,-48,29,-31],4);
-    text('#fff',num,-23,-41,13);box(color,86,-15,20,10);
-    for(const k of [-1,1]){
-      path('#070d17',[k*31,-10,k*65,-21,k*28,-24],3);
-      oval('#9b9da4',65*k,-21,9);
-      if(!service)wheel(a,65*k,-21,21,roll);
-      else{
-        const {off,on,rim,fresh}=service;
-        // Transfer the old tyre outboard before bringing the new one to the hub.
-        if(off<1)wheel(a,k*(65+58*off),-21+35*off,21,roll+k*off,rim);
-        if(on>0)wheel(a,k*(72-7*on),14-35*on,21,roll+k*(1-on),fresh);
+    function axle(side){
+      for(const k of [-1,1]){
+        const hub=tyrePose(k,side,off,on);
+        const r=k===1?16:18;
+        path('#0a101a',[11+k*29,-38,hub.x,hub.y,11+k*27,-29],4);
+        oval('#b6bdc9',hub.x,hub.y,7);
+        if(off<1)wheel(a,hub.oldX,hub.oldY,r,roll+k*off,rim);
+        if(on>0)wheel(a,hub.newX,hub.newY,r,roll+k*(1-on),fresh);
       }
     }
+    if(velocity>.6)for(let i=0;i<3;i++)box('#d0e9ff40',-95-velocity*(30+14*i),-18-i*11,velocity*(30+14*i),1.5);
+    oval('#08102189',9,-16,109,19);oval('#081022ae',8,-17,90,12);
+    axle(-1);
+    path('#171d24',[-99,-17,-77,-56,-57,-57,113,-36,95,-9,-85,-9]);
+    path('#0c1426',[-100,-51,-80,-84,-78,-53,-99,-18]);
+    path(color,[-107,-51,-87,-84,-64,-84,-83,-51]);
+    box('#ff5e47',-97,-28,6,8);
+    path(grad(-63,52,'#fff8ce',color,color,'#311a2d'),[-86,-31,-48,-44,-26,-65,-6,-64,7,-51,47,-46,111,-29,100,-17,39,-22,21,-14,-51,-14]);
+    path('#151a27',[-40,-22,-26,-36,38,-34,20,-20]);
+    path('#ffefda',[-43,-39,-25,-43,98,-28],2);
+    oval('#1a1c29',21,-45,19,9);
+    oval('#ffcf2b',21,-51,9);box('#0e253e',20,-54,11,6);
+    path('#191b2b',[1,-40,8,-58,36,-58,30,-38],4);
+    text('#fff',num,-17,-51,13);
+    path(color,[93,-11,114,-51,129,-51,108,-11]);
+    path('#e9f5ff',[98,-13,118,-49],2);
+    axle(1);
   });
+}
+function mechanics(a,side,crew,off,on,rim,fresh,lift){
+  const {at,path,oval,box}=a;
+  for(const k of [-1,1]){
+    const {x,y}=tyrePose(k,side,off,on);
+    const cx=320+x+k*(36+74*(1-crew)),cy=442+y+side*(43+(side===1?14:0)*(1-crew))-6*lift;
+    at(cx,cy,.8,()=>{
+      oval('#0b15298a',0,17,31,7);
+      path('#151e2f',[-21,14,-14,0,9,0,19,14],13);
+      box(red,-17,-36,35,37,8);box('#ffede4',-15,-23,31,5);
+      oval('#222b3b',6,-43,18);box('#8ed3ea',2,-47,20,9,4);
+      path('#101927',[14,-6,4,12,-23,14,-55,17],3);
+    },k===1);
+    // The wheel gun is clear before the jack comes down.
+    const toolX=cx-k*(14+22*crew),toolY=cy-side*crew*43;
+    path(red,[cx-k*9,cy-21,cx-k*16,cy-6,toolX+k*10,toolY],9);
+    path('#94aaba',[toolX+k*12,toolY,toolX,toolY],6);
+    oval('#151d2e',toolX+k*12,toolY,5);
+    const heldX=cx-k*(53*crew),heldY=cy-side*12*crew;
+    if(on===0)wheel(a,heldX,heldY,17,crew*2,fresh);
+    if(off===1)wheel(a,cx+k*crew,heldY,17,crew*2,rim);
+  }
 }
 export function live(a,q,t,left,right){
   const {box,text,at,path,oval,person,glow}=a;
@@ -147,7 +189,7 @@ export function live(a,q,t,left,right){
   }
   for(const [start,col,num] of [[1516,'#4ea2ff','42'],[36,'#14e1c0','81']]){
     const x=start+t*480;
-    crossing(x,px=>car(a,px,319,.59,col,num,x*(Math.PI*62/2560),1));
+    crossing(x,px=>car(a,px,301,.59,col,num,x*(Math.PI*62/2560),1));
   }
   const visible=right>54&&left<586;
   if(!q&&visible){
@@ -158,36 +200,14 @@ export function live(a,q,t,left,right){
       if(ready||stop)glow(light+'90',x,242,14);
       oval(light,x,242,6);
     }
-    for(const k of [-1,1]){
-      const px=320+k*(195-130*crew),py=382+crew*13;
-      oval('#0d1525a8',px+k*14,py+3,39,6,k*.12);
-      person(px,py,.79,red,k+2,t,'',k===1);
-      box('#fff0d4',px-12,py-65,24,6,1);
-      path('#151b29',[px-12,py-84,px-7,py-49,px+9,py-49,px+12,py-84],3);
-      oval('#25324a',px,py-106,18,20);box('#80d0df',px-13,py-108,26,7,3);
-    }
+    mechanics(a,-1,crew,off,on,rim,fresh,lift);
   }
-  crossing(320+dist,px=>car(a,px,420-101*merge-6*lift,1-.41*merge,red,'07',dist*(Math.PI*78/5120),speed,{off,on,rim,fresh}));
+  crossing(320+dist,px=>car(a,px,442-141*merge-6*lift,1-.41*merge,red,'07',dist*(Math.PI*78/5120),speed,{off,on,rim,fresh}));
   if(q===2||!visible)return;
   if(q){
     person(130,543,1.05,red,2,t,'point');person(243,552,1.08,'#4b6584',1,t,'',true);
     for(let i=0;i<3;i++)wheel(a,412+i*49,493,25);
     return;
   }
-  for(const k of [-1,1]){
-    const px=320+k*(191-95*crew),py=474-40*crew;
-    const gun=34*crew;
-    at(px,py,.88,()=>{
-      oval('#10172980',0,18,34,6);
-      path('#162037',[-25,16,-19,3,1,-8,22,16],13);
-      path(red,[-12,1,5,-35,25,-14-gun*.77],19);
-      oval('#302939',5,-46,19);box('#83f0ff',6,-48,18,8,3);
-      path('#c6d7dc',[25,-14-gun*.77,36,-14-gun*.77],7);
-      path('#1b2129',[24,-12-gun*.77,14,7,-15,32,-78,43],3);
-      // The spare moves to the hub as the removed wheel rolls out.
-      const wheelX=25-34*crew;
-      if(off===1)wheel(a,wheelX-22*crew*(1-on),8-15*crew,20,crew*4,rim);
-      if(on===0)wheel(a,wheelX+36*crew,8-15*crew,20,crew*4,fresh);
-    },k===1);
-  }
+  mechanics(a,1,crew,off,on,rim,fresh,lift);
 }

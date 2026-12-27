@@ -74,12 +74,12 @@ export function startStage(canvas,motion,poster,camera,scene){
           else path('#913e3e',[1,9,6,11,10,8],1.6);
         });
         for(const k of [-1,1]){
+          if(chef&&k===1)continue; // The buffet draws the serving arm over the counter.
           let a=k*25,b=-63+beat*4;
           if(clap){a=k*(5+(1-pulse)*21);b=-93-3*pulse}
           else if(k===1&&sing){a=10+beat*2;b=-98+beat*2}
           else if(k===1&&pose==='bell'){a=41+13*Math.sin(Math.PI*4*t);b=-126-14*pulse}
           else if(k===1&&(pose==='wave'||pose==='cheer')){a=42+beat*10;b=-138+beat*6}
-          else if(k===1&&chef){a=50+beat*8;b=-78+beat*7}
           else if(k===1&&pose==='point'){a=61;b=-99+beat*3}
           else if(k===-1&&sing){a=-41;b=-105+beat*16}
           const elbow=b<-120?-109:-79;
@@ -94,7 +94,6 @@ export function startStage(canvas,motion,poster,camera,scene){
             c.beginPath();c.arc(a,b-14,15,0,6.29);c.strokeStyle='#ffe15b';c.lineWidth=5;c.stroke();
             for(let j=0;j<6;j++)oval('#fff4df',a+15*Math.sin(j*1.047),b-14+15*Math.cos(j*1.047),3);
           }
-          if(k===1&&chef)path('#e3f3ff',[a,b,a+17,b+16,a+22,b+14],4);
         }
       });
     },flip);
@@ -149,9 +148,15 @@ export function startStage(canvas,motion,poster,camera,scene){
       const prev=time;
       time+=Math.min(120,now-last)/1000;last=now;due=Math.max(now,due+1000/30);
       draw();
-      for(const [period,when,name] of scene.cues){
-        if(Math.floor((time-when)/period)!==Math.floor((prev-when)/period))
-          document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name, time}}));
+      for(const [period,when,name,sourceX] of scene.cues){
+        if(Math.floor((time-when)/period)===Math.floor((prev-when)/period))continue;
+        if(sourceX!==undefined){
+          const [yaw,,zoom]=camera();
+          const delta=sourceX-(320+yaw*640);
+          const px=cx+(delta-2560*Math.round(delta/2560))*scale*zoom;
+          if(px<0||px>w)continue;
+        }
+        document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name, time}}));
       }
     }else if(dirty)draw();
     raf=requestAnimationFrame(tick);
