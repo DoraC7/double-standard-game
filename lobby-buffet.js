@@ -146,7 +146,8 @@ function transfer(u,times,from,to,home,end){
   const returning=ease((u-start)/span);
   const reach=back?0:ease((u-pickup)/.74);
   const loaded=u>=pickup&&u<drop;
-  const lift=(index||back?34:18)*Math.sin(Math.PI*returning)+39*Math.sin(Math.PI*reach);
+  const lift=(to===353&&(index||back)?29:17)*Math.sin(Math.PI*returning)
+    +(to===353?33:19)*Math.sin(Math.PI*reach);
   const toolX=mix(prev,next,riseAcross(returning))+(to-from)*riseAcross(reach);
   const toolY=329+(to===353?37*((back||index?1-returning:0)+reach):0)-lift;
   let jaws=1;
@@ -165,8 +166,9 @@ export function service(q,t){
   // The diner walks diagonally from the rear counter to the nearer table.
   const depth=20*(1-travel+leave);
   const bob=depth-3*Math.sin(stride)**2+sit*16;
-  const bite=ramp((u-firstBite)/(3*biteTime))*3,age=bite%1;
-  const eat=ease(age/.36)-ease((age-.50)/.35);
+  const bite=Math.min(3,Math.max(0,(u-firstBite)/biteTime));
+  const index=Math.min(2,Math.floor(bite)),age=bite-index;
+  const eat=ease(age/.36)-ease((age-.52)/.45);
   const taken=Math.ceil(bite);
   const px=x-63+119*turn,py=366+bob-16*sit-9*Math.sin(Math.PI*turn)+19*table;
   // Load one piece per trip. A piece belongs to the board, the tongs
@@ -178,15 +180,63 @@ export function service(q,t){
   const delivered=stocking?3:count,restocked=stocking?count:0;
   const trayX=-5+143*(ease((u-6.25)/1.65)-ease((u-14.97)/1.65));
   const open=ease((u-8.18)/.88)-ease((u-13.74)/.99);
-  const chef=220+55*(ease((u-2.12)/3.1)-ease((u-5.7)/1.23))
-    +.18*(toolX-259)-41*(ease((u-7.65)/1.65)-ease((u-13.5)/1.45));
+  // Follow the work with the torso; the wrist rotates a rigid pair of tongs.
+  const chef=218+.5*(toolX-259)+19*(ease((u-1.85)/.9)-ease((u-5.7)/.91));
+  const angle=-.76+1.58*ease((toolX-157)/112);
+  const gripX=toolX-43*Math.sin(angle);
+  // Tilt the tool into depth when passing back over the hot plate.
+  const gripY=Math.max(276,toolY-9-43*Math.cos(angle));
+  const server=joint(chef+15,280+1.5*Math.sin(t*3.3+q+1),gripX,gripY,1,18);
+  // Leave the fork on the table until seated. Between bites return to
+  // the NEXT piece, not the previous one. The last return parks the fork.
+  const hold=ease((u-9.27)/.36)-ease((u-15.04)/.45);
+  const ready=ease((u-9.63)/.57);
+  const nod=ease((age-.15)/.21)-ease((age-.51)/.29);
+  const chew=ease((age-.36)/.09)-ease((age-.5)/.09);
+  const mouthX=x+18+7*nod,mouthY=318+bob+5*nod;
+  const restX=568,restY=416;
+  const current=px+(index-1)*20;
+  const returning=ease((age-.52)/.45);
+  const destX=index===2?restX:current+20,destY=index===2?restY:py-8;
+  const baseX=mix(mix(restX,current,ready),destX,returning);
+  const baseY=mix(mix(restY,py-8,ready),destY,returning);
+  const tipX=mix(baseX,mouthX,eat);
+  const tipY=mix(baseY,mouthY,eat)-12*Math.sin(Math.PI*eat)-9*Math.sin(Math.PI*ready);
+  const tilt=2.98-2.27*eat;
+  const forkX=tipX+23*Math.cos(tilt),forkY=tipY+23*Math.sin(tilt);
+  const face=turn*2-1;
+  const hands=[-1,1].map(k=>{
+    // Grip the underside, not the food. The far arm is foreshortened.
+    const carryX=px-24*face+k*(27-15*face*face);
+    const wx=mix(carryX,k<0?forkX:552,k<0?hold:sit);
+    const wy=mix(py+7-3*k*face,k<0?forkY:393,k<0?hold:sit);
+    const sx=x+k*(17-10*face*face)+nod*4;
+    return joint(sx,341+bob,wx,wy,k,17+6*k*face,k<0?eat:0);
+  });
   return {u,x,depth,bob,px,py,turn,stride,sit,table,eat,taken,age,toolX,toolY,
-    chef,trayX,open,stocking,restocked,delivered,carrying,jaws};
+    chef,trayX,open,stocking,restocked,delivered,carrying,jaws,server,hands,
+    index,hold,tipX,tipY,forkX,forkY,nod,chew};
+}
+// Two fixed 33-unit segments. Bend down and out in 3D, then project;
+// the near and far elbows keep their sides through the diner's turn.
+function joint(sx,sy,wx,wy,k,z,bend=0){
+  const dx=wx-sx,dy=wy-sy,d2=dx*dx+dy*dy+z*z;
+  const bx=.65*k*(1-bend),by=1,bz=-(bx*dx+dy)/z;
+  const h=Math.sqrt(Math.max(0,33*33-d2/4)/(bx*bx+by*by+bz*bz));
+  return {sx,sy,ex:sx+dx/2+h*bx,ey:sy+dy/2+h*by,ez:z/2+h*bz,wx,wy,z};
+}
+function sleeve(a,j,color,skin){
+  const {path,oval}=a,{sx,sy,ex,ey,wx,wy}=j;
+  path(color,[sx,sy,ex,ey],15);
+  path('#00000020',[sx-2,sy+2,ex-2,ey+2],4);
+  path(skin,[ex,ey,wx,wy],10);
+  path(color,[ex,ey,mix(ex,wx,.28),mix(ey,wy,.28)],13);
+  oval(skin,wx,wy,7,5.5);
 }
 function riseAcross(t){return ease((t-.13)/.73)}
 function guest(a,q,g){
   const {at,box,oval,path,grad}=a;
-  const {x,depth,bob,stride,turn,px,py,sit,eat,taken,age}=g;
+  const {x,depth,bob,stride,turn,px,py,sit,taken,age}=g;
   const shirt=['#328888','#cc5e49','#5575bb','#a35276'][q];
   const skin=['#f8bd90','#d4926b','#edac75','#ffcea7'][q];
   const face=2*turn-1;
@@ -205,46 +255,54 @@ function guest(a,q,g){
     path('#222038',[x+9*k,391+bob,mix(x+9*k,toe,.52)+face*(4+(455-foot)*.56)+sit*17,423+depth,toe,foot+ground],15);
     path('#e5dad2',[toe-4*face,foot+ground,toe+11*face,foot+ground],7);
   }
+  const near=face>0?0:1;
+  const far=g.hands[1-near];
+  sleeve(a,far,shirt,skin);
   at(x,0,1,()=>{
     const hair=['#342233','#251f29','#48303c','#271e24'][q];
     if(q%2===0)oval(hair,-face*14,313+bob,16,30);
     box(grad(330,66,shirt,shirt,'#23364b'),-24,329+bob,48,68,12);
     path('#ffffff45',[-15,337+bob,-3,345+bob,15,333+bob],2);
-    box(skin,-8,316+bob,16,18,4);
-    oval(skin,face*4,305+bob,20,24);
-    oval(hair,-face*2,291+bob,22,15);
-    oval(hair,-face*15,304+bob,8,16);
-    for(const side of [-1,1])if(face*side>-.55)oval('#272337',face*9+6*side,307+bob,2,3);
-    oval(skin,face*22,312+bob,4,3);
-    path('#963b39',[face*11,318+bob,face*15,320+bob,face*18,318+bob],1.6);
+    box(skin,-8+4*g.nod,316+bob,16,18,4);
+    at(7*g.nod,5*g.nod,1,()=>{
+      oval(skin,face*4,305+bob,20,24);
+      oval(hair,-face*2,291+bob,22,15);
+      oval(hair,-face*15,304+bob,8*Math.abs(face),16);
+      for(const side of [-1,1])if(face*side>-.55)oval('#272337',face*9+6*side,307+bob,2,3);
+      oval(skin,face*22,312+bob,4,3);
+      path('#963b39',[face*15-4,318+bob,face*15,320+bob+g.chew,face*15+4,318+bob],1.6);
+      if(g.chew)oval('#742b32',16,318+bob,4,3*g.chew);
+    });
   });
+  // As the torso turns, reveal the far arm from the outer edge of
+  // the shirt. Both sleeves are in front at the head-on crossover.
+  const c=a.ctx(),cover=52*ease(Math.abs(face)/.87);
+  c.save();c.beginPath();
+  c.rect(x+(near===0?cover-26:-95),300,121-cover,140);
+  c.clip();sleeve(a,far,shirt,skin);c.restore();
   // Table rim in front of the lap, behind the arms and plate.
   tables[q](512,384);
-  // Set the plate down before sitting. The fork lifts one portion at a time.
-  const piece=px-20+20*(Math.max(0,taken-1)+(taken<3?ease((age-.85)/.15):0));
-  const tipX=mix(piece,x+17,eat),tipY=mix(py-8,318+bob,eat);
-  for(const k of [-1,1]){
-    const reach=k===-1?sit:0;
-    const palm=mix(px+19*k,tipX+10,reach)-sit*(k===1?32:0);
-    const handY=mix(py+7,tipY+12,reach)+sit*(k===1?7:0);
-    const elbow=x+k*16+face*28-sit*(k===1?17:0);
-    path(skin,[elbow,374+bob,palm,handY],12);
-    path(shirt,[x+16*k,341+bob,elbow,373+bob],17);
-    oval(skin,palm,handY,10,7);
-  }
+  const {tipX,tipY,forkX,forkY,index,hold}=g;
   plates[q](px-50,py-13);
   food(q,px,py,taken,g.delivered);
-  if(sit){
-    const c=a.ctx();c.save();c.globalAlpha*=sit;
-    path('#dcddec',[tipX,tipY,tipX+16,tipY+19],3);
-    if(age>0&&age<.39){
-      const size=(1-.58*eat)*(1-ease((age-.32)/.07));
-      if(size>0)at(tipX,tipY+8*size,size,()=>servings[q][taken-1](-14,-36));
-    }
-    c.restore();
+  // A continuous handle and three tines, with the grip behind the tips.
+  const dx=(forkX-tipX)/23,dy=(forkY-tipY)/23;
+  const metal='#edf2f2';
+  path('#616674',[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],4);
+  path(metal,[tipX+dx*6,tipY+dy*6,forkX+dx*6,forkY+dy*6],2);
+  for(const k of [-2,0,2])path(metal,[tipX-k*dy,tipY+k*dx,tipX+7*dx,tipY+7*dy],1.6);
+  if(age>0&&age<.48){
+    const size=1-.45*ease(age/.36)-.55*ease((age-.36)/.12);
+    if(size>0)at(tipX,tipY+8*size,size,()=>servings[q][index](-14,-36));
   }
+  const j=g.hands[near];
+  // Wrap the near thumb over the rim while the palm supports it.
+  if(sit<1)oval(skin,j.wx+face*3,j.wy-5,5,3*(1-sit));
+  sleeve(a,j,shirt,skin);
+
+  if(hold)path(skin,[j.wx-3,j.wy-2,j.wx+3,j.wy-5],4);
 }
-// The hatch wall masks the kitchen end of the rail. A second cook lifts
+// The hatch wall masks the kitchen end of the rail. A hinged arm lifts
 // the cover; the server and portion follow the same point during transfer.
 function hatch(a,q,g){
   const {oval,path,box}=a,c=a.ctx(),{trayX:x,open}=g;
@@ -254,15 +312,15 @@ function hatch(a,q,g){
   oval('#e3e9e5',x,328,48,8);oval('#747f80',x,328,43,5);
   if(open>0)food(q,x,329,g.restocked+Number(g.carrying>=0));
   const lx=x-19*open,ly=334-59*open;
-  path('#e7e5d8',[54,265,78,285-36*open,lx,ly-50],13);
-  path('#b4bdbe',[54,271,78,291-36*open,lx,ly-45],2);
+  path('#676f78',[x-43,330,x-43,285,lx,ly-50],5);
+  oval('#bec7c7',x-43,285,5,5);
   oval('#34394777',lx,ly,48,7);
   const metal=c.createLinearGradient(lx-46,0,lx+46,0);
   ['#5c6272','#fffce9','#adbdc5','#5a6882','#eedebf'].forEach((v,i)=>metal.addColorStop(i/4,v));
   c.beginPath();c.ellipse(lx,ly,46,43,0,Math.PI,2*Math.PI);c.fillStyle=metal;c.fill();
   oval('#e3eaec',lx,ly,47,4);oval('#81939e',lx,ly+2,47,2);
   box('#443744',lx-3,ly-49,6,9);oval('#b8894e',lx,ly-49,8,4);
-  oval('#f4d7ae',lx-3,ly-52,9,6);
+
   c.restore();
 }
 export function live(a,q,t,left,right){
@@ -292,17 +350,16 @@ export function live(a,q,t,left,right){
     if(g.stocking)food(q,259,329,0,g.restocked);
     else food(q,259,329,g.delivered+Number(g.carrying>=0));
     if(g.carrying>=0)servings[q][g.carrying](toolX-14,toolY-36);
-    // Keep the wrist near the shoulder, bending the elbow on the return.
-    const hx=toolX-34+64*ease((235-toolX)/95),hy=toolY-31;
-    const ex=mix(chef+15,hx,.4)+9,ey=Math.max(293,hy+6);
-    path('#fff5df',[chef+14,281,ex,ey,hx,hy],14);
-    path('#b7b1a5',[ex,ey+5,hx,hy+5],3);
+    const {wx:hx,wy:hy}=g.server;
+    const skin=['#edaa7d','#ffca92','#bd734d','#f9bc93'][(q+1)%4];
+    sleeve(a,g.server,'#fff5df',skin);
     for(const k of [-1,1]){
       const tx=toolX+k*(9+6*g.jaws);
       path('#303747',[hx,hy,tx,toolY-15,tx,toolY-7],4);
       path('#d8e4ea',[hx,hy-1,tx,toolY-16,tx,toolY-8],1.8);
     }
     path('#412839',[hx-3,hy-2,hx+6,hy+4],8);
-    oval('#ecad7f',hx,hy,9,8);
+    oval(skin,hx,hy,7,6);
+    path(skin,[hx-4,hy-4,hx+4,hy-4],4);
   }
 }
