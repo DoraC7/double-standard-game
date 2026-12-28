@@ -33,10 +33,10 @@ const lobbyLaunch = (() => {
   const preview = scenes.indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
-  const ring = './lobby-ring.js?v=3', taiwan = './lobby-taiwan.js?v=13';
-  const modules = world>=14 ? ['./lobby-stage.js?v=3','./lobby-'+scene+'.js?v='+((scene==='matrix'||scene==='smangus')?1:scene==='buffet'?8:scene==='f1'?7:2)] : new Map([
+  const ring = './lobby-ring.js?v=4', taiwan = './lobby-taiwan.js?v=14';
+  const modules = world>=14 ? ['./lobby-stage.js?v=4','./lobby-'+scene+'.js?v='+((scene==='matrix'||scene==='smangus')?1:scene==='buffet'?8:scene==='f1'?7:['mart','alishan','ktv'].includes(scene)?3:2)] : new Map([
     ['coast', ['./lobby-coast.js?v=9', taiwan]],
-    ['hackathon', ['./lobby-hackathon.js?v=3', taiwan]],
+    ['hackathon', ['./lobby-hackathon.js?v=4', taiwan]],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
     ['countryside', new URLSearchParams(location.search).get('style') === 'classic'
       ? [] : ['./lobby-paper.js?v=2', ring]],
@@ -109,8 +109,8 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=24">
-<script src="lobby-world.js?v=173" defer></script>
-<script src="lobby-ambient.js?v=24" defer></script>
+<script src="lobby-world.js?v=174" defer></script>
+<script src="lobby-ambient.js?v=25" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <a class="catalog-skip" href="#catalog-heading">跳到遊戲搜尋</a>

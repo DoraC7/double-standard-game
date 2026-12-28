@@ -1,5 +1,11 @@
-export const sky='#354378',floor='#112a34',accent='#ffda89',pad=58;
-export const cues=[[32,.55,'whistle'],[32,4,'rail'],[32,8,'rail'],[32,17,'rail'],[32,24,'rail']];
+export const sky='#354378',floor='#112a34',accent='#ffda89',pad=2;
+export const cues=[[32,.55,'whistle'],...Array.from({length:32},(_,i)=>[32,i+.08,'rail'])];
+function head(t){return t*80+277-85*sin(t*PI/16)}
+export function source(name,t){
+  // The steam whistle travels with the cab; bogies follow behind it.
+  return {angle:(head(t)-320-(name==='rail'?298:0))*PI/1280,
+    rate:(80-85*PI/16*cos(t*PI/16))*PI/1280};
+}
 const {sin,cos,PI}=Math;
 function cedar(a,x,y,s){
   a.at(x,y,s,()=>{
@@ -15,6 +21,7 @@ function ridge(r,k){
   return 194+29*k+sin(8*r+k)*26+sin(23*r+k*3)*10+cos(75*r)*3+13*sin(5*r);
 }
 const horizon=new Path2D();
+let vehicles;
 export function back(a,q){
   const {box,grad,oval,rand,path,glow}=a;
   box(grad(0,332,sky,'#b67d94','#fc9c7b','#ffdb8d','#f4bb97'),0,0,640,332);
@@ -22,6 +29,11 @@ export function back(a,q){
   for(let i=0;i<72;i++)oval('#fff0df40',rand()*640,80+rand()*112,rand()*54,rand()*3);
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
   if(!q){
+    // Keep the lit cab and cars on small tiles; only the wheel pins rotate.
+    vehicles=[false,true].map(engine=>a.layer(256,132,()=>{
+      a.ctx().translate(106,122);
+      trainBody(a,engine);
+    }));
     const warm=grad(0,295,'#ffe4ce00','#ffe7be66','#ffaa547e');
     box(warm,0,0,640,295);
     glow('#ffdc7e95',365,204,179);
@@ -51,33 +63,31 @@ export function back(a,q){
   for(let j=0;j<80;j++)box('#ffcb6d',j*8,393,5,5,1);
   for(let j=0;j<18;j++)box('#31232e77',0,406+j*j*.9,640,2);
 }
-function train(a,x,engine,roll){
-  const {at,box,oval,text,grad,path,glow}=a;
-  at(x,363,1,()=>{
-    box('#201f31',-103,-15,207,9);
-    for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5);oval('#c7bbac',k+4*cos(roll+k),-3+4*sin(roll+k),1.7)}
-    box(grad(-89,76,'#a63231','#f0482d','#9b2929'),-97,-89,194,76,6);
-    box('#ffe1a1',-97,-33,194,5);
-    if(engine){
-      box('#33313c',-100,-94,146,45);
-      for(let i=0;i<13;i++)box('#171928',-93+i*10,-86,5,31);
-      box('#df3924',41,-115,56,89,3);box('#382939',36,-120,67,8,3);
-      box('#17354b',50,-105,37,37,2);
-      path('#ffeec567',[50,-105,83,-105,50,-75]);box('#ffda8a',68,-105,2,37);
-      box('#ff4326',-57,-109,18,19);box('#2b2630',-62,-112,28,7);
-      text('#fff2da','DL  28',-30,-41,12);
-      oval('#fff4c0',95,-56,6);glow('#ffdd79b0',99,-56,44);
-    }else{
-      box('#3a2831',-100,-97,200,11,5);
-      for(let i=0;i<6;i++){
-        const u=-89+i*30;
-        box('#ffce83',u,-79,23,34,3);oval('#664147',u+12,-60,6);
-        box('#5d3e45',u+6,-54,14,9,3);path('#fff3dd6b',[u,-79,u+18,-79,u,-49]);
-      }
+function trainBody(a,engine){
+  const {box,oval,text,grad,path,glow}=a;
+  box('#201f31',-103,-15,207,9);
+  for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5);}
+  box(grad(-89,76,'#a63231','#f0482d','#9b2929'),-97,-89,194,76,6);
+  box('#ffe1a1',-97,-33,194,5);
+  if(engine){
+    box('#33313c',-100,-94,146,45);
+    for(let i=0;i<13;i++)box('#171928',-93+i*10,-86,5,31);
+    box('#df3924',41,-115,56,89,3);box('#382939',36,-120,67,8,3);
+    box('#17354b',50,-105,37,37,2);
+    path('#ffeec567',[50,-105,83,-105,50,-75]);box('#ffda8a',68,-105,2,37);
+    box('#ff4326',-57,-109,18,19);box('#2b2630',-62,-112,28,7);
+    text('#fff2da','DL  28',-30,-41,12);
+    oval('#fff4c0',95,-56,6);glow('#ffdd79b0',99,-56,44);
+  }else{
+    box('#3a2831',-100,-97,200,11,5);
+    for(let i=0;i<6;i++){
+      const u=-89+i*30;
+      box('#ffce83',u,-79,23,34,3);oval('#664147',u+12,-60,6);
+      box('#5d3e45',u+6,-54,14,9,3);path('#fff3dd6b',[u,-79,u+18,-79,u,-49]);
     }
-  });
+  }
 }
-export function live(a,q,t){
+export function live(a,q,t,left=0,right=640){
   const {box,oval,path,glow,text,person,at}=a;
   if(!q){
     const c=a.ctx(),dawn=.5-.5*cos(PI*Math.min(1,t/16));
@@ -106,11 +116,13 @@ export function live(a,q,t){
   }
   const u=t%32;
   // A closed line through the forest. Slow near the platform, accelerate out.
-  const lead=(u*80+277-85*sin(u*PI/16))%2560;
+  const lead=head(u)%2560;
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
-    for(const v of [x,x+2560,x-2560])if(v>=-148&&v<=766){
-      train(a,v,!j,t*80/11-85*sin(t*PI/16)/11);
+    for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+126){
+      vehicles[j?0:1](v-106,241);
+      const roll=(head(t)-277)/11;
+      for(const k of [-76,-58,58,76])oval('#c7bbac',v+k+4*cos(roll+k),360+4*sin(roll+k),1.7);
       if(!j)for(let k=0;k<7;k++){
         const p=(t*.65+k/7)%1;
         oval('rgba(246,225,208,'+(.32*(1-p))+')',v-49-55*p,249-p*55,5+15*p,5+10*p);
@@ -122,8 +134,24 @@ export function live(a,q,t){
     box('#24433c',55,193,202,70,4);box('#f1e4c9',59,197,194,52);
     text('#213532',q?'祝 山':'阿 里 山',156,213,21);
     text('#844638',q?'ZHUSHAN':'ALISHAN',156,237,13);
-    person(543,433,.89,'#eda63c',2,t,'wave');
-    person(491,435,.79,'#2f8c9e',0,t,'',true);
+    const distance=((lead-q*640-300+1280)%2560+2560)%2560-1280;
+    const wave=Math.max(0,Math.min(1,(distance+300)/192,(984-distance)/183));
+    if(!q){
+      person(543,433,.89,'#eda63c',2,t,{free:1});
+      const angle=.2+wave*(2.37+.28*sin(t*4.8));
+      const sx=557,sy=344+sin(t*3.3+2);
+      a.reach(sx,sy,sx+35*sin(angle),sy+35*cos(angle),19,'#eda63c','#bd734d',1);
+      person(491,435,.79,'#2f8c9e',0,t,'',true);
+    }else{
+      person(428,435,1.04,'#aa4960',3,t+.6,{free:-1});
+      const focus=Math.max(0,Math.min(1,(distance+135)/110,(780-distance)/120));
+      const hx=396+22*focus,hy=359-54*focus;
+      a.reach(411,331,hx,hy,22,'#aa4960','#ffca92',-1);
+      box('#231e32',hx-12,hy-10,22,14,3);oval('#75b0d3',hx-7,hy-4,5);
+      box('#214b4e',466,393,33,39,5);
+      for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}
+      box('#3b2531',471,366,23,4);
+    }
   }else{
     at(310,407,1,()=>{
       for(const x of [-72,72])box('#231d2d',x,0,8,33);

@@ -896,7 +896,7 @@
   }
 
   if(flat){
-    import('./lobby-ring.js?v=3').then(({panorama})=>{
+    import('./lobby-ring.js?v=4').then(({panorama})=>{
       ring=panorama(canvas,world,poster,motion);
       ring(bearing(),tilt,zoom);
     });
@@ -919,7 +919,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=9'), import('./lobby-taiwan.js?v=13')])
+    Promise.all([import('./lobby-coast.js?v=9'), import('./lobby-taiwan.js?v=14')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -929,14 +929,14 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=3').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=4').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=13')
+    import('./lobby-taiwan.js?v=14')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
@@ -948,7 +948,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=129', scriptURL))
+  fetch(new URL('lobby-world.frag?v=130', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

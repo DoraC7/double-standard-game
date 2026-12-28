@@ -245,6 +245,51 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     c.scale(1+.08*yaw*yaw,1+.035*pitch*pitch);
     c.translate(-280,-228);
   }
+  function quay(){
+    plane(1);
+    box(25,50,510,272,ramp(50,235,'#211e46','#70547e','#ff9265'));
+    for(let i=0;i<40;i++){
+      const x=26+13*i,y=173+23*sin(i*.3)-rand()*21;
+      box(x,y,14,224-y,'#282947');
+      for(let j=y+6;j<212;j+=6)box(x+4,j,rand()*6,2,rand()>.5?'#ffb870':'#737cb2');
+    }
+    for(const x of [112,344,413]){
+      path('#212341',6,x,222,x,130,x+63,130,x+90,163);
+      path('#212341',2,x-27,221,x,130,x+28,221,x,155,x+51,132,x+51,188);
+      oval(x,127,3,3,'#ff5544');glow(x,127,12,'#fd554488');
+    }
+    box(25,220,510,86,ramp(220,306,'#345785','#172d53'));
+    for(let i=0;i<350;i++){
+      const x=42+Math.floor(rand()*16)*29,y=223+rand()*69;
+      box(x+rand()*11,y,rand()*20,1,i%3?'#ffcd7859':'#81f1ff77');
+    }
+    for(let i=0;i<6;i++){
+      const x=42+i*92;
+      box(x,258,7,55,'#181c30');box(x,258,7,6,'#ffc578');
+      path('#171733',3,x,264,x+47,277,x+92,264);
+    }
+    for(const x of [24,487]){
+      box(x,52,49,299,'#392239');box(x+5,126,39,172,'#8a3831');
+      for(let i=0;i<4;i++)text((x===24?'港邊小吃':'漁港碼頭')[i],x+24,162+i*38,25,'#ffe9a7');
+    }
+    box(74,90,412,12,'#3d2032');
+    for(let i=0;i<10;i++)lantern(91+i*42,117+6*sin(i),9);
+    box(190,93,180,45,'#ffd98a');box(193,96,174,39,'#182d4d');
+    text('基 隆 港',280,125,26,'#ffe7ae');
+  }
+  function fishingBoat(){
+    plane(1);
+    c.save();c.translate(267+16*sin(t*.35),249+2*sin(t*1.7));c.rotate(.017*sin(t*1.21));
+    path('#121b38',0,-93,-9,97,-13,73,11,-76,11);
+    path('#d74a36',4,-85,1,80,-1);
+    box(-51,-38,96,28,'#e3ddc3');box(-57,-42,103,5,'#129197');
+    for(let i=0;i<6;i++)box(-45+i*15,-34,11,12,i===2?'#ffdb75':'#284461');
+    path('#142436',3,-7,-42,-7,-68,56,-15);
+    box(-6,-69,21,10,'#e76533');
+    for(let i=0;i<5;i++)oval(7+i*13,-60+i*12,2,3,'#ffe4a1');
+    glow(-17,-29,26,'#ffcd6466');c.restore();
+    for(let j=0;j<13;j++)box(238+sin(j*3+t)*14,260+j*2,14+8*cos(j+t*3),1,'#ffd57c88');
+  }
   function night(){
     plane(0);
     box(-2400,-1700,4800,4400,ramp(-210,280,'#131333','#503358','#ef765e'));
@@ -254,17 +299,11 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       for(let j=y+7;j<240;j+=21)for(let k=0;k<4;k++)
         box(x+4+k*14,j,10,14,rand()>.65?'#ffbf6988':'#44507a88');
     }
-    // Waterfront shops recede towards the port.
     if(sector===2){
-      box(182,80,196,181,ramp(80,260,'#302959','#eb8261','#243463'));
-      box(182,216,196,45,'#244268');
-      for(let j=0;j<66;j++)box(185+rand()*175,218+rand()*40,rand()*14,1,'#ffbf7f77');
-      path('#1c253f',0,215,208,340,208,325,224,230,224);
-      box(234,185,85,23,'#eee4c7');box(248,175,48,10,'#bd524c');
-      for(let j=0;j<10;j++)box(237+j*8,191,5,8,'#3c5575');
-      path('#263659',4,205,218,205,128,243,105);
-      path('#263659',2,241,105,241,136);
-    }else{
+      box(-20,258,600,700,ramp(258,640,'#735050','#362342','#141931'));
+      for(let j=0;j<16;j++)box(0,306+4*j*j,560,2,'#100f2259');
+      quay();return;
+    }
     box(190,194,180,66,ramp(194,260,'#302449','#ed8260'));
     for(let j=0;j<7;j++){
       const x=189+j*27,y=104+(j*31)%59;
@@ -276,7 +315,6 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       box(x+2,222,22,23,'#ffa356');
       box(x,209,26,10,j%2?'#ee6554':'#43b5ad');
       box(x+4,229,13,16,'#733442');
-    }
     }
     for(const x of [213,343])box(x,145,4,115,'#281731');
     box(209,143,142,39,'#ffaf65');box(212,146,136,33,'#182840');
@@ -330,7 +368,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       for(let j=-1;j<=1;j++){
         glow(x+59*j,196,45,'#ffda6288');oval(x+59*j,196,5,7,'#fff8d7');
       }
-      person(x+19,290,1.12,4,0,'vendor');
+      person(x+(side<0?19:-12),290,1.12,4+sector*2+(side>0?1:0),0,'vendor',side<0?1:-1);
       box(x-89,276,178,71,'#912e2b');box(x-90,270,180,10,'#ffe5a1');
       for(let j=0;j<13;j++)box(x-83+j*13,283,9,59,'#3f18338c');
       text(side<0?'手工現做':'現點現炸',x,320,21,'#ffd991');
@@ -396,6 +434,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     return sprites.get(id);
   }
   function marketLife(){
+    if(sector===2){fishingBoat();return}
     plane(1);
     for(const side of [-1,1]){
       const center=side<0?88:472;

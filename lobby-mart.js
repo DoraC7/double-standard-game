@@ -1,5 +1,5 @@
 export const sky='#142538',floor='#294452',accent='#b7ffcd',pad=0;
-export const cues=[[2,.05,'rain'],[14,1.2,'door'],[14,8.2,'door'],[14,6.5,'ding'],[14,11,'scan']];
+export const cues=[[2,.05,'rain'],[14,1.2,'door'],[14,8.2,'door'],[14,6.5,'ding'],[14,5.05,'scan']];
 const {sin,cos,PI}=Math;
 const goods=['#ff7433','#a3da63','#fad757','#f54e5a','#69c8da','#894f86'];
 export function back(a,q){
@@ -47,7 +47,7 @@ export function back(a,q){
   text('#154c52',['日夜便利店    24 H','現 煮 咖 啡','關 東 煮','冷 藏 飲 品'][q],320,144,23);
 }
 export function live(a,q,t){
-  const {box,grad,text,path,oval,glow,person,ctx,at}=a;
+  const {box,grad,text,path,oval,glow,person,ctx,at,reach}=a;
   const u=t%14,v=u%7,open=Math.min(1,Math.max(0,(v-1.2)*1.7),Math.max(0,(5.3-v)*1.75));
   if(!q){
     const gust=sin(t*1.35);
@@ -75,10 +75,18 @@ export function live(a,q,t){
     const walk=Math.min(1,Math.max(0, (u<7?u-1:12.9-u)/3.45));
     const sidewalk=u<1?u-1:u>12.9?12.9-u:0;
     const stride=(walk+sidewalk*.56)*Math.PI*10,inside=walk>.52;
+    const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+    const turn=ease((u-7.55)/.85),share=ease((u-5.1)/1.18);
+    const take=ease((u-6.4)/.87);
+    const rx=walk<.52?158+walk*311+sidewalk*202:320+(walk-.52)*220;
+    const ry=329+walk*91,scale=.58+walk*.48;
+    // The counter, clerk and rider use one handle in world coordinates.
+    const gripX=rx+scale*(22+19*ease((u-5.58)/.7)-13*take-49*turn);
+    const gripY=ry+scale*(-63-10*ease((u-5.58)/.7)+13*take);
+    const bx=u<6.28?514-44.94*share:gripX;
+    const by=u<6.28?324+18.62*share-13*sin(PI*share):gripY;
     function rider(){
-      const x=walk<.52?158+walk*311+sidewalk*202:320+(walk-.52)*220;
-      const y=329+walk*91;
-      at(x,y,.58+walk*.48,()=>{
+      at(rx,ry,scale,()=>{
         oval('#152b4166',0,0,38,6);
         for(const k of [-1,1]){
           const dx=k*(9+6*sin(stride)),lift=Math.max(0,k*sin(stride))*6;
@@ -89,26 +97,21 @@ export function live(a,q,t){
           path('#ffbc18',[-20,-114,17,-114,36,-32,-30,-33]);
           path('#e49427',[-16,-109,-2,-36,-29,-33]);
           path('#fff8ba',[-29,-46,31,-46],5);
-          path('#fed83d',[-14,-103,-31,-72,-9,-64],15);
-          path('#ffcd32',[16,-101,31,-72,22,-62],15);
+          path('#fed83d',[-14+28*turn,-103,-31+62*turn,-72,-9+18*turn,-64],15);
+
           path('#986023',[0,-106,1,-52],2);
           oval('#f6ad74',0,-125,16,19);
           oval('#264154',0,-134,22,18);
-          box('#77bcc5',-13,-134,36,12,5);
-          path('#d4f6ff',[-7,-132,-2,-126],2);
-          const pickup=Math.min(1,Math.max(0,(u-6.27)*3.2));
-          if(pickup)at(21,-64,pickup,()=>{
-            ctx().rotate(.2*sin(stride)+.04*cos(t*4));
-            path('#ece6c8',[-7,5,0,-4,7,5],2);
-            box('#fff0c6',-12,4,24,29,4);
-            text('#248474','日夜',0,19,9);
-          });
+          box('#77bcc5',-13-turn*10,-134,36,12,5);
+          path('#d4f6ff',[-7-turn*10,-132,-2-turn*10,-126],2);
         });
+        const sx=16-32*turn;
+        reach(sx,-99,(gripX-rx)/scale,(gripY-ry)/scale,23,'#ffcd32','#f6ad74',-1);
       });
     }
     box('#647a83',0,375,640,6);box('#233848',192,384,256,56,5);
     for(let i=0;i<11;i++)box('#354b53',200,388+i*4,240,2);
-    if(!inside)rider();
+    if(!inside){rider();if(u>=6.28)parcel()}
     for(const k of [-1,1]){
       const left=k===-1?0:449;
       box('#7accdd30',left,169,191,208);
@@ -126,7 +129,32 @@ export function live(a,q,t){
       for(let j=0;j<6;j++)box('#dcf2ff30',dx+6+sin(j+t)*4,381+j*7,113,2);
       text('#fff',k<0?'◀':'▶',dx+64,258,21);
     }
-    if(inside)rider();
+
+    // The next parcel is lifted from below the shelf, behind the fascia.
+    const load=ease((u-2.7)/1.3);
+    const release=ease((u-6.38)/.85);
+    person(530,404,1,'#1c9182',3,t,{free:-1});
+    box('#e2e9ec',485,364,120,65,4);box('#167665',485,374,120,38);
+    text('#fff9e2','取 貨',545,393,18);
+    box('#243448',477,358,135,9,3);
+    box('#344057',561,320,40,38,4);
+    box('#8efad0',565,325,32,19);text('#184355','OK',581,335,10);
+    const hx=514-44.94*share*(1-release),hy=324+18.62*share*(1-release)-13*sin(PI*share);
+    const lift=36*(1-load+ease((u-11.4)/1.4));
+    function parcel(){
+      const y=by+(u<6.28?lift:0);
+      at(bx,y,u<6.28?1.06:scale,()=>{
+        c.rotate(.09*sin(stride)*take);
+        path('#fff2cd',[-9,9,-4,0,4,0,9,9],2.7);
+        box('#fff2cd',-14,8,28,24,3);box('#e9cd9c',8,9,5,22);
+        text('#187867','日夜',-2,21,9);
+      });
+    }
+    if(lift>0){c.save();c.beginPath();c.rect(435,258,160,100);c.clip()}
+    if(u<6.28)parcel();
+    reach(514,305,hx,hy+lift,30,'#1c9182','#ffca92',-1);
+    if(lift>0)c.restore();
+    if(inside){rider();if(u>=6.28)parcel()}
     for(let i=0;i<3;i++){
       const x=63+27*i;
       path('#d9bf88',[x,387,x,253,x+8,248,x+11,256],4);
@@ -134,8 +162,8 @@ export function live(a,q,t){
     }
     box('#354557',35,352,124,58,5);text('#eddcbd','雨傘架',97,378,17);
     // A folded raincoat and the front baskets frame the doorway.
-    box('#cf4243',493,362,118,57,6);
-    for(let i=0;i<6;i++)box('#fa8b57',491,360+i*7,122,4,2);
+    box('#cf4243',591,379,48,47,6);
+    for(let i=0;i<6;i++)box('#fa8b57',590,379+i*7,50,4,2);
     box('#20273b',276,169,88,24,3);text('#ffcc68','23 : 48',320,181,16);
   }else if(q!==3){
     person(275,392,.98,'#42a589',2,t,'point');

@@ -890,7 +890,7 @@ vec2 scene(vec3 p){
     // Irregular root placement without introducing a seam at the lot edge.
     float interior=1.-smoothstep(1.,3.45,max(abs(lot.x),abs(lot.y)));
     vec2 q=lot-offset*interior;
-    float r=hash(id),h=4.+r*6.;
+    float r=hash(id),h=5.2+r*5.3;
     float y=p.y-ground(id*7.+offset*.75);
     float trunkRadius=.16+r*.14;
     float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
@@ -905,7 +905,7 @@ vec2 scene(vec3 p){
     float side=id.x+id.y;
     // Layer the crown around separated branch tips, leaving gaps between outer lobes.
     vec2 branchSide=vec2(sin(r*6.283),cos(r*6.283));
-    float leaf=length(canopy*vec3(1.08,1.18,1.09))-(1.25+r*.53);
+    float leaf=length(canopy*vec3(1.08,1.18,1.09))-(.88+r*.40);
     // An enclosing box provides only a conservative lower bound. Skip
     // crown detail when ground/trunk are already closer than that bound.
     bool canBranch=y>h*.48&&y<h+.85&&dot(q,q)<2.9*2.9;
@@ -913,7 +913,7 @@ vec2 scene(vec3 p){
     bool canCrown=crownBound*.50<min(hit.x,trunk)+.13;
     float near=1.-smoothstep(11.,40.,length(vec2(id.x*7.-3.4,id.y*7.-8.)));
     for(int k=0;k<5;k++){
-      if(!canCrown&&(!canBranch||k>=3))break;
+      if(!canCrown&&!canBranch)break;
       float angle=float(k)*2.39996+side*1.7;
       vec2 branch=vec2(cos(angle),sin(angle));
       float variation=hash(id+vec2(float(k),17.));
@@ -926,10 +926,10 @@ vec2 scene(vec3 p){
       }
       vec2 tip=branch*(1.14+variation*.66+.105*gust)+branchSide*.16
         +vec2(-branch.y,branch.x)*(.11*flick);
-      float tipY=(variation-.43)*1.36+.18*gust;
+      float tipY=(variation-.45)*1.65+.15*gust;
       if(canCrown){
       vec3 spray=canopy-vec3(tip.x,tipY,tip.y);
-      float lobe=length(spray*vec3(1.,1.23,1.))-(.58+variation*.49+r*.18);
+      float lobe=length(spray*vec3(1.,1.04,1.))-(.53+variation*.32+r*.13);
       if(near>.2){
         vec3 tuft=spray-vec3(branch.x*.34,.40+.12*flick,branch.y*.34);
         float tuftDistance=length(tuft*vec3(1.12,1.40,1.12))-(.40+.23*variation);
@@ -939,11 +939,11 @@ vec2 scene(vec3 p){
       float join=max(.33-abs(leaf-lobe),0.)/.33;
       leaf=min(leaf,lobe)-join*join*.0825;
       }
-      if(k<3&&canBranch){
+      if(canBranch){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
         vec3 end=vec3(tip.x-sway.x,h+tipY/1.5,tip.y-sway.y);
-        float startY=h*(.53+variation*.09);
+        float startY=h*(.54+variation*.15);
         vec2 start=bend*smoothstep(0.,h,startY);
         vec3 joint=vec3(start.x,startY,start.y);
         vec3 elbow=mix(joint,end,.51)+vec3(branch.y*.16,-.26,-branch.x*.16);
@@ -966,7 +966,7 @@ vec2 scene(vec3 p){
       // Keep the broad lobes in the silhouette. Tiny surface detail belongs
       // in filtered shading, not in a distance field that can drop hits.
       float fine=1.-smoothstep(22.,52.,-p.z);
-      leaf+=mix(.08,.25,fine)*(clusters-.57);
+      leaf+=mix(.10,.34,fine)*(clusters-.57);
     }
     leaf*=.57;
     if(canCrown&&leaf<hit.x)hit=vec2(leaf,5.);
@@ -3408,7 +3408,7 @@ void main(){
   if(mode(2.))origin.y=7.;
   if(mode(3.))origin=vec3(2.2,3.1,12.+sin(t*.19)*1.35);
   if(mode(4.))origin.y=3.6;
-  if(mode(5.))origin=vec3(3.4+sin(t*.16)*.72,5.,8.);
+  if(mode(5.))origin=vec3(3.25+sin(t*.16)*.36,2.45,8.);
   if(mode(6.))origin.y=5.4;
   if(mode(7.))origin=vec3(5.6+sin(t*.19)*.52,5.4,6.2);
   vec3 target=vec3(0.,mode(6.)?5.:3.,-19.);
@@ -3417,12 +3417,21 @@ void main(){
     float wide=smoothstep(.78,1.55,aspect);
     target=vec3(-.8,9.6,-39.);
     uv.x-=mix(.038,.32,wide);
-    uv.y-=mix(.27,-.115,wide);
+    // Include the intersection without clipping the spire on tall phones.
+    uv*=mix(1.5,1.,wide);
+    uv.y-=mix(.625,-.115,wide);
   }
   if(mode(2.))target=vec3(1.4,8.7,-41.);
   if(mode(4.))target=vec3(1.4,1.7,-19.);
-  if(mode(5.))target=vec3(4.2,4.1,-27.);
-  if(mode(6.))target=vec3(0.,8.2,-30.);
+  if(mode(5.)){
+    target=vec3(3.8,3.28,-27.);
+    uv.x-=.29*wideFrame;
+    uv.y-=.083;
+  }
+  if(mode(6.)){
+    target=vec3(0.,6.45,-30.);
+    uv.y-=mix(.065,.024,wideFrame);
+  }
   if(mode(7.))target=vec3(3.90,1.68,-15.);
   // Dolly without constantly steering at the landmark. Far clouds retain
   // their direction while nearby facades still move with perspective.
@@ -3859,8 +3868,8 @@ void main(){
       float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
       float fronds=smoothstep(.35,.70,filteredFbm((p.xz+crownWind(floor((p.xz+3.5)/7.)))*4.6+p.y*2.1,pixel*4.6));
       // Separate the shadowed underside from sunlit leaf clusters.
-      col*=mix(.72,1.22,fronds);
-      col+=fronds*vec3(.10,.135,.026)*(backlight+.49*smoothstep(.22,.88,n.y));
+      col*=mix(.72,1.43,fronds);
+      col+=fronds*vec3(.17,.225,.047)*(backlight+.49*smoothstep(.22,.88,n.y));
     }
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);

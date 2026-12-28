@@ -29,7 +29,7 @@
         node.pan.setTargetAtTime(Math.sin(azimuth-bearing()),ctx.currentTime,.035);
     }
     function place(node,side,source){
-      const azimuth=Math.asin(side);
+      const azimuth=typeof side==="object"?side.angle:Math.asin(side);
       node.pan.value=Math.sin(azimuth-bearing());
       emitters.set(node,azimuth);
       source.addEventListener('ended',()=>emitters.delete(node),{once:true});
@@ -538,7 +538,7 @@
       // Phase comes from the stage, not the moment sound was switched on.
       const chords=[[146.83,220,329.63],[174.61,261.63,392],[130.81,196,293.66],[164.81,246.94,369.99]];
       const notes=[1,2,1,0,2,1,0,2];
-      function cue({detail:{name,time}}){
+      function cue({detail:{name,time,source}}){
         const t=ctx.currentTime+.01;
         switch(name){
           case 'beat': {
@@ -567,7 +567,7 @@
             for(let i=0;i<3;i++)send(band(5300,2.2),t+.06*i,.09,.065,.004,6400,.65);
             break;
           case 'clap':
-            for(let i=0;i<7;i++)send(band(1540,1.1),t+i*.082,.1,.14,.003,900,random(-.7,.7));
+            for(let i=0;i<4;i++)send(band(1540,1.1),t+i*.5,.1,.14,.003,900,random(-.7,.7));
             break;
           case 'grove':
             for(let j=0;j<3;j++){
@@ -631,15 +631,16 @@
             break;
           case 'whistle':
             for(const h of [510,641]){
-              send(wave(h),t,1.24,.045,.16,h*.94,-.22);
-              send(wave(h),t+1.46,.54,.031,.09,h*.97,.6);
+              send(wave(h),t,1.24,.045,.16,h*.94,source);
+              send(wave(h),t+1.46,.54,.031,.09,h*.97,{angle:source.angle+source.rate*1.46});
             }
             break;
           case 'rail':
-            for(let i=0;i<6;i++)for(const j of [0,.116]){
-              const when=t+i*.43+j;
-              send(band(425,1),when,.14,.14,.006,185,.35);
-              send(wave(159,'triangle'),when,.094,.042,.008,87,.35);
+            for(const delay of [0,.116,.5,.616]){
+              const angle=source.angle+source.rate*delay;
+              const loud=.06+.15*(.5+.5*Math.cos(angle-bearing()));
+              send(band(425,1),t+delay,.14,loud,.004,185,{angle});
+              send(wave(159,'triangle'),t+delay,.094,loud*.29,.008,87,{angle});
             }
             break;
           case 'rain':

@@ -37,6 +37,14 @@ export function startStage(canvas,motion,poster,camera,scene){
   function at(x,y,s,fn,flip=false){
     c.save();c.translate(x,y);c.scale(flip?-s:s,s);fn();c.restore();
   }
+  // Two rigid segments. The elbow stays on the same side throughout a handoff.
+  function reach(x,y,hx,hy,len,sleeve,skin,bend){
+    const dx=hx-x,dy=hy-y,d=Math.max(.001,Math.hypot(dx,dy));
+    const offset=bend*Math.sqrt(Math.max(0,len*len-d*d/4))/d;
+    const ex=x+dx*.5-dy*offset,ey=y+dy*.5+dx*offset;
+    path(sleeve,[x,y,ex,ey],12);
+    path(skin,[ex,ey,hx,hy],9);oval(skin,hx,hy,5.6);
+  }
   // Coordinates are relative to the soles; arms can reach a prop or a counter.
   function person(x,y,s,shirt,id,t,pose='',flip=false){
     at(x,y,s,()=>{
@@ -69,11 +77,12 @@ export function startStage(canvas,motion,poster,camera,scene){
             for(let i=-1;i<=1;i++)oval('#fffaf1',i*13,-35,11);
           }
           for(const k of [-1,1])oval('#2b2333',4+7*k,0,1.7,2.3);
-          if(sing)oval('#852d3e',6,10,4,1+4*pulse);
+          if(sing||pose.singing)oval('#852d3e',6,10,4,1+4*pulse);
           else if(clap)oval('#783338',5,10,4,3);
           else path('#913e3e',[1,9,6,11,10,8],1.6);
         });
         for(const k of [-1,1]){
+          if(pose.free===k)continue;
           if(chef&&k===1)continue; // The buffet draws the serving arm over the counter.
           let a=k*25,b=-63+beat*4;
           if(clap){a=k*(5+(1-pulse)*21);b=-93-3*pulse}
@@ -105,7 +114,7 @@ export function startStage(canvas,motion,poster,camera,scene){
     c=tile.getContext('2d');c.scale(d,d);paint();c=dest;
     return (x,y)=>c.drawImage(tile,x,y,w,h);
   }
-  const art={box,oval,path,glow,text,grad,at,rand,person,layer,ctx:()=>c};
+  const art={box,oval,path,glow,text,grad,at,rand,person,reach,layer,ctx:()=>c};
   c.scale(d,d);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
   c=front;
@@ -156,7 +165,7 @@ export function startStage(canvas,motion,poster,camera,scene){
           const px=cx+(delta-2560*Math.round(delta/2560))*scale*zoom;
           if(px<0||px>w)continue;
         }
-        document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name, time}}));
+        document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name,time,source:scene.source?.(name,time)}}));
       }
     }else if(dirty)draw();
     raf=requestAnimationFrame(tick);
