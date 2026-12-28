@@ -569,6 +569,19 @@
           case 'clap':
             for(let i=0;i<7;i++)send(band(1540,1.1),t+i*.082,.1,.14,.003,900,random(-.7,.7));
             break;
+          case 'data':
+            send(wave(93,'triangle'),t,2.5,.085,.31,57);
+            for(let j=0;j<6;j++)send(band(3100+j*216,6),t+j*.074,.052,.061,.003,1430,random(-.8,.8));
+            break;
+          case 'rift':
+            send(band(156,.8),t,1.9,.29,.28,1900);
+            send(wave(62),t+.24,1.72,.19,.08,34);
+            send(wave(1440),t+.26,.72,.047,.012,383);
+            break;
+          case 'probe':
+            send(wave(178,'triangle'),t,2.88,.08,.74,92,-.89,true);
+            send(band(710,2),t,2.8,.16,.86,235,-.89,true);
+            break;
           case 'brake':
             for(const h of [230,460,690])send(wave(h,'triangle'),t,.74,.095,.09,h*.45,-.68,true);
             break;
@@ -631,7 +644,7 @@
       const release=releaseScene;
       releaseScene=()=>{hush();release();reduced.removeEventListener('change',hush);observer.disconnect();document.removeEventListener('stage-cue',cue)};
     }
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage];
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage, stage];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {
