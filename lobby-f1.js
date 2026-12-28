@@ -171,6 +171,24 @@ export function back({box,grad,oval,path,rand,text,glow,ctx},q){
       const x=320+half*k,y=pit+track*H*z;
       path('#ffd773',[x-14,y+z*9,x+14,y+z*9,x+14,y-z*7],2);
     }
+    // Cabinets and reels stay in the garage, outside the fast lane.
+    for(const x of [39,536]){
+      oval('#0a10246e',x+32,495,47,8);
+      for(const k of [6,57])oval('#0c131f',x+k,492,5);
+      box('#111c2c',x,450,66,41,3);box(team.color,x+2,453,62,5);
+      for(let j=0;j<3;j++){
+        box('#405469',x+4,461+9*j,57,7,1);
+        box('#a7b4bf',x+14,462+9*j,36,1.6);
+      }
+      box('#0e1321',x+11,425,43,26,2);
+      for(let j=0;j<4;j++)box(j===2?team.color:'#8ce8db',x+15,429+5*j,10+((x+j*17)%24),2);
+      for(let j=0;j<4;j++)oval('#798da1',x+58,427+j*6,1.4);
+    }
+    for(const x of [118,511]){
+      box('#222839',x,177,4,43);oval('#171f30',x,221,12);
+      oval(team.color,x,221,8);oval('#111728',x,221,4);
+      path('#0c1727',[x+8,223,x+15,242,x+11,251,x,254,x-7,245,x-7,229],2);
+    }
     box('#102531',239,179,162,52,7);
     for(const k of [-1,1]){
       for(let j=0;j<4;j++)path('#fffffe25',[320+k*(112+j*6),462,320+k*(128+j*6),493],3);

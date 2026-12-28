@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=15';
+import {marketSphere} from './lobby-taiwan.js?v=16';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -354,10 +354,14 @@ export function startHackathon(canvas,motion,camera){
     stamp('desk'+id,-60,-15,120,69,()=>{
       // Backlit keycaps, cup and the reflected edge of the tabletop.
       box(dir>0?-37:9,-2,28,2,'#8cbced');
+      for(let j=0;j<9;j++)box((dir>0?-36:10)+j*3,-3,2,1.6,j%3?hue:ice);
+      line('#8494c9',1,dir*9,3,dir*13,14,dir*24,19,dir*28,9);
       const mug=dir*40;
       box(mug-4,-13,8,13,'#e5d9c8');box(mug-5,-14,10,2,ink);box(mug-4,-8,8,4,hue);
       box(-59,0,118,4,'#434871');box(-59,0,118,1,hue);
       box(-57,4,114,18,ink);box(-57,22,5,31,ink);box(52,22,5,31,ink);
+      for(let j=0;j<4;j++)box(-46+j*5,25,3,3,j===id%4?hue:'#465179');
+      box(21,7,31,11,'#142141');
       box(-52,7,18,12,hue);label(String(id+1).padStart(2,'0'),-43,16,9,ink);
       label(squads[id%8],-29,16,8,ice,'left');
     });

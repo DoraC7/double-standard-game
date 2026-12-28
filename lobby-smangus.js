@@ -79,6 +79,13 @@ function house(a,x,y,s,church=false){
       box(grad(-41,18,'#457277','#ffe69b'),xx+2,-41,12,20);
       box('#432f27',xx+7,-42,2,22);box('#432f27',xx,-33,15,2);
     }
+    path('#47230e52',[-14,-51,29,-113,76,-53,76,-44,30,-102,-14,-42]);
+    for(let h=0;h<4;h++)box('#61301a5c',22+h*4,-40,1,39);
+    oval('#ffd97d',33,-19,1.7);
+    for(const xx of [-65,-39,-6,51]){
+      box('#402e26',xx-2,-19,20,2);
+      path('#fff3bf73',[xx+2,-41,xx+10,-41,xx+2,-34]);
+    }
     if(church){
       box('#542f27',27,-164,4,44);box('#542f27',14,-152,31,4);
       oval('#744236',29,-80,12);oval('#84a3a0',29,-80,9);
@@ -105,6 +112,16 @@ function village(a){
   path('#ceaf81',[382,350,438,350,353,380,283,420,90,420,336,366]);
   for(let i=0;i<13;i++)bush(a,rand()*237,357+rand()*29,.34+rand()*.65,i%4);
   for(let i=0;i<6;i++)bush(a,503+rand()*133,355+rand()*24,.43+rand()*.5,i%2);
+  for(let j=0;j<8;j++){
+    const x=415-11*j,y=353+j*3;
+    path('#73503499',[x-24-j*2,y,x+18+j*2,y],1);
+    path('#ffe7be',[x-24-j*2,y-1,x+18+j*2,y-1],1);
+  }
+  for(let i=0;i<66;i++){
+    const x=219+i*1.7,y=363+10*sin(i*5.3)+5*cos(i*1.55);
+    path('#486127',[x,y+15,x-2,y],1);
+    oval(i%3?'#fff7ca':'#f0ac83',x-2,y,2.1,1.6);
+  }
   fence(a,371);
   // The upright village marker stands in front of the lookout rail.
   path(grad(221,198,'#8a6344','#654630','#453122'),[131,409,133,242,143,224,189,229,197,300,203,411]);

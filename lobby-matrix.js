@@ -156,6 +156,15 @@ export function back(a,q){
     if(q===2)server(a);
     if(q===3)antenna(a);
   });
+  // Reflections break along the roof seams rather than repeating the skyline.
+  if(!q)for(let j=0;j<60;j++){
+    const y=393+j*1.7,drift=8*sin(1.9*j);
+    for(const sign of [-1,1]){
+      const x=320+sign*(91+j*.68)+drift;
+      box(j%4?'#00ee974d':'#9affd559',x,y,4+9*cos(j*.91)**2,1);
+    }
+    if(j%3)box('#98ffd543',301+drift,y,19+12*cos(j),1);
+  }
   // Horizontal broken highlights on the wet roof.
   for(let i=0;i<260;i++){
     const x=320+(rand()-rand())*150;

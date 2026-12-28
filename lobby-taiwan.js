@@ -141,6 +141,10 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       for(let i=-760;i<1400;i+=46){
         box(i,y,44,24,'#683d39');box(i+3,y+2,34,18,'#386778');
         for(let a=0;a<4;a++){box(i+4+a*8,y+3,6,14,rand()<.35?'#82b3b1':'#345262');}
+        if((i+760)%138===0){
+          path('#ffe5b755',0,i+3,y+2,i+20,y+2,i+7,y+16,i+3,y+16);
+          box(i+26,y+5,9,10,'#fff2bd');box(i+27,y+7,6,2,'#e8824f');
+        }
         box(i+39,y,5,28,'#f7d099');box(i,y+19,46,8,'#f7be81');
         for(let a=0;a<7;a++)box(i+a*6,y+14,1,6,'#eed9b7');
       }
@@ -152,6 +156,8 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       path('#834638',0,x-56,114,x,85,x+56,114);
       path('#ffca80',4,x-54,112,x,84,x+54,112);
       oval(x,138,17,17,'#764636');oval(x,138,14,14,'#fff8d6');
+      for(let j=0;j<12;j++)oval(x+12*sin(j*tau/12),138-12*cos(j*tau/12),1,1,'#78452a');
+      for(let j=-4;j<=4;j++)box(x+j*10,114,7,3,'#512c31');
       path('#29374d',2,x-8,134,x,138,x+4,129);
       text('陽光國小',x,179,16,'#783d2a');
       box(x-21,192,42,47,'#435963');oval(x,194,21,11,'#435963');box(x-1,190,2,50,'#d59b6b');
@@ -387,12 +393,31 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       person(x+(side<0?19:-12),290,1.12,4+sector*2+(side>0?1:0),0,'vendor',side<0?1:-1);
       box(x-89,276,178,71,'#912e2b');box(x-90,270,180,10,'#ffe5a1');
       for(let j=0;j<13;j++)box(x-83+j*13,283,9,59,'#3f18338c');
-      text(side<0?'手工現做':'現點現炸',x,320,21,'#ffd991');
+      text([['手工現做','現點現炸'],['炭火直烤','鮮蟹熬煮'],[],['古早味','手作芋圓']][sector][side<0?0:1],x,320,21,'#ffd991');
       for(let j=-1;j<=1;j++){
         const px=x+j*51;
         box(px-23,253,46,16,'#787685');oval(px,253,23,6,'#e3e2cf');
-        oval(px,253,20,4,side<0?'#ac5223':'#ce742e');
-        for(let k=0;k<7;k++)oval(px+rand()*29-14,252-rand()*4,5,3,k%2?'#ffdf7e':'#f9a23a');
+        const cold=sector===3,soup=sector===0?side<0:side>0;
+        oval(px,253,20,4,cold?'#f6ebca':soup?'#99522f':'#3a2637');
+        for(let k=0;k<7;k++){
+          const xx=px+rand()*29-14,yy=252-rand()*4;
+          if(cold)oval(xx,yy,5,4,['#bd7998','#ffba65','#823b43'][k%3]);
+          else if(soup)oval(xx,yy,5,2,k%3?'#ffedbb':'#659139');
+        }
+        if(cold)path('#e2f1f3',3,px+9,252,px+16,235);
+        else if(soup)path('#c2d6da',2,px-13,253,px-20,234);
+        else if(sector===0){
+          for(let n=-1;n<=1;n++){
+            const a=px+n*13;
+            oval(a,249,6,10,'#ee9a36',.23);
+            path('#fff0ba',3,a-2,254,a+1,244);
+            oval(a,248,2,2,'#af3f2c');oval(a-1,252,2,2,'#639649');
+          }
+        }else for(let n=-1;n<=1;n++){
+          path('#e5bf81',2,px+n*12,255,px+n*12+6,235);
+          oval(px+n*12+2,248,4,7,'#dd8858',.23);
+        }
+        box(px-19,258,38,2,'#dfece8');box(px-16,261,6,7,'#ffffff56');
       }
       for(const j of [-1,1])box(x+j*83,183,4,91,'#5b3041');
       box(x+side*75-19,94,38,127,'#ffcb53');box(x+side*75-16,97,32,121,'#a6282c');
@@ -458,7 +483,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       c.translate(center,260);
       c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
       c.translate(-center,-260);
-      for(const x of [center-51,center+51]){
+      if(sector!==3)for(const x of [center-51,center+51]){
         if(sphere&&behind(ox+x,22))continue;
         const j=Math.floor((t*.52%1)*32);
         const puff=sprite('steam'+x+':'+j,48,90,()=>{

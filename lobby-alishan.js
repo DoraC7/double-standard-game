@@ -30,9 +30,9 @@ export function back(a,q){
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
   if(!q){
     // Keep the lit cab and cars on small tiles; only the wheel pins rotate.
-    vehicles=[false,true].map(engine=>a.layer(256,132,()=>{
+    vehicles=[0,1,2,3].map(car=>a.layer(256,132,()=>{
       a.ctx().translate(106,122);
-      trainBody(a,engine);
+      trainBody(a,car);
     }));
     const warm=grad(0,295,'#ffe4ce00','#ffe7be66','#ffaa547e');
     box(warm,0,0,640,295);
@@ -61,20 +61,31 @@ export function back(a,q){
   for(let i=0;i<32;i++)path('#251f2e',[i*20,349,i*20-10,390],8);
   for(let i of [355,376]){box('#291c29',0,i,640,6);box('#d9aca0',0,i,640,2)}
   for(let j=0;j<80;j++)box('#ffcb6d',j*8,393,5,5,1);
+  for(let j=0;j<32;j++){
+    box('#2516287a',j*20,373,3,4);
+    box('#efc6a94a',j*20,384,14,2);
+    path('#1b172544',[j*20,399,j*20-24,615],1);
+  }
   for(let j=0;j<18;j++)box('#31232e77',0,406+j*j*.9,640,2);
 }
-function trainBody(a,engine){
+function trainBody(a,car){
   const {box,oval,text,grad,path,glow}=a;
   box('#201f31',-103,-15,207,9);
   for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5);}
   box(grad(-89,76,'#a63231','#f0482d','#9b2929'),-97,-89,194,76,6);
   box('#ffe1a1',-97,-33,194,5);
-  if(engine){
+  for(let x=-92;x<96;x+=13)oval('#ffdfa593',x,-22,1.1);
+  box('#521c28',-96,-15,193,4);
+  if(!car){
     box('#33313c',-100,-94,146,45);
     for(let i=0;i<13;i++)box('#171928',-93+i*10,-86,5,31);
     box('#df3924',41,-115,56,89,3);box('#382939',36,-120,67,8,3);
     box('#17354b',50,-105,37,37,2);
     path('#ffeec567',[50,-105,83,-105,50,-75]);box('#ffda8a',68,-105,2,37);
+    oval('#302733',76,-89,5);box('#335162',69,-83,14,14,4);
+    path('#f4d3a4',[76,-79,82,-74,87,-77],2.5);
+    box('#dfe8cf',47,-60,2,39);box('#ffac40',90,-59,2,42);
+    for(let i=0;i<4;i++)box('#4e3438',-93,-82+i*9,124,1);
     box('#ff4326',-57,-109,18,19);box('#2b2630',-62,-112,28,7);
     text('#fff2da','DL  28',-30,-41,12);
     oval('#fff4c0',95,-56,6);glow('#ffdd79b0',99,-56,44);
@@ -82,9 +93,23 @@ function trainBody(a,engine){
     box('#3a2831',-100,-97,200,11,5);
     for(let i=0;i<6;i++){
       const u=-89+i*30;
-      box('#ffce83',u,-79,23,34,3);oval('#664147',u+12,-60,6);
-      box('#5d3e45',u+6,-54,14,9,3);path('#fff3dd6b',[u,-79,u+18,-79,u,-49]);
+      const n=i+6*car;
+      box('#451d2a',u-1,-80,25,36,3);
+      box(grad(-79,34,'#db8958','#ffe899','#f2a964'),u,-79,23,34,3);
+      if(n%4){
+        const x=u+11+3*(n%3-1),y=-61+3*(n%2);
+        oval('#67414b',x,y,6);
+        oval('#edac7b',x+(n%2?3:-3),y+1,3.8,4.3);
+        box(['#375861','#813d36','#573452'][n%3],x-7,y+6,14,-51-y,3);
+        if(n%5===1)box('#894431',x-6,y-6,15,3);
+      }
+      path('#fff3dd6b',[u,-79,u+18,-79,u,-49]);box('#693736',u,-72,23,1.6);
+      box('#ffc780',u,-44,23,1.6);
     }
+    text('#ffefd0','0'+car,0,-22,9);
+    for(const x of [-95,94])box('#ffdcb2',x,-76,1.7,45);
+    if(car===3)oval('#ff926f',-96,-41,3);
+
   }
 }
 export function live(a,q,t,left=0,right=640){
@@ -120,7 +145,7 @@ export function live(a,q,t,left=0,right=640){
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
     for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+126){
-      vehicles[j?0:1](v-106,241);
+      vehicles[j](v-106,241);
       const roll=(head(t)-277)/11;
       for(const k of [-76,-58,58,76])oval('#c7bbac',v+k+4*cos(roll+k),360+4*sin(roll+k),1.7);
       if(!j)for(let k=0;k<7;k++){

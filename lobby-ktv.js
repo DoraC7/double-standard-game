@@ -9,12 +9,21 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
       ctx().translate(-152,-378);
       oval('#160f29',320,435,166,32);oval('#513659',320,426,166,32);
       oval('#9e80cd42',320,417,150,17);
-      for(let j=0;j<3;j++)oval('#2d203c80',215+j*106,427,19,3);
       for(let i=0;i<5;i++){
-        const x=200+i*59;
-        box('#bceaff66',x,401,18,29,4);box(colors[i%4],x+2,410,14,18,3);
-        path('#ffe7ec',[x+10,415,x+16,392],2);
+        const x=[205,253,332,392,436][i],y=[428,437,421,435,426][i];
+        const h=[33,21,29,36,24][i],r=[9,12,10,9,11][i];
+        oval('#1a10399e',x+3,y+2,r+8,5);
+        oval('#bd8caa',x,y,r+4,4);
+        box('#9fe8ff55',x-r,y-h,r*2,h,4);
+        box(['#e33865','#ef9b29','#489acf','#932c60','#76ba3d'][i],x-r+2,y-h+7,2*r-4,h-8,3);
+        oval('#fffcebbf',x,y-h,r,2.5);
+        path('#fefffdba',[x-r+2,y-h+2,x-r+2,y-6],2);
+        if(i%2===0)path('#ffd6a3',[x,y-h+10,x+6,y-h-9,x+12,y-h-12],2.4);
+        else {oval('#fff0a0',x+6,y-h,6);oval('#ffa82d',x+6,y-h,4)}
+        for(let j=0;j<3;j++)box('#ffffff6b',x-6+j*4,y-h+5+j%2*4,5,5,1);
       }
+      oval('#342139',371,447,33,8);oval('#e3b589',370,444,33,7);
+      for(let i=0;i<20;i++)oval(i%2?'#ffbd43':'#ffeb9d',370+24*Math.sin(i*8),441+4*Math.cos(i*7),4,3);
       at(315,446,.8,()=>{path('#181731',[-42,0,8,0],10);oval('#a3b5d9',12,0,10)});
     });
   }
@@ -64,6 +73,12 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
   if(q===0||q===2){
     for(let i=0;i<8;i++){
       box(grad(308,105,q?'#374793':'#af427a','#5e2357','#241132'),i*80,308,79,106,10);
+      for(let j=0;j<2;j++){
+        const x=i*80+20+39*j;
+        path('#ffb6d62e',[x-16,311,x,331,x+17,311],1.6);
+        path('#240e304a',[x-14,351,x,331,x+16,352],2);
+        oval('#35163199',x,332,3.5);oval('#ffe4a077',x,331,2);
+      }
       box('#9a3f69',i*80,366,79,19,7);
       box('#ff9aab77',i*80+4,369,70,2);
     }
@@ -114,25 +129,37 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,l
   const u=t%16;
   if(!q){
     // One microphone for two singers. The next hand arrives before release.
-    const exchange=fade((u-6.92)/.82)-fade((u-14.92)/.82);
-    const hold=fade((u-7.93)/.79)-fade((u-13.99)/.83);
-    const amount=exchange-hold;
-    const mx=178+23*amount+46*hold,my=332+18*amount;
-    const a=exchange;
-    const b=fade((u-6.75)/.83)-fade((u-14.92)/.82);
-    person(153,433,1,colors[0],0,t,{free:1,singing:a<.15,look:.98,down:1.7*amount});
-    person(249,433,1,colors[3],1,t+.37,{free:1,singing:hold>.85,look:.98,down:1.7*amount},true);
-    const release=fade((u-7.94)/.7)-fade((u-14.12)/.64);
-    reach(169,333,178+23*a-22*release,332+18*a+22*release,23,colors[0],'#edaa7d',1);
-    reach(233,333,215-14*b+23*hold,372-22*b-18*hold,23,colors[3],'#ffca92',-1);
+    // Both wrists follow sockets on the rotating handle. Hold the mic
+    // upright until the new grip closes, including on the return pass.
+    const ramp=(start,duration)=>fade((u-start)/duration);
+    const out=ramp(6.86,.82)-ramp(15.04,.82);
+    const across=ramp(8.15,.75)-ramp(13.94,.75);
+    const middle=out-across,angle=-.84+.84*(out+across);
+    const mx=178+23*(out+across),my=332+17*middle;
+    const leftGrip=1-ramp(7.88,.27)+ramp(14.4,.27);
+    const rightGrip=ramp(7.32,.36)-ramp(14.74,.3);
+    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.98,down:1.7*middle});
+    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.98,down:1.7*middle},true);
+    for(const side of [-1,1]){
+      const grip=side<0?leftGrip:rightGrip,dy=side*6*middle;
+      const x=mx-dy*Math.sin(angle),y=my+dy*Math.cos(angle);
+      const hx=x+(201+side*42-x)*(1-grip),hy=y+(372-y)*(1-grip)-6*Math.sin(Math.PI*grip);
+      const skin=side<0?'#edaa7d':'#ffca92';
+      reach(201+side*32,333,hx,hy,23,side<0?colors[0]:colors[3],skin,-side);
+      if(grip<1)at(hx,hy,1,()=>{
+        c.rotate(side*grip*.72);
+        for(let j=-1;j<=1;j++)path(skin,[j*2.6,2,j*3,8-4*grip-Math.abs(j)],2.6);
+        path(skin,[-side*3,-1,-side*6,3],3);
+      });
+    }
     at(mx,my,1,()=>{
-      c.rotate(-.84+1.68*hold+.84*amount);
+      c.rotate(angle);
       box('#261b36',-4,-15,8,28,3);
       oval('#7293b4',0,-17,8);oval('#cbe4ec',-1,-18,6.5,6);
       for(let i=-1;i<=1;i++)path('#52657d9e',[-5,-18+i*3,5,-18+i*3],1);
       box('#ff4494',-4,-9,8,3);
-      if(a<1||release<.2)fingers(0,-3*amount,0,'#edaa7d');
-      if(b>.94)fingers(0,5*amount,0,'#ffca92',-1);
+      if(leftGrip>.97)fingers(0,-6*middle,0,'#edaa7d');
+      if(rightGrip>.97)fingers(0,6*middle,0,'#ffca92',-1);
     });
     person(407,405,.98,'#f38f52',1,t,u>=13.75&&u<15.75?'clap':'sit',true);
     person(493,420,.96,colors[1],2,t,'bell');

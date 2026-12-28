@@ -35,10 +35,20 @@ export function back(a,q){
         const y=214+j*43;
         for(let k=0;k<6;k++){
           const x=22+i*125+k*17,col=goods[(i+j+k*3)%6];
-          box(col,x,y-24,14,24,3);box('#e4e9dc',x+4,y-30,7,7,1);
-          box('#fffdd6',x+1,y-17,12,8);box(col,x+4,y-15,6,3);
+          const kind=(j+i+q)%3,h=[25,34,20][kind];
+          box('#15334c',x+2,y-h,14,h,3);
+          box(col,x,y-h,14,h,kind===1?1:4);
+          if(kind===0)box('#e4e9dc',x+4,y-h-5,7,6,1);
+          else if(kind===1)path('#fff0ce',[x,y-h,x+4,y-h-5,x+12,y-h-5,x+14,y-h]);
+          else oval('#e5edeb',x+7,y-h,7,2);
+          box('#fffdd6',x+1,y-h+6,12,8);box(col,x+4,y-h+8,6,3);
+          box('#ffffff56',x+2,y-h+2,2,h-4);
         }
         box('#efeed6',16+i*125,y,110,5);
+        for(let k=0;k<3;k++){
+          box('#ffd678',20+i*125+k*34,y,18,7);
+          text('#341834',String(25+5*((i+j+k)%4)),29+i*125+k*34,y+4,6);
+        }
       }
       path('#e3ffff2a',[20+i*125,180,76+i*125,180,21+i*125,341]);
     }
@@ -164,6 +174,11 @@ export function live(a,q,t,left=0,right=640){
         palm((handX-rx)/scale,(handY-ry)/scale,1,close,'#f6ad74');
       });
     }
+    // Broken specular streaks pool just inside the glass.
+    for(let i=0;i<23;i++){
+      const dx=155+((i*71)%302);
+      oval('#d8faff45',dx,376+i%5*4,2+i%7,.75);
+    }
     box('#647a83',0,375,640,6);box('#233848',192,384,256,56,5);
     for(let i=0;i<11;i++)box('#354b53',200,388+i*4,240,2);
     if(!inside)rider();
@@ -214,9 +229,15 @@ export function live(a,q,t,left=0,right=640){
       const x=63+27*i;
       path('#d9bf88',[x,387,x,253,x+8,248,x+11,256],4);
       path(goods[i],[x,391,x-14,277,x+17,283]);
+      path('#14243e47',[x,391,x-2,280,x+16,283]);
+      path('#fff7dd73',[x-11,284,x,383],1.4);
+      box('#944337',x-8,326,17,5,1);oval('#f5e1be',x+4,328,1.7);
+      box('#302843',x-1,387,3,9);
     }
     box('#354557',35,352,124,58,5);text('#eddcbd','雨傘架',97,378,17);
     // A folded raincoat and the front baskets frame the doorway.
+    box('#1e3742',589,341,17,19,2);box('#d9e8d9',591,343,13,12);
+    for(let i=0;i<12;i++)box('#223548',592+(i*7)%10,344+(i*5)%9,2,2);
     box('#cf4243',591,379,48,47,6);
     for(let i=0;i<6;i++)box('#fa8b57',590,379+i*7,50,4,2);
     box('#20273b',276,169,88,24,3);text('#ffcc68','23 : 48',320,181,16);

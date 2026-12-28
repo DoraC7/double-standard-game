@@ -88,6 +88,11 @@ export function startStage(canvas,motion,poster,camera,scene){
         path('#fff1c829',[-13,-15,-7,-19,0,-20],2);
       }
       oval(hair,-13,-5,5,10);
+      for(let j=0;j<4;j++){
+        const x=j*5-12;
+        path('#ffe0c32e',[x-3,-13,x,-18-j%2,x+5,-20+j%3],1.3);
+      }
+      path('#92412444',[-8,11,-2,16,6,17,12,14],1.4);
       if(style===0||style===3)oval('#ffe38f',-15,7,1.7,2);
       if(chef){
         box('#ddd9cf',-19,-36,38,26,5);box('#fff5de',-18,-29,36,16,4);
@@ -143,6 +148,14 @@ export function startStage(canvas,motion,poster,camera,scene){
           path('#14133139',[-21,-99,-9,-66,21,-61,21,-53,-21,-53]);
           path('#2d143133',[18,-86,9,-74,14,-69,-2,-64,19,-67]);
           path('#fff6e342',[-18,-60,14,-56],1.6);
+          path('#f8ffef50',[-18,-101,-19,-85,-17,-75],1.6);
+          path('#250e3436',[-11,-80,-1,-74,10,-75,-7,-72]);
+          path('#3a18452e',[19,-97,12,-85,18,-64,21,-67]);
+          path('#f9e8d442',[-10,-69,-3,-66,8,-67],1.4);
+          if(!chef&&!pose.clerk&&id===1){
+            box('#24193333',5,-88,11,11,2);path('#fff7db9a',[5,-87,16,-87],1);
+            box('#ffe4c2',11,-86,3,3);
+          }
           box(skin,-7,-119,15,15,5);
           path('#ffffff9c',[-12,-107,0,-99,11,-107],2);
           if(chef){
@@ -180,6 +193,13 @@ export function startStage(canvas,motion,poster,camera,scene){
           path(shirt,[k*16,-100,k*29,elbow],14);
           oval(skin,a,b,5.5,6);
           oval(skin,a-k*4,b-2,2.6,3.6);
+          if(k===1&&(pose==='wave'||pose==='cheer')){
+            at(a,b,1,()=>{
+              c.rotate((a-41)*.052);
+              for(let j=-1;j<=1;j++)path(skin,[3*j,-2,4*j,-10+Math.abs(j)*2],2.7);
+              path(skin,[-3,-1,-8,-4],3);
+            });
+          }
           if(clap)path('#82352e8c',[a-2,b-3,a-1,b+2],1.2);
           if(k===1&&sing){
             path('#302d52',[a+3,b+13,a-4,b-13],7);oval('#b5d9ed',a-4,b-13,7);

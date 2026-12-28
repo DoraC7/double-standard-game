@@ -83,6 +83,8 @@ export function startPaper(canvas,motion,poster,row,view){
       for(const a of [-w*.32,w*.32]){
         rect(cream,a-10,-34,20,22);rect('#24515a',a-8,-32,16,18);
         for(let k=-5;k<=5;k+=5)rect('#d7b572',a+k,-32,1,18);
+        rect('#e4ba84',a-8,-24,16,1);
+        cut('#fff7d23d',a-8,-32,a+3,-32,a-8,-22);
         rect('#6e392a',a-12,-12,24,3);
       }
       rect(ink,-12,-34,24,34);rect('#a03722',-8,-31,16,31);
@@ -97,6 +99,11 @@ export function startPaper(canvas,motion,poster,row,view){
       cut('#592e34',x-12,-87,x+4,-76,-x-4,-76,-x+12,-87,-x+5,-71,x-5,-71);
       line('#ffdc92',x,-76,-x,-76,2);
       line('#ffc278',x-13,-54,-x+12,-54,2);
+      for(let i=x-5;i<-x+8;i+=6)oval('#ffbb74',i,-51,2,1.5);
+      for(const k of [-1,1]){
+        oval('#ffc672',k*3,-11,1.6);
+        rect('#441e28',k*13-3,-6,6,6);
+      }
       if(main){
         rect('#194142',-18,-55,36,14);c.fillStyle=cream;c.font='bold 10px sans-serif';c.fillText('稻香居',-15,-44);
       }

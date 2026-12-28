@@ -3404,7 +3404,7 @@ void main(){
     uv*=1.+.37*wideFrame;
   }
   if(mode(2.)||mode(7.))uv.x-=.30*wideFrame;
-  if(mode(7.))uv.y-=.086*(1.-wideFrame);
+  if(mode(7.)){uv*=mix(1.21,1.,wideFrame);uv.y-=.189*(1.-wideFrame);}
   float t=uTime;
   vec3 origin=vec3(sin(t*.19)*.60,5.,12.+sin(t*.14)*1.25);
   if(mode(0.)){
@@ -3427,19 +3427,20 @@ void main(){
     target=vec3(-.8,9.6,-39.);
     uv.x-=mix(.038,.32,wide);
     // Include the intersection without clipping the spire on tall phones.
-    uv*=mix(1.5,1.,wide);
-    uv.y-=mix(.625,-.115,wide);
+    uv*=mix(1.87,1.,wide);
+    uv.y-=mix(.78,-.115,wide);
   }
   if(mode(2.))target=vec3(1.4,8.7,-41.);
   if(mode(4.))target=vec3(1.4,1.7,-19.);
   if(mode(5.)){
     target=vec3(3.8,3.28,-27.);
     uv.x-=.29*wideFrame;
-    uv.y-=.083;
+    uv.y-=.083+.114*(1.-wideFrame);
   }
   if(mode(6.)){
     target=vec3(0.,6.45,-30.);
-    uv.y-=mix(.065,.024,wideFrame);
+    uv*=mix(1.32,1.,wideFrame);
+    uv.y-=mix(.201,.024,wideFrame);
   }
   if(mode(7.))target=vec3(3.90,1.68,-15.);
   // Dolly without constantly steering at the landmark. Far clouds retain
@@ -3756,7 +3757,7 @@ void main(){
       if(id==1.&&mode(6.))shadingNormal=mapRelief(n,p.xz*.115,strength*.85);
     }
     float lit=max(0.,dot(shadingNormal,sun));
-    float ambient=mode(1.)?.053:landmark?.73:vehicle?.61:mode(3.)?.52:fish?.66:.39;
+    float ambient=mode(1.)?.053:landmark?.73:vehicle?.61:mode(3.)?.52:fish?.79:.39;
     vec3 bounce=mix(vec3(.73,.80,.92),vec3(1.,.96,.88),clamp(n.y,0.,1.));
     vec3 light=mode(0.)?vec3(.63,.90,1.):mode(2.)?vec3(1.,.80,.59):vec3(1.,.93,.82);
     float shade=1.;
@@ -3877,8 +3878,8 @@ void main(){
       float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
       float fronds=smoothstep(.35,.70,filteredFbm((p.xz+crownWind(floor((p.xz+3.5)/7.)))*4.6+p.y*2.1,pixel*4.6));
       // Separate the shadowed underside from sunlit leaf clusters.
-      col*=mix(.72,1.43,fronds);
-      col+=fronds*vec3(.17,.225,.047)*(backlight+.49*smoothstep(.22,.88,n.y));
+      col*=mix(.62,1.64,fronds);
+      col+=fronds*vec3(.19,.26,.054)*(backlight+.49*smoothstep(.22,.88,n.y));
     }
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
@@ -3906,7 +3907,7 @@ void main(){
       vec3 mist=mode(3.)?vec3(.69,.40,.29):mode(6.)?vec3(.69,.78,.86):vec3(.84,.82,.69);
       col=mix(col,mist,air*(mode(6.)?.24:.14));
     }
-    float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.040:mode(5.)?.023:landmark?.006:.012));
+    float fog=mode(1.)?0.:1.-exp(-depth*(mode(0.)?.033:mode(5.)?.023:landmark?.006:.012));
     if(mode(3.) && id==2.){
       // Recede block geometry into dusk without washing out the landmark or the near shopfronts.
       fog=mix(fog,.89,smoothstep(25.,67.,depth)*.79);
