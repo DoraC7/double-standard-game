@@ -137,17 +137,24 @@ export function live(a,q,t,left=0,right=640){
     const distance=((lead-q*640-300+1280)%2560+2560)%2560-1280;
     const wave=Math.max(0,Math.min(1,(distance+300)/192,(984-distance)/183));
     if(!q){
-      person(543,433,.89,'#eda63c',2,t,{free:1});
+      person(543,433,.89,'#eda63c',2,t,{free:1,look:Math.tanh(distance/190),down:-.4});
       const angle=.2+wave*(2.37+.28*sin(t*4.8));
       const sx=557,sy=344+sin(t*3.3+2);
       a.reach(sx,sy,sx+35*sin(angle),sy+35*cos(angle),19,'#eda63c','#bd734d',1);
+      at(sx+35*sin(angle),sy+35*cos(angle),1,()=>{
+        a.ctx().rotate(-angle);
+        for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
+        path('#bd734d',[3,0,8,5],3.6);
+      });
       person(491,435,.79,'#2f8c9e',0,t,'',true);
     }else{
-      person(428,435,1.04,'#aa4960',3,t+.6,{free:-1});
       const focus=Math.max(0,Math.min(1,(distance+135)/110,(780-distance)/120));
+      person(428,435,1.04,'#aa4960',3,t+.6,{free:-1,look:-.95,down:1-focus});
       const hx=396+22*focus,hy=359-54*focus;
       a.reach(411,331,hx,hy,22,'#aa4960','#ffca92',-1);
       box('#231e32',hx-12,hy-10,22,14,3);oval('#75b0d3',hx-7,hy-4,5);
+      box('#576672',hx-5,hy-13,9,4,1);
+      a.fingers(hx+5,hy,.08,'#f9bc93');
       box('#214b4e',466,393,33,39,5);
       for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}
       box('#3b2531',471,366,23,4);

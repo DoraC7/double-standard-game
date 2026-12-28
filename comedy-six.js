@@ -5,7 +5,25 @@
   let state=E.create(id),started=false,paused=false,round=0;
   const first=Array(M.rounds).fill(null),latest=Array(M.rounds).fill(null);
   const gooseSVG='<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M20 64Q2 37 36 34l8-20q8-15 17 0l-2 28q22 12 5 25Z" fill="#fff7d5" stroke="#17352a" stroke-width="3"/><path d="m59 15 13 5-14 6" fill="#d76a2e"/><circle cx="55" cy="14" r="2" fill="#17352a"/><path d="m28 66-3 8m27-8 3 8" stroke="#d76a2e" stroke-width="4"/></svg>';
-  const humanSVG='<svg viewBox="0 0 60 95" aria-hidden="true"><circle cx="30" cy="19" r="12" fill="#f2bb89" stroke="#17352a" stroke-width="3"/><path d="M15 82V44q15-17 30 0v38M30 60v32" fill="#52796a" stroke="#17352a" stroke-width="4"/><path d="m16 44-8 28m36-28 8 28" stroke="#17352a" stroke-width="5"/></svg>';
+  function humanSVG(position){
+    const glance=position%3===0?2:position%3===2?-2:0;
+    return `<svg viewBox="0 0 60 95" aria-hidden="true" fill="#26343f" stroke-linecap="round">
+      <ellipse cx="30" cy="91" rx="22" ry="3" fill="#25314233"/>
+      <path d="M23 62l-1 24m15-24 2 24" stroke="#26343f" stroke-width="11"/>
+      <path d="M23 88h-7m22 0h7" stroke="#152b37" stroke-width="6"/>
+      <path d="M17 40L9 60l9 8m25-28 7 18-13 5" stroke="#42776d" stroke-width="9" fill="none"/>
+      <path d="M15 64l2-26q14-12 26 0l2 26Z" fill="#548f81" stroke="#223b42" stroke-width="2"/>
+      <path d="M22 34l8 19 9-19" fill="#fff5e0"/><path d="M27 38l3-3 3 3-2 4 3 8-4 4-4-4 3-8Z" fill="#d67545"/>
+      <rect x="13" y="58" width="30" height="16" rx="3" fill="#67423b"/><path d="M16 64h24" stroke="#edb975" stroke-width="2"/>
+      <g fill="#f5b886"><circle cx="17" cy="64" r="4"/><circle cx="39" cy="62" r="4"/><rect x="25" y="25" width="10" height="12"/>
+      <circle cx="30" cy="19" r="14"/></g>
+      <path d="M15 22Q9 1 30 2q20-1 15 21l-5-10-16 3 2-6Z"/>
+      <g fill="none" stroke="#293846" stroke-width="1.7"><path d="M17 19h26M27 28q2-3 6-1"/>
+      <rect x="19" y="17" width="9" height="7" rx="3"/><rect x="32" y="17" width="9" height="7" rx="3"/></g>
+      <g transform="translate(${glance} 0)"><circle cx="23.5" cy="21" r="1.55"/><circle cx="36.5" cy="21" r="1.55"/></g>
+      <path d="M47 20q6 6 0 8-4 0 0-8Z" fill="#5aaabc"/>
+    </svg>`;
+  }
   const active=()=>started&&!paused&&state.status==='playing';
   function btn(label,action,value,attrs={}){
     const b=node('button',label);b.disabled=!active();b.dataset.action=action;
@@ -77,7 +95,7 @@
   function renderElevator(stage,controls){
     stage.append(node('h3',E.elevatorScene(state)));metric(stage,'喜劇尷尬值 '+state.awkward,'已演 '+state.turn+' / 6 幕');
     const shaft=node('div');shaft.className='elevator-shaft';const light=node('div',Math.min(3,Math.floor(state.turn/2)+1)+'F');light.className='floor-light';shaft.append(light);
-    const grid=node('div');grid.className='position-grid';E.positions.forEach((label,n)=>{const current=state.position===null?state.lastPosition:state.position;const slot=node('div');slot.className='position-slot'+(current===n?' selected':'');slot.append(node('p',label));if(current===n)slot.innerHTML+=humanSVG;else slot.append(node('p',n===1?'門在這裡':'空位'));grid.append(slot);});shaft.append(grid);stage.append(shaft,node('p','選站位時，人會移到對應位置。站門口中央會妨礙開門，側邊能讓路。'));
+    const grid=node('div');grid.className='position-grid';E.positions.forEach((label,n)=>{const current=state.position===null?state.lastPosition:state.position;const slot=node('div');slot.className='position-slot'+(current===n?' selected':'');slot.append(node('p',label));if(current===n)slot.innerHTML+=humanSVG(n);else slot.append(node('p',n===1?'門在這裡':'空位'));grid.append(slot);});shaft.append(grid);stage.append(shaft,node('p','選站位時，人會移到對應位置。站門口中央會妨礙開門，側邊能讓路。'));
     controls.append(node('p','先選站位，再選台詞，最後開口。每次只演一幕。'));
     E.positions.forEach((label,n)=>controls.append(btn(label,'position',n,{'aria-pressed':state.position===n})));
     const choices=node('div');choices.className='options';E.elevatorChoices(state).forEach((text,n)=>choices.append(btn(text,'line',n,{'aria-pressed':state.line===n})));controls.append(choices);

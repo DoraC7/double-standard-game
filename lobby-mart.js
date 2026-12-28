@@ -46,8 +46,8 @@ export function back(a,q){
   box('#137f72',0,114,640,12);box('#f5eed8',0,126,640,36);box('#ff813b',0,162,640,7);
   text('#154c52',['日夜便利店    24 H','現 煮 咖 啡','關 東 煮','冷 藏 飲 品'][q],320,144,23);
 }
-export function live(a,q,t){
-  const {box,grad,text,path,oval,glow,person,ctx,at,reach}=a;
+export function live(a,q,t,left=0,right=640){
+  const {box,grad,text,path,oval,glow,person,ctx,at,reach,fingers}=a;
   const u=t%14,v=u%7,open=Math.min(1,Math.max(0,(v-1.2)*1.7),Math.max(0,(5.3-v)*1.75));
   if(!q){
     const gust=sin(t*1.35);
@@ -64,6 +64,7 @@ export function live(a,q,t){
     c.beginPath();
     for(let i=0;i<163;i++){
       const h=10+(i%7)*2,px=(i*111+t*174+32*gust)%684-34,py=136+(i*79+t*(244+i%5*32))%245;
+      if(px>right+1||px+27<left)continue;
       c.moveTo(px,py);c.lineTo(px+h*(.61+.24*gust),py+h);
     }
     c.lineWidth=1;c.strokeStyle='#c9ecff74';c.stroke();c.restore();
@@ -86,6 +87,7 @@ export function live(a,q,t){
     const bx=u<6.28?514-44.94*share:gripX;
     const by=u<6.28?324+18.62*share-13*sin(PI*share):gripY;
     function rider(){
+      if(rx+56<left||rx-56>right)return;
       at(rx,ry,scale,()=>{
         oval('#152b4166',0,0,38,6);
         for(const k of [-1,1]){
@@ -102,7 +104,15 @@ export function live(a,q,t){
           path('#986023',[0,-106,1,-52],2);
           oval('#f6ad74',0,-125,16,19);
           oval('#264154',0,-134,22,18);
-          box('#77bcc5',-13-turn*10,-134,36,12,5);
+          path('#72adbd',[-17,-143,-7,-149,4,-150,15,-146],2.5);
+          oval('#132235',-15+30*turn,-130,5,6);
+          box('#77bcc5aa',-13-turn*10,-134,36,12,5);
+          for(const eye of [-5,6])oval('#302837',eye+6-12*turn,-127,1.7,2.1);
+          path('#994632',[1-6*turn,-118,6-9*turn,-117,10-10*turn,-119],1.6);
+          path('#e58f16',[-18,-112,1,-97,18,-112],4);
+          box('#fff6c5',7,-87,12,3);
+          for(let i=0;i<5;i++)oval('#ecfbffb3',-15+7*i,-141+i%3*5,1,2);
+          path('#aa600a77',[-24,-53,-6,-60,19,-56],2);
           path('#d4f6ff',[-7-turn*10,-132,-2-turn*10,-126],2);
         });
         const sx=16-32*turn;
@@ -111,7 +121,7 @@ export function live(a,q,t){
     }
     box('#647a83',0,375,640,6);box('#233848',192,384,256,56,5);
     for(let i=0;i<11;i++)box('#354b53',200,388+i*4,240,2);
-    if(!inside){rider();if(u>=6.28)parcel()}
+    if(!inside){rider();if(u>=6.28){parcel();fingers(gripX,gripY,1.57,'#f6ad74')}}
     for(const k of [-1,1]){
       const left=k===-1?0:449;
       box('#7accdd30',left,169,191,208);
@@ -133,7 +143,7 @@ export function live(a,q,t){
     // The next parcel is lifted from below the shelf, behind the fascia.
     const load=ease((u-2.7)/1.3);
     const release=ease((u-6.38)/.85);
-    person(530,404,1,'#1c9182',3,t,{free:-1});
+    person(530,404,1,'#1c9182',3,t,{free:-1,look:-1,down:1.6*(1-release),clerk:true});
     box('#e2e9ec',485,364,120,65,4);box('#167665',485,374,120,38);
     text('#fff9e2','取 貨',545,393,18);
     box('#243448',477,358,135,9,3);
@@ -150,11 +160,14 @@ export function live(a,q,t){
         text('#187867','日夜',-2,21,9);
       });
     }
-    if(lift>0){c.save();c.beginPath();c.rect(435,258,160,100);c.clip()}
-    if(u<6.28)parcel();
-    reach(514,305,hx,hy+lift,30,'#1c9182','#ffca92',-1);
-    if(lift>0)c.restore();
-    if(inside){rider();if(u>=6.28)parcel()}
+    if(right>446){
+      if(lift>0){c.save();c.beginPath();c.rect(435,258,160,100);c.clip()}
+      if(u<6.28)parcel();
+      reach(514,305,hx,hy+lift,30,'#1c9182','#f9bc93',-1);
+      if(release<.05)fingers(hx,hy+lift,1.57,'#f9bc93',-1);
+      if(lift>0)c.restore();
+    }
+    if(inside){rider();if(u>=6.28){parcel();fingers(gripX,gripY,1.57,'#f6ad74')}}
     for(let i=0;i<3;i++){
       const x=63+27*i;
       path('#d9bf88',[x,387,x,253,x+8,248,x+11,256],4);

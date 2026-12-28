@@ -138,8 +138,16 @@ export function startPaper(canvas,motion,poster,row,view){
     oval(ink,0,-35,13);oval('#ffd198',1,-34,11);
     oval(ink,5,-35,1.6);rect('#155e51',-9,-24,18,17);
     rect('#195848',-12,-51,24,11);rect('#23816a',-14,-43,31,4);
-    rect(gold,-3,-49,6,5);rect('#b65632',-14,-18,17,11);
-    rect(cream,-13,-18,15,8);cut('#e4ab60',-13,-18,2,-18,-5,-12);
+    rect(gold,-3,-49,6,5);rect('#4ca47d',-11,-43,22,1);
+    cut('#d78a62',-9,-38,-6,-28,-1,-24,-7,-26);
+    oval('#ffe0a1',-5,-34,2.6,3);oval('#df8262',4,-32,2.4,1.3);
+    line(ink,5,-29,8,-30,1);
+    cut(cream,-6,-24,6,-24,1,-18);
+    line('#9e4128',-11,-12,8,-25,3);
+    line('#39947b',8,-22,12,-15,6);
+    oval('#ffd198',12,-13,3,3);
+    rect('#b65632',-14,-18,17,11);
+    rect(cream,-13,-18,15,8);cut('#e4ab60',-13,-18,2,-18,-5,-12);oval('#b94028',-5,-12,1.6);
   });
   const button=document.createElement('button');
   button.type='button';

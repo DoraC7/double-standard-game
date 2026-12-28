@@ -2544,6 +2544,15 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);
     float chin=smoothstep(.03,.09,-face.y)*head;
     portrait*=1.-.51*brow-.26*chin;
+    // Keep the face legible under the neon, without speckling distant heads.
+    if(aa<.019){
+      float nose=vegasLine(face.x-.009,.006,aa)*vegasLine(face.y+.019,.012,aa);
+      float mouth=vegasLine(face.y+.055-abs(face.x)*.12,.004,aa)*vegasLine(face.x,.024,aa);
+      float eye=vegasLine(abs(face.x)-.035,.009,aa)*vegasLine(face.y+.008,.005,aa);
+      float fringe=vegasLine(face.y-.051-.013*sin(face.x*55.+seed*5.),.008,aa)*hair;
+      portrait+=vec3(.095,.062,.04)*(nose+fringe);
+      portrait*=1.-(.59*eye+.38*mouth)*(1.-hair);
+    }
   }
   float sideLight=smoothstep(-.067,.072,face.x*sign(foot.x));
   portrait*=.78+.69*sideLight;

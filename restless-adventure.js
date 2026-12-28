@@ -22,7 +22,23 @@ function draw(){if(!s)return;const l=E.levels[s.level],p=s.player,camera=Math.ma
  for(const i of s.items){if(i.taken)continue;const bob=decorative()?Math.sin(s.time*3+i.x)*3:0;rect(i.x-12,i.y-14+bob,24,28,'#fff8e2',3);rect(i.x-7,i.y-7+bob,14,3,l.color,1);rect(i.x-7,i.y+bob,10,3,'#a2b39b',1);text(i.label,i.x,i.y-23+bob,11,'#46505c','center');}
  for(const i of s.stars)if(!i.taken)star(i.x,i.y+(decorative()?Math.sin(s.time*3+i.x)*3:0));
  for(const e of s.enemies){if(!e.awake)continue;rect(e.x,e.y,e.w,e.h,'#b77992',8);rect(e.x+5,e.y+7,5,5,'#28343d',2);rect(e.x+20,e.y+7,5,5,'#28343d',2);rect(e.x+10,e.y+19,10,2,'#28343d');text('叮！',e.x+15,e.y-8,11,'#80536b','center');}
- ctx.save();if(s.invulnerable>0)ctx.globalAlpha=.55;ctx.translate(p.x,p.y);rect(s.facing>0?-7:19,9,14,22,'#82759d',5);rect(0,0,p.w,p.h,'#ef985b',11);rect(-1,7,p.w+2,5,'#fff0bc',2);const eye=s.facing>0?16:5;rect(eye,14,3,4,'#28343d',1);rect(eye+5,14,3,4,'#28343d',1);rect(9,24,8,2,'#9a4f38',1);const walk=decorative()&&p.grounded&&p.vx?Math.sin(s.time*20)*3:0;rect(3,31,7,5+walk,'#35404b',2);rect(18,31,7,5-walk,'#35404b',2);ctx.restore();ctx.restore();
+ ctx.save();if(s.invulnerable>0)ctx.globalAlpha=.55;ctx.translate(p.x,p.y);if(s.facing<0){ctx.translate(p.w,0);ctx.scale(-1,1);}
+ const walk=decorative()&&p.grounded&&p.vx?Math.sin(s.time*20)*3:0;
+ const lift=p.grounded?0:3;
+ rect(-6,10,13,20,'#645887',4);rect(-6,14,7,7,'#b9a7dc',2);rect(-5,16,4,2,'#fff0bf');
+ rect(2,17,23,15,'#d86335',5);rect(15,21,2,11,'#ffe59f');
+ rect(20,20-lift,8,6,'#ffbd8a',3);
+ rect(3,0,24,22,'#533238',8);rect(8,9,20,14,'#ffcd95',6);
+ rect(1,0,25,10,'#ef8950',6);rect(0,6,29,4,'#ffeab6',2);rect(7,2,5,3,'#ffeab6',1);
+ const eyeH=decorative()&&s.time%3.3<.12?1:4;
+ for(const x of [15,22]){rect(x,13,3,eyeH,'#28343d',1);if(eyeH>1)rect(x+1,13,1,1,'#fff');}
+ rect(11,17,4,2,'#ee9176',1);rect(18,19,4,lift?3:1.5,'#8f4350',1);
+ rect(4+walk,20-lift,7,9,'#ed884b',3);rect(5+walk,26-lift,6,5,'#ffbc89',2);
+ for(const side of [-1,1]){
+  const x=side<0?4:17,y=31+walk*side-(side<0?lift:0);
+  rect(x,30-lift,7,5+lift+walk*side,'#313449',2);rect(x,y,9,5,'#35404b',2);rect(x,y+3,9,2,'#fff0c2',1);
+ }
+ ctx.restore();ctx.restore();
 }
 function hud(){if(!s)return;const l=E.levels[s.level];$('stage-count').textContent=`第 ${s.level+1} / 3 站 · ${s.mode==='calm'?'悠哉模式':'限時冒險'}`;$('stage-title').textContent=l.name;$('hearts').textContent='♥'.repeat(s.hearts)||'—';$('items').textContent=s.items.filter(i=>i.taken).length+' / 3';$('stars').textContent=s.totalStars+s.stars.filter(i=>i.taken).length;$('time').textContent=s.remaining===null?'∞':Math.ceil(s.remaining);const message=s.messageTime>0?s.message:'收齊三件主線物品，再走到右邊終點。星星可自由選擇。';if($('notice').textContent!==message)$('notice').textContent=message;}
 function input(){let x=0;if(keys.has('arrowleft')||keys.has('a'))x--;if(keys.has('arrowright')||keys.has('d'))x++;for(const d of held.values()){if(d==='left')x--;if(d==='right')x++;}const jump=jumpQueued;jumpQueued=false;return {x:Math.max(-1,Math.min(1,x)),jump};}

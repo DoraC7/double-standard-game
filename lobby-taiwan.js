@@ -45,7 +45,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     const lift=Math.max(0,sin(pace));
     const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
       run?2.6-3*cos(2*pace-2.25):dribble?-2+2*sin(pace):Math.abs(step);
-    const skin=market?'#cc8061':'#e7a36d',hair=i%3?'#292237':'#49312c';
+    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=i%3?'#292237':'#49312c';
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
     oval(0,0,market?16:21,3,market?'#130e22aa':'#45374755');
@@ -79,7 +79,15 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     const lean=run?4+i%3+sin(2*pace):dribble?5-2*sin(pace):skip?cos(pace):0;
     path(cloth,0,-8,waist+1,lean-7,shoulder,lean+5,shoulder-2,9,waist+1);
     path('#29183145',0,-8,waist+1,lean-7,shoulder,lean-2,shoulder+2,-2,waist);
-    if(child)box(lean-1,shoulder+4,5,2,'#22619a');
+    path('#fff6d6aa',1.15,lean-4,shoulder+1,lean,shoulder+4,lean+4,shoulder);
+    path('#191e443d',1.3,-6,waist-3,0,waist-5,6,waist-3);
+    if(child){
+      box(lean,shoulder+6,5,2,'#22619a');
+      box(-7,waist-1,15,2,'#274769');
+    }else if(action==='vendor'){
+      path('#f3dbac',1.6,-5,shoulder,0,shoulder+7,5,shoulder);
+      box(-5,shoulder+7,11,14,'#28344b');box(-3,shoulder+13,7,4,'#ae6e43');
+    }else if(i%3===2)path('#412e3c',2,-6,shoulder,6,waist);
     if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     for(const s of [-1,1]) {
       const pump=s*cos(pace+.32);
@@ -89,6 +97,8 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       const hy=grip?-39:market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):dribble&&s===1?waist-5-10*sin(pace):waist+(run?-9+6*pump:1);
       path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
       path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
+      oval(hx,hy,2.45,2.05,skin);
+      if(grip||skip)path('#f9ca99',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
     }
     const cy=shoulder-8;
     oval(lean,cy,8,9,skin);
@@ -96,7 +106,13 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     oval(lean-6,cy+1,3,5,hair);
     if(i%4===1)oval(lean-10,cy+1,4,7,hair,.45*sin(pace));
     if(child&&i%3===0){oval(lean,cy-6,9,5,'#d94135');box(lean,cy-5,13,2,'#ff6433');}
-    oval(lean+5,cy+1,1,1.4,'#302030');
+    oval(lean-2,cy+2,1.9,2.2,skin);
+    oval(lean+7,cy+3,1.65,1.3,skin);
+    path(hair,1.2,lean+3,cy-.8,lean+6,cy-1.2);
+    oval(lean+5,cy+1+(dribble?.85:0),1,1.35,'#302030');
+    path('#8e433d',1,lean+3,cy+5,lean+5,cy+5.6,lean+6,cy+5);
+    if(market&&i%4===2)path('#153046',1.15,lean-2,cy,lean+8,cy,lean+7,cy+3,lean+3,cy+3,lean+3,cy);
+    if(action==='vendor'){oval(lean,cy-5,9,4,'#fae2ba');box(lean-8,cy-6,16,2,'#d84a35');}
     if(market)path('#ffba6588',1.4,lean+6,cy-7,lean+8,cy-3,lean+8,cy);
     if(skip){
       const wrist=waist+1+2*sin(pace);

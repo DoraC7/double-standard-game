@@ -283,12 +283,36 @@ function guest(a,q,g){
     box(grad(330,66,shirt,shirt,'#23364b'),-24,329+bob,48,68,12);
     path('#ffffff45',[-15,337+bob,-3,345+bob,15,333+bob],2);
     box(skin,-8+4*g.nod,316+bob,16,18,4);
+    path('#ffefdbaf',[-13,332+bob,0,343+bob,13,332+bob],2.4);
+    path('#171d3745',[-18,379+bob,-6,374+bob,14,379+bob,-8,377+bob]);
+    if(q%2){
+      path('#efe6e790',[0,344+bob,0,379+bob],1.6);
+      for(let j=0;j<3;j++)oval('#ebe5d7',4,348+bob+j*11,1.35);
+    }else{
+      path('#efcc84',[-12,333+bob,0,352+bob,13,333+bob],1.2);
+      oval('#ffe7a4',0,352+bob,2.6,3.2);
+    }
     at(7*g.nod+2*g.glance,5*g.nod+g.glance,1,()=>{
       const blink=1-Math.pow(Math.max(0,Math.cos(g.u*Math.PI*.51+q)),160);
       oval(skin,face*4,305+bob,20,24);
       oval(hair,-face*2,291+bob,22,15);
       oval(hair,-face*15,304+bob,8*Math.abs(face),16);
-      for(const side of [-1,1])if(face*side>-.55)oval('#272337',face*9+6*side,307+bob+2*g.glance,2,.6+2.4*blink);
+      path('#ffffff35',[-14,288+bob,-6,283+bob,3,282+bob],2.4);
+      const ear=-face*9;
+      oval(skin,ear,310+bob,4,5);
+      oval('#ac434552',ear,310+bob,2.1,2.8);
+      if(q%2===0)oval('#fff3af',ear,315+bob,1.6,2.1);
+      for(const side of [-1,1])if(face*side>-.55){
+        const ex=face*9+6*side,ey=307+bob+2*g.glance;
+        path(hair,[ex-3.7,ey-5,ex,ey-6-g.chew,ex+3,ey-5],1.5);
+        oval('#cc554b48',ex-1,ey+5,4,1.9);
+        oval('#272337',ex,ey,2,.6+2.4*blink);
+        if(blink>.6)oval('#fffbdf',ex+.5,ey-1,.7);
+        if(q===1){
+          box('#4fa9c43a',ex-5,ey-3,10,7,2);
+          path('#423042',[ex-5,ey-3,ex+5,ey-3,ex+4,ey+4,ex-4,ey+4,ex-5,ey-3],1.2);
+        }
+      }
       oval(skin,face*22,312+bob,4,3);
       const lip=318+bob+g.jaw;
       path('#963b39',[face*15-4,lip,face*15,lip+2+g.chew,face*15+4,lip],1.6);
@@ -337,7 +361,7 @@ function guest(a,q,g){
 
   if(hold){
     path('#69412d',[j.wx-4*dx,j.wy-4*dy,j.wx+4*dx,j.wy+4*dy],2*hold);
-    path(skin,[j.wx+dy*4,j.wy-dx*4,j.wx-dy*2,j.wy+dx*2],4*hold);
+    a.fingers(j.wx,j.wy,Math.atan2(-dx,dy),skin);
   }
 }
 // The hatch wall masks the kitchen end of the rail. A hinged arm lifts
@@ -397,7 +421,6 @@ export function live(a,q,t,left,right){
       path('#d8e4ea',[hx,hy-1,tx,toolY-16,tx,toolY-8],1.8);
     }
     path('#412839',[hx-3,hy-2,hx+6,hy+4],8);
-    oval(skin,hx,hy,7,6);
-    path(skin,[hx-4,hy-4,hx+4,hy-4],4);
+    a.fingers(hx,hy,Math.atan2(hx-toolX,toolY-hy),skin,-1);
   }
 }

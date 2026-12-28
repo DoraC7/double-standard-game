@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=14';
+import {marketSphere} from './lobby-taiwan.js?v=15';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -267,6 +267,9 @@ export function startHackathon(canvas,motion,camera){
       poly('#151c3e',-17,4,-13,-24,-4,-18,2,4);
       line(color,1.6,-16,-17,-14,-28,-6,-34);
       box(-4,-39,8,12,skin);
+      line('#fbecd792',1,-7,-30,3,-18,7,-29);
+      box(-1,-19,8,9,color);box(0,-16,6,2,ink);
+      line('#ffffff48',1,-10,-6,-5,-10,3,-5);
     });
     // Head, fringe and reflected light from the monitor.
     c.save();c.translate(lean+2,-43+sin(phase)*1.3);
@@ -292,6 +295,10 @@ export function startHackathon(canvas,motion,camera){
       }
       line('#ffe6b4',.9,10,4,8,8,4,10);
     });
+    if(worry||cheer>.25){
+      line(ink,1.2,4,worry?-4:-2,9,worry?-2:-4);
+      dot(8,6,2.3,worry?.85:2.3,'#6d2b42');
+    }else line('#873f47',1.1,6,6,9,6);
     c.restore();
     // Two arms type out of phase; one hand occasionally leaves the keys.
     for(let j=0;j<2;j++){
@@ -302,6 +309,7 @@ export function startHackathon(canvas,motion,camera){
       line(skin,5,ex,ey,hx,hy);
       line('#ffe5b8',1,ex,ey-2,hx,hy-2);
       dot(hx,hy,4,2.8,skin);
+      if(j)line(skin,2,hx+1,hy-1,hx+5+4*point,hy+1-point*4);
     }
     c.restore();
   }
@@ -402,6 +410,11 @@ export function startHackathon(canvas,motion,camera){
     dot(8,-84,10,12,'#efaa78');
     poly(ink,-4,-82,-4,-94,8,-100,20,-94,21,-90,9,-91,2,-80);
     line(amber,2,-3,-94,7,-99,17,-95);
+    dot(14,-85,1.4,1.8,ink);line(ink,1,11,-88,16,-87);
+    line('#773332',1.4,12,-80,16,-80);
+    dot(4,-84,3,3,ink);line(cyan,1,3,-84,3,-77,7,-74);
+    line('#fff1c9',1.2,-4,-77,5,-66,11,-75);
+    box(0,-68,8,7,ice);box(2,-66,4,2,ink);
     line('#ff8448',9,-3,-69,-4,-52,16,-57);
     poly(ink,11,-66,36,-72,31,-55,9,-51);
     line(cyan,2,12,-65,35,-71,31,-56);

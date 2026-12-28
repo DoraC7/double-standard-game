@@ -325,6 +325,8 @@ function paintCar(a,px,d,fast){
       oval(num==='07'?'#ffca38':num==='42'?'#ecfcff':'#ff885a',hx,hy-3,8,8);
       oval('#fff5bb',hx-1,hy-7,5,2);
       line('#18263b',4,[hx-1,hy-3],[hx+7,hy-3]);
+      line('#87e3fd',1.4,[hx+2,hy-4],[hx+6,hy-4]);
+      line(color,1.8,[hx-6,hy-7],[hx-4,hy-1],[hx+1,hy+2]);
       line('#191e28',3,P(-3,12,24),P(4,10,39),P(24,7,38),P(29,0,36),P(30,0,21));
       line('#a8b6c9',1,P(4,10,40),P(24,7,39));
       for(const k of [-1,1])line(color,4,P(27,k*10,24),P(24,k*19,30),P(29,k*19,30));
@@ -436,14 +438,27 @@ function uniform(a,side,color,x,y,lean,spread,crouch){
     path('#131f32',points,8);
     path(color,points,6);
     oval('#cbd4d7',points[2],points[3],3.4,2.6);
-    oval('#0a1222',points[4],points[5],4.4,4);
+    const gx=points[4],gy=points[5];
+    oval('#0a1222',gx,gy,4.4,4);
+    path('#97b2c3',[gx-2.7,gy+side*2,gx+2.7,gy+side*2],1.35);
+    oval('#324555',gx-sign*3,gy-side,1.9,2.2);
   }
   const head=cy-10+2*crouch;
   oval('#131c2e',cx,head,11,10);
   oval('#384256',cx,head-2,9,7);
   box(spread===9?'#ffbc4a':color,cx-2,head-9,4,15,1);
-  box('#80cee8',cx-8,head-side*4-2,16,4,2);
-  box('#cfe9f5',cx-5,head-side*4-2,7,1);
+  const visor=head-side*4;
+  for(const sign of [-1,1]){
+    oval('#11192a',cx+sign*9,head,2.8,4.4);
+    oval('#7992a8',cx+sign*9,head,1.5,2.2);
+  }
+  path('#dce9ec8a',[cx-6,head-5,cx-4,head-7,cx+1,head-8],1.25);
+  box('#0a1524',cx-8.5,visor-3,17,6,2.8);
+  box('#4383ae',cx-7.5,visor-2,15,3.7,1.8);
+  path('#b3f1ff',[cx-6,visor+1,cx-4,visor-1,cx,visor-1],1.35);
+  box('#bdeaff',cx+4,visor-1,1.6,2);
+  path('#172638',[cx+9,head,cx+10,head+5,cx+5,head+7],1.4);
+  oval('#0d1728',cx+5,head+7,2,1.5);
 }
 // Cache only completely stationary poses. Keep the two rows separate
 // so the car can occlude the far crew.

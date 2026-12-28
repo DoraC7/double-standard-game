@@ -79,7 +79,7 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
     }
   }
 }
-export function live({ctx,box,oval,glow,text,path,person,at,reach},q,t,left,right){
+export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,left,right){
   const c=ctx();
   const pulse=.5+.5*Math.cos(t*Math.PI*4);
   for(const x of [60,580]){
@@ -120,14 +120,19 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach},q,t,left,righ
     const mx=178+23*amount+46*hold,my=332+18*amount;
     const a=exchange;
     const b=fade((u-6.75)/.83)-fade((u-14.92)/.82);
-    person(153,433,1,colors[0],0,t,{free:1,singing:a<.15});
-    person(249,433,1,colors[3],1,t+.37,{free:1,singing:hold>.85},true);
+    person(153,433,1,colors[0],0,t,{free:1,singing:a<.15,look:.98,down:1.7*amount});
+    person(249,433,1,colors[3],1,t+.37,{free:1,singing:hold>.85,look:.98,down:1.7*amount},true);
     const release=fade((u-7.94)/.7)-fade((u-14.12)/.64);
     reach(169,333,178+23*a-22*release,332+18*a+22*release,23,colors[0],'#edaa7d',1);
     reach(233,333,215-14*b+23*hold,372-22*b-18*hold,23,colors[3],'#ffca92',-1);
     at(mx,my,1,()=>{
       c.rotate(-.84+1.68*hold+.84*amount);
-      box('#261b36',-4,-15,8,28,3);oval('#bdd9ee',0,-17,8);box('#ff4494',-4,-9,8,3);
+      box('#261b36',-4,-15,8,28,3);
+      oval('#7293b4',0,-17,8);oval('#cbe4ec',-1,-18,6.5,6);
+      for(let i=-1;i<=1;i++)path('#52657d9e',[-5,-18+i*3,5,-18+i*3],1);
+      box('#ff4494',-4,-9,8,3);
+      if(a<1||release<.2)fingers(0,-3*amount,0,'#edaa7d');
+      if(b>.94)fingers(0,5*amount,0,'#ffca92',-1);
     });
     person(407,405,.98,'#f38f52',1,t,u>=13.75&&u<15.75?'clap':'sit',true);
     person(493,420,.96,colors[1],2,t,'bell');
@@ -139,7 +144,7 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach},q,t,left,righ
     text('#ffe079','▶',456,row,17);
     box('#231933',178,331,282,12,4);box('#55deb2',202,331,104,3);
     const press=fade((u-9.64)/.46)-fade((u-10.26)/.39);
-    person(399,414,1.05,'#7f82de',3,t,{free:1},true);
+    person(399,414,1.05,'#7f82de',3,t,{free:1,look:.95,down:-.7},true);
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
     reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',1);
