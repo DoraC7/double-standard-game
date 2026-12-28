@@ -569,6 +569,26 @@
           case 'clap':
             for(let i=0;i<7;i++)send(band(1540,1.1),t+i*.082,.1,.14,.003,900,random(-.7,.7));
             break;
+          case 'grove':
+            for(let j=0;j<3;j++){
+              const call=wave(1960+j*135);
+              send(call,t+j*.18,.163,.037,.034,j===1?2670:1410,-.65);
+            }
+            break;
+          case 'bulbul':
+            for(let j=0;j<3;j++){
+              const call=wave(1480+j*140,'triangle');
+              send(call,t+j*.2,.155,.078,.026,1290,-.1);
+              call.frequency.exponentialRampToValueAtTime(2370-j*120,t+j*.2+.073);
+            }
+            break;
+          case 'canopy':
+            for(let i=0;i<12;i++)send(band(random(2700,4300),1.9),t+i*.13,.28,.057,.038,1650,.49);
+            break;
+          case 'cascade':
+            send(band(970,.55),t,4.2,.12,.74,720);
+            for(let i=0;i<12;i++)send(band(random(1600,3000),1.4),t+i*.24,.35,.093,.065,711);
+            break;
           case 'data':
             send(wave(93,'triangle'),t,2.5,.085,.31,57);
             for(let j=0;j<6;j++)send(band(3100+j*216,6),t+j*.074,.052,.061,.003,1430,random(-.8,.8));
@@ -644,7 +664,7 @@
       const release=releaseScene;
       releaseScene=()=>{hush();release();reduced.removeEventListener('change',hush);observer.disconnect();document.removeEventListener('stage-cue',cue)};
     }
-    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage, stage];
+    const scenes = [ocean, space, volcano, taipei, countryside, amazon, alpine, worksite, vegas, savanna, school, keelung, hackathon, coast, stage, stage, stage, stage, stage, stage, stage];
     (scenes[Number(document.body.dataset.world)] || ocean)();
   }
   function stop() {

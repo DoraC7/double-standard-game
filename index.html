@@ -9,7 +9,7 @@
 <script>
 // Pick once, before parsing the catalog. Direct links never consume the random bag.
 const lobbyLaunch = (() => {
-  const scenes = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon','coast','ktv','f1','buffet','alishan','mart','matrix'];
+  const scenes = ['ocean','space','volcano','taipei','countryside','amazon','alpine','worksite','vegas','savanna','school','keelung','hackathon','coast','ktv','f1','buffet','alishan','mart','matrix','smangus'];
   const storageKey = 'dora-lobby-world-cycle';
   function chooseWorld() {
     let previous = -1;
@@ -34,7 +34,7 @@ const lobbyLaunch = (() => {
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
   const ring = './lobby-ring.js?v=3', taiwan = './lobby-taiwan.js?v=13';
-  const modules = world>=14 ? ['./lobby-stage.js?v=3','./lobby-'+scene+'.js?v='+(scene==='matrix'?1:scene==='buffet'?8:scene==='f1'?7:2)] : new Map([
+  const modules = world>=14 ? ['./lobby-stage.js?v=3','./lobby-'+scene+'.js?v='+((scene==='matrix'||scene==='smangus')?1:scene==='buffet'?8:scene==='f1'?7:2)] : new Map([
     ['coast', ['./lobby-coast.js?v=9', taiwan]],
     ['hackathon', ['./lobby-hackathon.js?v=3', taiwan]],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
@@ -109,8 +109,8 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=24">
-<script src="lobby-world.js?v=172" defer></script>
-<script src="lobby-ambient.js?v=23" defer></script>
+<script src="lobby-world.js?v=173" defer></script>
+<script src="lobby-ambient.js?v=24" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <a class="catalog-skip" href="#catalog-heading">跳到遊戲搜尋</a>
