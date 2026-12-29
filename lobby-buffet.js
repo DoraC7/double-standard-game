@@ -305,8 +305,7 @@ function guest(a,q,g){
     path('#e5dad2',[toe-4*face,foot+ground,toe+11*face,foot+ground],7);
   }
   const near=face>0?0:1;
-  const far=g.hands[1-near];
-  sleeve(a,far,shirt,skin);
+  const far=g.hands[1-near],j=g.hands[near];
   at(x,0,1,()=>{
     const hair=['#342233','#251f29','#48303c','#271e24'][q];
     if(q%2===0)oval(hair,-face*14,313+bob,16,30);
@@ -349,14 +348,11 @@ function guest(a,q,g){
       if(g.chew)oval('#742b32',16,318+bob,4,3*g.chew);
     });
   });
-  // As the torso turns, reveal the far arm from the outer edge of
-  // the shirt. Both sleeves are in front at the head-on crossover.
-  const c=a.ctx(),cover=52*ease(Math.abs(face)/.87);
-  c.save();c.beginPath();
-  c.rect(x+(near===0?cover-26:-95),300,121-cover,140);
-  c.clip();sleeve(a,far,shirt,skin);c.restore();
-  // Table rim in front of the lap, behind the arms and plate.
+  // Both hands support the same dish from beneath. The dish itself
+  // masks the arms, including the instant the nearer shoulder changes.
+  sleeve(a,far,shirt,skin);
   tables[q](512,384);
+  if(!g.table)sleeve(a,j,shirt,skin);
   const {tipX,tipY,forkX,forkY,index,hold}=g;
   if(g.table)oval('#49261455',px+1,py+5,45*g.table,12*g.table);
   plates[q](px-50,py-13);
@@ -384,17 +380,20 @@ function guest(a,q,g){
     const size=1-.32*ease(age/.36)-.68*ease((age-.36)/.12);
     if(size>0)at(tipX,tipY+8*size,size,()=>servings[q][index](-14,-36));
   }
-  const j=g.hands[near];
-  // Wrap the near thumb over the rim while the palm supports it.
-  if(sit<1)oval(skin,j.wx+face*3,j.wy-5,5,3*(1-sit));
-  sleeve(a,j,shirt,skin);
-
-  if(cover<52){
-    // The supporting fingertips remain visible under both sides
-    // of the dish as the guest turns to face the viewer.
-    const edge=px+(near===0?1:-1)*(8+cover);
-    c.save();c.beginPath();c.rect(near===0?edge:edge-100,py-8,100,60);c.clip();
-    sleeve(a,far,shirt,skin);c.restore();
+  if(g.table)sleeve(a,j,shirt,skin);
+  // Curl the thumbs over the near edge, following its ellipse. Release
+  // when the plate comes to rest, not halfway through the seated pose.
+  if(g.table<1)for(const hand of g.hands){
+    const dx=hand.wx-px;
+    const rim=py+13*Math.sqrt(Math.max(0,1-(dx/45)**2));
+    const tuck=1-g.table;
+    path(skin,[hand.wx,hand.wy,hand.wx,rim+2],7*tuck);
+    oval(skin,hand.wx,rim+2,5.4*tuck,3.7*tuck);
+    for(const finger of [-1,1]){
+      const fx=hand.wx+finger*1.65*tuck;
+      path('#75382766',[fx,rim+2*tuck,fx-.5,rim+4.5*tuck],.8*tuck);
+    }
+    oval(skin,hand.wx-dx*.08,rim-1,4.6*tuck,2.4*tuck,-dx*.012);
   }
   if(hold){
     path('#69412d',[j.wx-4*dx,j.wy-4*dy,j.wx+4*dx,j.wy+4*dy],2*hold);

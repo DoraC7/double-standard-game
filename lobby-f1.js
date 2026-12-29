@@ -454,6 +454,7 @@ function worker(a,side,color,x,y,lean,spread,crouch,grip=1){
 function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
   const {oval,box,path}=a;
   const cx=x+lean,cy=y+side*(19-5*crouch);
+  const lift=Math.sin(Math.PI*grip);
   oval('#07152572',cx+3,cy+9,21,8);
   for(const sign of [-1,1]){
     const knee=cx+sign*(14+crouch*2);
@@ -465,13 +466,29 @@ function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
   path('#e6ecff7a',[cx-5,cy,cx-5,cy+6],1.5);
   for(const sign of [-1,1]){
     // Fold empty hands down onto the thighs, not up against the visor.
-    const restX=cx+sign*12,restY=cy+12;
-    const wx=restX+(x+sign*spread-restX)*grip,wy=restY+(y-restY)*grip;
-    const points=arm(cx+sign*9,cy,x+sign*spread,y,side*sign);
-    const arc=4*sign*Math.sin(Math.PI*grip);
-    points[2]+=(cx+sign*16-points[2])*(1-grip)+arc*.65;
-    points[3]+=(cy+4-points[3])*(1-grip);
-    points[4]=wx+arc;points[5]=wy;
+    const restX=cx+sign*11,restY=cy+12;
+    const clear=side>0?lift*(sign*(3.6+(11-spread)*grip+.85*ease((grip-.52)/.18))+lean*grip):0;
+    const wx=restX+(x+sign*spread-restX)*grip+clear;
+    const wy=restY+(y-restY)*grip;
+    // A wrist passing through shoulder height must go AROUND the
+    // elbow. Keep the arm lengths, and fold into depth as it retracts.
+    const points=arm(cx+sign*9,cy,wx,wy,side*sign);
+    if(grip<1){
+      const dx=wx-points[0],dy=wy-cy;
+      const span=19-(side>0?10*lift:0);
+      const z=Math.sqrt(Math.max(0,span*span-dx*dx-dy*dy));
+      const d2=dx*dx+dy*dy+z*z;
+      const along=.5+(13*13-12*12)/(2*d2);
+      const h=Math.sqrt(Math.max(0,13*13-along*along*d2));
+      // Outward elbow pole perpendicular to the shoulder–glove ray.
+      const q=sign*dx/d2;
+      const s=h/Math.hypot(sign-q*dx,q*dy,q*z);
+      const ex=points[0]+along*dx+s*(sign-q*dx);
+      const ey=cy+along*dy-s*q*dy;
+      const blend=ease((grip-.78)/.22);
+      points[2]=ex+(points[2]-ex)*blend;
+      points[3]=ey+(points[3]-ey)*blend;
+    }
     path('#131f32',points,8);
     path(color,points,6);
     const [, ,ex,ey]=points;
@@ -483,7 +500,7 @@ function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
     path('#97b2c3',[gx-2.7,gy+side*2,gx+2.7,gy+side*2],1.35);
     oval('#324555',gx-sign*3,gy-side,1.9,2.2);
   }
-  const head=cy-(side>0?5:10)+2*crouch;
+  const head=cy-(side>0?5-6*lift:10)+2*crouch;
   oval('#131c2e',cx,head,11,10);
   oval('#384256',cx,head-2,9,7);
   box(spread===9?'#ffbc4a':color,cx-2,head-9,4,15,1);

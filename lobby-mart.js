@@ -128,6 +128,28 @@ function coffee(a,t,u){
     c.restore();
   }
 }
+// Path stations are shared by both feet, the hips and the door threshold.
+// More, shorter steps in the distance; the final two close up at the till.
+function station(step){
+  const n=Math.min(19,Math.max(0,step));
+  const f=Math.min(n/14,1),outside=f*(.76+.24*f),inside=Math.max(0,(n-14)/5);
+  const depth=.52*outside+.48*inside;
+  return {atTill:n===19,x:-60+380*outside+105.6*inside,
+    y:329+91*depth,scale:.58+.48*depth};
+}
+function boot(step,side){
+  const n=Math.min(18,Math.floor(step)),phase=step-n;
+  const swings=(n%2===0?1:-1)===side;
+  const anchor=i=>station(i<=0?0:i>=18?19:i+.5);
+  const from=anchor(swings?n-1:n),to=anchor(n+1);
+  const u=swings?smooth((phase-.06)/.88):0;
+  const lift=4*u*(1-u);
+  const scale=from.scale+(to.scale-from.scale)*u;
+  const x=from.x+(to.x-from.x)*u;
+  const y=from.y+(to.y-from.y)*u;
+  const offset=p=>side*p.scale*(p.atTill?10:3);
+  return {x:x+offset(from)+(offset(to)-offset(from))*u,y:y+scale*(side*2-lift*9),scale,lift};
+}
 export function live(a,q,t,left=0,right=640){
   const {box,grad,text,path,oval,glow,person,ctx,at}=a;
   const u=t%14,v=u%7,open=Math.min(1,Math.max(0,(v-1.2)*1.7),Math.max(0,(5.3-v)*1.75));
@@ -155,9 +177,10 @@ export function live(a,q,t,left=0,right=640){
       oval('rgba(181,225,242,'+(.37*(1-r))+')',i*51+20,344+sin(i*5)*18,r*12,r*1.6);
     }
     // Arrive from the pavement, shelter inside, then retrace the route.
-    const walk=Math.min(1,Math.max(0, (u<7?u-1:12.9-u)/3.45));
-    const sidewalk=u<1?u-1:u>12.9?12.9-u:0;
-    const stride=(walk+sidewalk*.56)*Math.PI*10,inside=walk>.52;
+    const travel=Math.min(u,13.9-u);
+    const step=Math.max(0,Math.min(19,travel<2.8?travel*14/2.8:14+(travel-2.8)*5/1.65));
+    const {x:rx,y:ry,scale}=station(step);
+    const stride=step*PI,inside=step>14;
     const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
     // Two distinct grip points on one rigid handle. Neither hand changes
     // sides during the turn: the free arm swings opposite the walking leg.
@@ -165,8 +188,6 @@ export function live(a,q,t,left=0,right=640){
     const offer=ease((u-5.1)/1.03),reach=ease((u-5.54)/.66);
     const close=ease((u-6.2)/.17),release=ease((u-6.4)/.16);
     const withdraw=ease((u-6.56)/.82),lower=ease((u-6.66)/.86);
-    const rx=walk<.52?158+walk*311+sidewalk*202:320+(walk-.52)*220;
-    const ry=329+walk*91,scale=.58+walk*.48;
     const bob=1.85*cos(stride*2)+.36*sin(t*1.66);
     const swing=sin(stride),mix=(a,b,k)=>a+(b-a)*k;
     const handX=mix(rx+scale*(29-5*turn+3*swing),465,reach*(1-lower))+2*sin(PI*reach);
@@ -215,9 +236,12 @@ export function live(a,q,t,left=0,right=640){
       at(rx,ry,scale,()=>{
         oval('#152b4166',0,0,38,6);
         for(const k of [-1,1]){
-          const dx=k*(9+6*sin(stride)),lift=Math.max(0,k*sin(stride))*6;
-          path('#29334d',[9*k,-50,dx,-5-lift],13);
-          oval('#182938',dx,-4-lift,11,5);
+          const shoe=boot(step,k);
+          const dx=(shoe.x-rx)/scale,dy=(shoe.y-ry)/scale;
+          const facing=1-2*turn, size=shoe.scale/scale;
+          path('#29334d',[8*k,-50,(dx+8*k)*.5+facing*(3+shoe.lift*6),dy*.5-27,dx,dy-6],12);
+          oval('#182938',dx,dy-4*size,11*size,5*size);
+          path('#455266',[dx-7*size,dy,dx+7*size,dy],1.6*size);
         }
         at(0,bob,1,()=>{
           path('#ffbc18',[-20,-114,17,-114,36,-32,-30,-33]);
