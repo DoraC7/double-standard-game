@@ -73,7 +73,8 @@
   row.className = 'view-row';
   label.before(row);
   row.append(label,controls);
-  const flat=world===9||world===10||(world===4&&new URLSearchParams(location.search).get('style')!=='classic');
+  const paper=world===4&&new URLSearchParams(location.search).get('style')!=='classic';
+  const flat=world===9||world===10;
   let spherical=false;
   const wrap=a=>a-4*Math.round(a/4);
   const bearing=()=>Math.round(wrap(angle)*1e8)/1e8||0;
@@ -103,9 +104,9 @@
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
     if(ring)ring(bearing(),tilt,zoom);
-    else canvas.style.transform=world>=12||spherical||zoom===1?'':'scale('+zoom+')';
+    else canvas.style.transform=paper||world>=12||spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world!==11 && (previous!==angle || previousTilt!==tilt || (world>=12 && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt || ((paper||world>=12) && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -900,11 +901,11 @@
       ring=panorama(canvas,world,poster,motion);
       ring(bearing(),tilt,zoom);
     });
-    document.addEventListener('paper-fold',()=>move('Home'));
   }
-  if (world === 4 && new URLSearchParams(location.search).get('style') !== 'classic') {
-    import('./lobby-paper.js?v=6')
-      .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
+  if (paper) {
+    document.addEventListener('paper-fold',()=>move('Home'));
+    import('./lobby-paper.js?v=7')
+      .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
   }
