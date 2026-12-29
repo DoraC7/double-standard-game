@@ -156,9 +156,12 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     for(const side of [-1,1]){
       const grip=side<0?leftGrip:rightGrip,dy=side*6*middle;
       const x=mx-dy*Math.sin(angle),y=my+dy*Math.cos(angle);
-      const hx=x+(201+side*42-x)*(1-grip),hy=y+(372-y)*(1-grip)-6*Math.sin(Math.PI*grip);
+      // Hang just outside the hip. Lead with the wrist before closing
+      // the fingers, then retrace the same arc after the handoff.
+      const hx=x+(201+side*25-x)*(1-grip)-side*2*Math.sin(Math.PI*grip);
+      const hy=y+(376-y)*(1-grip)-4*Math.sin(Math.PI*grip);
       const skin=side<0?'#edaa7d':'#ffca92';
-      reach(201+side*32,333,hx,hy,23,side<0?colors[0]:colors[3],skin,-side);
+      reach(201+side*32,333,hx,hy,23,side<0?colors[0]:colors[3],skin,-side*(1-2.1*grip*(1-middle)));
       if(grip<1)at(hx,hy,1,()=>{
         c.rotate(side*grip*.72);
         for(let j=-1;j<=1;j++)path(skin,[j*2.6,2,j*3,8-4*grip-Math.abs(j)],2.6);
@@ -187,7 +190,7 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     person(399,414,1.05,'#7f82de',3,t,{free:1,look:.95,down:-.7+2.45*press,nod:.55*press},true);
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
-    reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',1);
+    reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',-1);
     text('#ffedc0',select>.8?'已加入待唱':'選擇下一首',245,316,14);
   }else if(q===2){
     // People at the back do not all perform the same reaction.

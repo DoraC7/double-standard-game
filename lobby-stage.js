@@ -37,24 +37,32 @@ export function startStage(canvas,motion,poster,camera,scene){
   function at(x,y,s,fn,flip=false){
     c.save();c.translate(x,y);c.scale(flip?-s:s,s);fn();c.restore();
   }
-  // Two rigid segments. The elbow stays on the same side throughout a handoff.
-  function reach(x,y,hx,hy,len,sleeve,skin,bend){
-    const dx=hx-x,dy=hy-y,d=Math.max(.001,Math.hypot(dx,dy));
-    const offset=bend*Math.sqrt(Math.max(0,len*len-d*d/4))/d;
-    const ex=x+dx*.5-dy*offset,ey=y+dy*.5+dx*offset;
-    path(sleeve,[x,y,ex,ey],12);
-    path(skin,[ex,ey,hx,hy],9);oval(skin,hx,hy,5.6);
-  }
-  // A bent arm reaching out of the screen plane. Reserve some depth
-  // between wrist and shoulder so the elbow never flips across the face.
-  function forward(x,y,hx,hy,len,sleeve,skin){
+  // Aim the elbow down and slightly away from the ribs. Project that
+  // preference onto the plane perpendicular to the shoulder-to-grip ray.
+  // A raised hand comes towards the camera, not back through the chest.
+  function elbow(x,y,hx,hy,len,out){
     const dx=hx-x,dy=hy-y,d2=dx*dx+dy*dy;
-    const z2=Math.min(len*len*.78,Math.max(0,4*len*len-d2));
-    const r=Math.sqrt(Math.max(0,len*len-(d2+z2)*.25));
-    const d=Math.sqrt((d2+z2)*(dx*dx+z2))||1;
-    const ex=(x+hx)*.5-r*dx*dy/d,ey=(y+hy)*.5+r*(dx*dx+z2)/d;
+    const z=Math.sqrt(Math.max(0,Math.min(1.42*len*len,3.94*len*len-d2)));
+    // Bias the pole back towards the shoulder on a horizontal reach;
+    // otherwise the sleeve can hide the whole foreshortened forearm.
+    const raise=Math.max(0,Math.min(1,(1.68*len-dy)/len));
+    out=out*(1-.68*raise)-.66*raise*Math.tanh(dx/len);
+    const span=d2+z*z,along=(dx*out+dy)/span;
+    const bx=out-dx*along,by=1-dy*along,bz=-z*along;
+    const r=Math.sqrt(Math.max(0,len*len-span/4))/(Math.hypot(bx,by,bz)||1);
+    return [(x+hx)/2+r*bx,(y+hy)/2+r*by];
+  }
+  function reach(x,y,hx,hy,len,sleeve,skin,bend=0){
+    const [ex,ey]=elbow(x,y,hx,hy,len,bend*.32);
+    path('#26133055',[x,y+1,ex,ey+1],13);
     path(sleeve,[x,y,ex,ey],12);
-    path(skin,[ex,ey,hx,hy],8.5);oval(skin,hx,hy,5.3);
+    path('#ffffff33',[x-2,y,ex-2,ey-2],2);
+    path('#52223666',[ex,ey+1,hx,hy+1],9.8);
+    path(skin,[ex,ey,hx,hy],8.6);
+    oval(skin,hx,hy,5.1,5.3);
+  }
+  function forward(x,y,hx,hy,len,sleeve,skin,out=0){
+    reach(x,y,hx,hy,len,sleeve,skin,out);
   }
   // Grip coordinates stay on the item. Draw only the curled fingers over it.
   function fingers(x,y,angle,skin,side=1){
@@ -291,6 +299,16 @@ export function startStage(canvas,motion,poster,camera,scene){
           else if(k===-1&&sing){a=-41;b=-105+beat*16}
           if(k===1&&pose==='bell'){
             forward(16,-100,a,b,21,shirt,skin);
+          }else if(!sing&&pose!=='wave'&&pose!=='cheer'){
+            // Relaxed upper arm close to the ribs, thumb against the hip.
+            const ex=k*23,ey=-79,wx=k*(22+beat),wy=-57+beat;
+            path('#33203855',[k*16,-99,ex,ey+1],13);
+            path(shirt,[k*16,-100,ex,ey],12);
+            path('#ffffff2e',[k*18,-99,k*24,ey-2],2);
+            path(skin,[ex,ey,wx,wy],8.5);
+            oval(skin,wx,wy+1,4.5,5.6);
+            path(skin,[wx-k*2,wy-2,wx-k*5,wy+2],3);
+            for(let n=-1;n<=1;n++)path(skin,[wx+n*2.3,wy+1,wx+n*2.2-k,wy+7-Math.abs(n)],2.3);
           }else{
             const elbow=b<-120?-109:-79;
             path(skin,[k*27,elbow,a,b],10);
@@ -325,7 +343,7 @@ export function startStage(canvas,motion,poster,camera,scene){
     c=tile.getContext('2d');c.scale(resolution,resolution);paint();c=dest;
     return (x,y)=>c.drawImage(tile,x,y,w,h);
   }
-  const art={box,oval,path,glow,text,grad,at,rand,person,reach,forward,fingers,layer,ctx:()=>c};
+  const art={box,oval,path,glow,text,grad,at,rand,person,reach,forward,elbow,fingers,layer,ctx:()=>c};
   c.scale(d,d);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
   c=front;

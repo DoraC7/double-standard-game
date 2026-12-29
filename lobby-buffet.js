@@ -196,7 +196,7 @@ export function service(q,t){
   const age=ramp((u-times[index])/(times[index+1]-times[index]));
   const eat=ease(age/.36)-ease((age-.52)/.45);
   const taken=index+Number(age>0);
-  const px=x-63+119*turn,py=366+bob-16*sit-9*Math.sin(Math.PI*turn)+19*table;
+  const px=x-63+119*turn,py=366+bob-16*sit-15*Math.sin(Math.PI*turn)+19*table;
   // Load one piece per trip. A piece belongs to the board, the tongs
   // or the guest, never two of those at once.
   const stocking=u>=7;
@@ -212,11 +212,15 @@ export function service(q,t){
   const cross=ease((u-2.78)/2.9)-ease((u-5.75)/1.12);
   const prep=ease((u-7.7)/1.6)-ease((u-13.56)/1.35);
   const chef=218+40*serve+21*cross-27*prep+.17*(toolX-259);
-  const angle=-.76+1.58*ease((toolX-157)/112);
-  const gripX=toolX-43*Math.sin(angle);
-  // Tilt the tool into depth when passing back over the hot plate.
-  const gripY=Math.max(276,toolY-9-43*Math.cos(angle));
-  const server=joint(chef+15,280+.5*Math.sin(t*1.5+q+1),gripX,gripY,1,18);
+  // Pivot the tongs about the food, not a fixed spot on the grill.
+  // Reach left with the tool rather than crossing the free arm.
+  const sx=chef+15;
+  const lateral=38*Math.tanh((toolX-sx-5)/41);
+  const gripX=toolX-lateral;
+  const gripY=Math.max(287,toolY-9-Math.sqrt(46*46-lateral*lateral));
+  const sy=280+.5*Math.sin(t*1.5+q+1);
+  const depthReach=Math.sqrt(Math.max(0,53*53-(gripX-sx)**2-(gripY-sy)**2));
+  const server=joint(sx,sy,gripX,gripY,-.35,Math.min(33,depthReach),27);
   // Leave the utensil on the table until seated. Between bites return to
   // the NEXT piece, not the previous one. The last return parks the utensil.
   const hold=ease((u-9.27)/.36)-ease((u-15.04)/.45);
@@ -249,27 +253,34 @@ export function service(q,t){
     const wx=mix(carryX,k<0?forkX:552,k<0?hold:sit);
     const wy=mix(py+7-3*k*face,k<0?forkY:393,k<0?hold:sit);
     const sx=x+k*(17-10*face*face)+nod*4+3*glance;
-    return joint(sx,341+bob,wx,wy,k,17+6*k*face,k<0?eat:0);
+    // Turn the tray out into the aisle; the forearms point forwards
+    // through the head-on pose, then tuck back in as the body turns.
+    const front=1-face*face;
+    const z=mix(17+6*k*face,30,front);
+    const pole=k*mix(1.3,2,front)*(k<0?1-eat:1);
+    return joint(sx,341+bob,wx,wy,pole,z);
   });
   return {u,x,depth,bob,px,py,turn,stride,sit,table,eat,taken,age,toolX,toolY,
     chef,trayX,open,stocking,restocked,delivered,carrying,jaws,server,hands,
     index,hold,tipX,tipY,forkX,forkY,nod,chew,jaw,glance,pinch,length};
 }
-// Two fixed 33-unit segments. Bend down and out in 3D, then project;
+// Two fixed segments scaled to each character. Bend down and out in 3D, then project;
 // the near and far elbows keep their sides through the diner's turn.
-function joint(sx,sy,wx,wy,k,z,bend=0){
+function joint(sx,sy,wx,wy,bx,z,len=33){
   const dx=wx-sx,dy=wy-sy,d2=dx*dx+dy*dy+z*z;
-  const bx=.65*k*(1-bend),by=1,bz=-(bx*dx+dy)/z;
-  const h=Math.sqrt(Math.max(0,33*33-d2/4)/(bx*bx+by*by+bz*bz));
+  const by=1,bz=-(bx*dx+dy)/z;
+  const h=Math.sqrt(Math.max(0,len*len-d2/4)/(bx*bx+by*by+bz*bz));
   return {sx,sy,ex:sx+dx/2+h*bx,ey:sy+dy/2+h*by,ez:z/2+h*bz,wx,wy,z};
 }
 function sleeve(a,j,color,skin){
   const {path,oval}=a,{sx,sy,ex,ey,wx,wy}=j;
-  path(color,[sx,sy,ex,ey],15);
+  const w=color==='#fff5df'?11:14;
+  path('#46303966',[sx,sy+1,ex,ey+1,wx,wy+1],w+1);
+  path(color,[sx,sy,ex,ey],w);
   path('#00000020',[sx-2,sy+2,ex-2,ey+2],4);
-  path(skin,[ex,ey,wx,wy],10);
-  path(color,[ex,ey,mix(ex,wx,.28),mix(ey,wy,.28)],13);
-  oval(skin,wx,wy,7,5.5);
+  path(skin,[ex,ey,wx,wy],w*.72);
+  path(color,[ex,ey,mix(ex,wx,.14),mix(ey,wy,.14)],w*.97);
+  oval(skin,wx,wy,w*.44,w*.4);
 }
 function riseAcross(t){return t*.75+.25*ease((t-.09)/.82)}
 function guest(a,q,g){
@@ -378,6 +389,13 @@ function guest(a,q,g){
   if(sit<1)oval(skin,j.wx+face*3,j.wy-5,5,3*(1-sit));
   sleeve(a,j,shirt,skin);
 
+  if(cover<52){
+    // The supporting fingertips remain visible under both sides
+    // of the dish as the guest turns to face the viewer.
+    const edge=px+(near===0?1:-1)*(8+cover);
+    c.save();c.beginPath();c.rect(near===0?edge:edge-100,py-8,100,60);c.clip();
+    sleeve(a,far,shirt,skin);c.restore();
+  }
   if(hold){
     path('#69412d',[j.wx-4*dx,j.wy-4*dy,j.wx+4*dx,j.wy+4*dy],2*hold);
     a.fingers(j.wx,j.wy,Math.atan2(-dx,dy),skin);

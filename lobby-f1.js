@@ -395,7 +395,10 @@ export function arm(sx,sy,wx,wy,bend){
   const dx=wx-sx,dy=wy-sy,d=Math.hypot(dx,dy);
   const upper=13,lower=12;
   const along=(d*d+upper*upper-lower*lower)/(2*d);
-  const across=bend*Math.sqrt(Math.max(0,upper*upper-along*along));
+  // Forearm depth increases when resting; keep the elbows inside
+  // the worker's station rather than poking into the next technician.
+  const depth=.41+.34*ease((d-9)/13);
+  const across=bend*depth*Math.sqrt(Math.max(0,upper*upper-along*along));
   return [sx,sy,sx+(dx*along-dy*across)/d,sy+(dy*along+dx*across)/d,wx,wy];
 }
 export function crewPose(d,k,side){
@@ -432,19 +435,23 @@ export function crewPose(d,k,side){
   const receive=stageGrip*ease((stage-.66)/.29);
   const tyreX=handsX+(restX-handsX)*withdraw+k*84*(1-stage)*receive;
   const tyreY=handsY+(restY-handsY)*withdraw;
-  return {hx,hy,rackX,oldRackX,rackY,off,on,working,gunX,gunY,tyreX,tyreY,collectX,collectY,follow};
+  // Empty gloves move back beside the knees. Reach for the shared
+  // wheel before the other handler releases it, including at lap wrap.
+  const fitGrip=1-ease((u-2.15)/.29)+ease((u-15.04)/.48);
+  return {fitGrip,hx,hy,rackX,oldRackX,rackY,off,on,working,gunX,gunY,tyreX,tyreY,collectX,collectY,follow};
 }
 const poses=new Map();
-function worker(a,side,color,x,y,lean,spread,crouch){
+function worker(a,side,color,x,y,lean,spread,crouch,grip=1){
+  if(grip>0&&grip<1)return uniform(a,side,color,x,y,lean,spread,crouch,grip);
   // Quantise only the knee bend. Glove anchors retain subpixel precision.
   const level=Math.round(crouch*5);
-  const key=[color,side,lean,spread,level].join(':');
+  const key=[color,side,lean,spread,level,grip].join(':');
   if(!poses.has(key))poses.set(key,a.layer(64,88,()=>{
-    uniform(a,side,color,32,44,lean,spread,level/5);
+    uniform(a,side,color,32,44,lean,spread,level/5,grip);
   }));
   poses.get(key)(x-32,y-44);
 }
-function uniform(a,side,color,x,y,lean,spread,crouch){
+function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
   const {oval,box,path}=a;
   const cx=x+lean,cy=y+side*(19-5*crouch);
   oval('#07152572',cx+3,cy+9,21,8);
@@ -457,16 +464,26 @@ function uniform(a,side,color,x,y,lean,spread,crouch){
   box(spread===9?'#ffbc4a':'#ece1c5',cx-11,cy+side*5,22,2);
   path('#e6ecff7a',[cx-5,cy,cx-5,cy+6],1.5);
   for(const sign of [-1,1]){
+    // Fold empty hands down onto the thighs, not up against the visor.
+    const restX=cx+sign*12,restY=cy+12;
+    const wx=restX+(x+sign*spread-restX)*grip,wy=restY+(y-restY)*grip;
     const points=arm(cx+sign*9,cy,x+sign*spread,y,side*sign);
+    const arc=4*sign*Math.sin(Math.PI*grip);
+    points[2]+=(cx+sign*16-points[2])*(1-grip)+arc*.65;
+    points[3]+=(cy+4-points[3])*(1-grip);
+    points[4]=wx+arc;points[5]=wy;
     path('#131f32',points,8);
     path(color,points,6);
-    oval('#cbd4d7',points[2],points[3],3.4,2.6);
+    const [, ,ex,ey]=points;
+    oval('#172234',ex,ey,3.4,3);
+    path('#bac6d0',[ex-sign,ey-side,ex+sign,ey-side],1.15);
     const gx=points[4],gy=points[5];
+    path('#e7eaef',[gx+.38*(ex-gx),gy+.38*(ey-gy),gx+.26*(ex-gx),gy+.26*(ey-gy)],6);
     oval('#0a1222',gx,gy,4.4,4);
     path('#97b2c3',[gx-2.7,gy+side*2,gx+2.7,gy+side*2],1.35);
     oval('#324555',gx-sign*3,gy-side,1.9,2.2);
   }
-  const head=cy-10+2*crouch;
+  const head=cy-(side>0?5:10)+2*crouch;
   oval('#131c2e',cx,head,11,10);
   oval('#384256',cx,head-2,9,7);
   box(spread===9?'#ffbc4a':color,cx-2,head-9,4,15,1);
@@ -510,8 +527,8 @@ function paintCrew(a,side,d,left=0,right=640){
     path('#111827',[gunX,gunY,tipX,tipY],6);
     path('#b3c1d3',[gunX,gunY,tipX,tipY],3);
     oval('#172134',tipX,tipY,4);
-    worker(a,side,d.color,p.collectX,p.collectY+side*11,-k*2,9,p.follow);
-    worker(a,side,d.color,tyreX-k*5,tyreY+side*10,-k*3,10,d.crew);
+    worker(a,side,d.color,p.collectX,p.collectY+side*11,-k*2,9,p.follow,p.follow);
+    worker(a,side,d.color,tyreX-k*5,tyreY+side*10,-k*3,10,d.crew,p.fitGrip);
     if(p.on===0)wheel(a,rackX,rackY,0,k*d.crew,widthFor(k),d.fresh);
     if(p.off===1){
       // Fit one complete roll to the 84-unit trip to the inner rack.
@@ -520,7 +537,7 @@ function paintCrew(a,side,d,left=0,right=640){
     }
     // Keep both gloves on the outside shoulder of the tyre.
     for(const sign of [-1,1]){
-      if(p.follow)oval('#0b1424',p.collectX+9*sign,p.collectY+side*11,4.6,4);
+      if(p.follow===1)oval('#0b1424',p.collectX+9*sign,p.collectY+side*11,4.6,4);
       if(p.on<1)oval('#0b1424',tyreX-k*5+sign*10,tyreY+side*10,4.4,4);
     }
   }

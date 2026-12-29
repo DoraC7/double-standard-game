@@ -76,11 +76,11 @@ function coffee(a,t,u){
   const y=335-29*fetch-5*Math.sin(Math.PI*push)+21*lift-19*sip-bob*lift;
   const tilt=.39*sip;
   const barX=x-10,barY=y+1;
-  const ax=(1-release)*barX+release*(clerk-26);
-  const ay=(1-release)*barY+release*343-9*Math.sin(Math.PI*release);
+  const ax=(1-release)*barX+release*(clerk-11);
+  const ay=(1-release)*barY+release*343+5*Math.sin(Math.PI*release);
   const gx=guest-16,gy=322-bob;
-  const handX=(guest-26)*(1-accept)+(x+10*Math.cos(tilt))*accept;
-  const handY=(350-bob)*(1-accept)+(y+10*Math.sin(tilt))*accept-6*Math.sin(Math.PI*accept);
+  const handX=(guest-21)*(1-accept)+(x+10*Math.cos(tilt))*accept;
+  const handY=(364-bob)*(1-accept)+(y+10*Math.sin(tilt))*accept-6*Math.sin(Math.PI*accept);
   person(clerk,404,1,'#178775',2,t,{clerk:true,free:-1,look:1.7*push-.7-1.7*step(7.13,.59),down:1.75*(1-push+step(7.1,.67)),lean:0});
   box(grad(316,96,'#d8c7a7','#927456','#493735'),75,316,325,96,4);
   for(let i=0;i<19;i++)box('#422b293d',86+17*i,328,3,80);
@@ -94,12 +94,12 @@ function coffee(a,t,u){
   box('#6b777a',236,255,16,12,2);box('#bbcacf',220,314,48,3);
   if(pour>0)path('#ae693e',[244,267,244+Math.sin(t*22)*.5,267+31*pour],3);
   const c=ctx();c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
-  forward(clerk-16,304+.63*Math.sin(t*1.58+5.2+.3*Math.sin(t*.57)),ax,ay,23,'#178775','#bd734d');
+  forward(clerk-16,304+.63*Math.sin(t*1.58+5.2+.3*Math.sin(t*.57)),ax,ay,23,'#178775','#bd734d',-1.4);
   c.restore();
   // The customer's near hand meets the opposite side of the sleeve.
   person(guest,422-bob,1,'#e5af53',0,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
     walk:stride,pace:smooth(stride/15),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
-  forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,'#e5af53','#edaa7d');
+  forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,'#e5af53','#edaa7d',1.5);
   c.save();
   if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
   at(x,y,1,()=>{
@@ -110,9 +110,17 @@ function coffee(a,t,u){
     oval(fill>.03?'#a25b32':'#bfb4a1',0,-11,10.5,2.5);
     if(fill>.8)oval('#f8d9a1',0,-11,8,1.6);
   });
-  if(ay<322)fingers(ax,ay,.12,'#bd734d');
+  if(ay<322){
+    c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
+    fingers(ax,ay,.12,'#bd734d');c.restore();
+  }
   c.restore();
-  fingers(handX,handY,tilt,'#edaa7d',-1);
+  if(accept<1)at(handX,handY,1,()=>{
+    c.rotate(1.32*accept);
+    for(let i=-1;i<=1;i++)path('#edaa7d',[i*2.5,1,i*2.5-1,(8-Math.abs(i))*(1-accept)],2.6);
+    path('#edaa7d',[3,-1,6,3],2.6);
+  });
+  if(accept>.82)fingers(handX,handY,tilt,'#edaa7d',-1);
   if(fill>.2&&sip<.2)for(let i=0;i<3;i++){
     const f=(t*.88+i/3)%1;
     c.save();c.globalAlpha=(1-f)*fill*(1-Math.min(1,sip*5));
@@ -161,20 +169,18 @@ export function live(a,q,t,left=0,right=640){
     const ry=329+walk*91,scale=.58+walk*.48;
     const bob=1.85*cos(stride*2)+.36*sin(t*1.66);
     const swing=sin(stride),mix=(a,b,k)=>a+(b-a)*k;
-    const handX=mix(rx+scale*(29-5*turn+3*swing),465,reach*(1-lower))-9*sin(PI*reach);
+    const handX=mix(rx+scale*(29-5*turn+3*swing),465,reach*(1-lower))+2*sin(PI*reach);
     const handY=mix(ry+scale*(-57+bob-2*swing*swing),331,reach*(1-lower))-5*sin(PI*reach);
-    const bx=u<6.2?503-31*offer:handX+7*scale/1.06;
+    const present=510-31*offer-14*sin(PI*load);
+    const bx=u<6.2?present-7:handX+7*scale/1.06;
     const by=u<6.2?324+29*(1-load)+7*offer-13*sin(PI*offer):handY;
     const rest=withdraw*(1-ease((u-11)/1.5));
-    const hx=mix(510-31*offer,510,withdraw)-9*rest;
+    const hx=mix(present,510,withdraw)-9*rest;
     const hy=mix(324+29*(1-load)+7*offer-13*sin(PI*offer),349,withdraw)-6*sin(PI*withdraw)+4*(withdraw-rest);
     // Bend down and out; forearm foreshortening lets the wrist pass
     // beneath a shoulder without flipping the elbow across the chest.
     function arm(x,y,wx,wy,length,coat){
-      const dx=wx-x,dy=wy-y,d=Math.hypot(dx,dy);
-      const offset=Math.sqrt(Math.max(0,length*length-d*d/4))/d;
-      const bend=coat?1:-mix(.68,1,ease((d-21)/24));
-      const ex=x+dx/2-dy*offset*bend,ey=y+dy/2+dx*offset*bend;
+      const [ex,ey]=a.elbow(x,y,wx,wy,length,coat?Math.sign(x)*.26:.68);
       const sleeve=coat?'#ffca22':'#1c9182';
       path(coat?'#ca811c':'#14685e',[x,y,ex,ey],13);
       path(sleeve,[x,y,ex,ey],11);
@@ -186,14 +192,14 @@ export function live(a,q,t,left=0,right=640){
         path(coat?'#d58f16':'#cf865e',[0,0,len-3,0],coat?11:9);
         path(coat?'#ffd239':'#f9bc93',[0,-.6,len-3,-.6],coat?9:7);
         if(coat){
-          box('#fff1ae',len-11,-5,3,9);
+          box('#fff1ae',Math.max(0,len-11),-5,3,9);
           box('#976429',len-7,-4,4,8,1);
         }
       });
     }
-    function palm(x,y,side,curl,skin){
+    function palm(x,y,side,curl,skin,tilt=0){
       at(x,y,1,()=>{
-        c.scale(side,1);
+        c.rotate(tilt);c.scale(side,1);
         oval('#a65335',0,.4,5,4.7);
         oval(skin,0,0,4.9,4.4);
         for(let j=0;j<3;j++){
@@ -248,7 +254,7 @@ export function live(a,q,t,left=0,right=640){
         });
         arm(16,-99+bob,(handX-rx)/scale,(handY-ry)/scale,23,true);
         if(u>=6.2)parcel((bx-rx)/scale,(by-ry)/scale,1/1.06);
-        palm((handX-rx)/scale,(handY-ry)/scale,1,close,'#f6ad74');
+        palm((handX-rx)/scale,(handY-ry)/scale,1,close,'#f6ad74',-.23*(1-close));
       });
     }
     // Broken specular streaks pool just inside the glass.
@@ -300,11 +306,11 @@ export function live(a,q,t,left=0,right=640){
       c.save();c.beginPath();c.rect(435,258,160,100+10*offer);c.clip();
       arm(514,304+.63*sin(t*1.71+7.8+.3*sin(t*.57)),hx,hy,26,false);
       if(u<6.2)parcel(bx,by,1);
-      if(u<6.2)palm(hx,hy,-1,1-release+withdraw-rest,'#f9bc93');
+      if(u<6.2)palm(hx,hy,-1,1-release+withdraw-rest,'#f9bc93',.72*(release-withdraw));
       c.restore();
     }
     if(inside)rider();
-    if(u>=6.2)palm(hx,hy,-1,1-release+withdraw-rest,'#f9bc93');
+    if(u>=6.2)palm(hx,hy,-1,1-release+withdraw-rest,'#f9bc93',.72*(release-withdraw));
     for(let i=0;i<3;i++){
       const x=63+27*i;
       path('#d9bf88',[x,387,x,253,x+8,248,x+11,256],4);
