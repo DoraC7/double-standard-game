@@ -1,14 +1,9 @@
-// A four-quarter strip behind the animated front panel. All coordinates are
-// periodic, so crossing the rear meridian never resets an illustration.
-export function panorama(front,world,poster,motion){
-  const back=document.createElement('canvas');
-  back.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2';
-  back.setAttribute('aria-hidden','true');
-  front.before(back);
-  const c=back.getContext('2d');
-  const school=world===10,rice=world===4;
+// Draw side landmarks in the same world coordinates as the moving actors.
+// There is no screen-space crossfade or second camera at a quarter turn.
+export function landmarks(c,school){
+  let time=0;
   const {sin,cos,PI}=Math;
-  const ink=school?'#214557':rice?'#2c534a':'#502934';
+  const ink=school?'#214557':'#502934';
   const paper='#ffebbb',red='#b64432';
   function box(color,x,y,w,h){c.fillStyle=color;c.fillRect(x,y,w,h)}
   function oval(color,x,y,w,h=w){
@@ -26,19 +21,19 @@ export function panorama(front,world,poster,motion){
   function tree(x,y,k){
     c.save();c.translate(x,y);c.scale(k,k);
     // Contact, trunk and broken crown shadow share the local baseline.
-    const cast=school?'#183c4736':rice?'#61512f42':'#6b302654';
+    const cast='#183c4736';
     oval(cast,0,0,12,2.8);
     poly(cast,-4,0,4,0,41,9,35,10);
     for(let i=-1;i<=1;i++)oval(cast,42+i*16,9+i*1.5,18,4.5+cos(i+x));
     poly(ink,-5,0,-3,-80,4,-80,7,0);
     for(let j=-2;j<=2;j++){
-      const a=j*(rice||school?13:28)+3*sin(x+j*7);
+      const a=j*13+3*sin(x+j*7);
       const b=-93+Math.abs(j)*9+5*cos(x*3+j*9)+1.5*sin(time*1.6+x+j*.44);
       poly(ink,0,-32,a-4,b,a+4,b,2,-46);
-      const leaf=school?'#428654':rice?'#467440':'#603829';
-      oval(ink,a,b,23,rice||school?26:11);
-      oval(leaf,a-2,b-5,23,rice||school?26:11);
-      oval(school?'#83b847':rice?'#a7b646':'#955633',a-7,b-13,13,6);
+      const leaf='#428654';
+      oval(ink,a,b,23,26);
+      oval(leaf,a-2,b-5,23,26);
+      oval('#83b847',a-7,b-13,13,6);
     }
     c.restore();
   }
@@ -65,38 +60,6 @@ export function panorama(front,world,poster,motion){
     for(let a=-w*.42;a<w*.42;a+=6)poly(red,a,h-19,a+4,h-19,a*1.2+4,h,a*1.2,h);
     box('#ffbd74',-w*.56,h,w*1.12,2);
     c.restore();
-  }
-  function village(q){
-    // A folded flock glides above the roofs; no reset at the rear seam.
-    for(let i=0;i<4;i++){
-      const phase=time*(.31+i*.014)+q*2+i*.23;
-      const x=98*sin(phase)+i*9-14,y=-138+12*cos(phase*2)+i*5;
-      const flap=8*sin(4.5*time+i*.92);
-      poly(ink,x-11,y-flap,x,y,x+10,y-flap*.9,x,y+4);
-      poly(paper,x-11,y-flap,x,y,x,y+2);
-    }
-    if(q===1){
-      building(-118,18,94,1);building(95,10,120,2);
-      for(let j=-1;j<=1;j++)tree(j*38,32,1-j*.13);
-      for(let j=-4;j<=4;j++)box('#8d5634',j*33,41,5,26);
-      box('#d6a466',-137,49,279,6);
-    }else if(q===2){
-      building(0,12,235,2);
-      box(ink,-23,-32,46,46);sign('稻香車站',-62);
-      box('#8b5c40',-148,12,296,15);
-      for(let j=-5;j<=5;j++)box('#573e38',j*29,31,13,38);
-      for(const y of [37,57]){box(ink,-211,y,422,6);box(paper,-211,y,422,2)}
-      tree(143,24,.83);
-    }else{
-      building(-102,29,110,1);
-      for(let i=0;i<2;i++){
-        const x=30+i*65;
-        box('#a27a58',x,-57,54,93);box('#eaca8e',x,-57,38,93);
-        poly('#605554',x-7,-56,x+27,-84,x+60,-56);
-        for(let y=-50;y<37;y+=12)box('#8b674a',x,y,54,2);
-      }
-      tree(-22,55,.75);
-    }
   }
   function campus(q){
     const pole=q===1?-146:q===2?132:-117;
@@ -145,7 +108,6 @@ export function panorama(front,world,poster,motion){
         c.beginPath();c.ellipse(52-i*13,54,3+p*39,1+p*6,0,0,2*PI);c.stroke();
       }
       c.globalAlpha=1;
-      tree(-122,26,.93);
     }else if(q===2){
       // Sandstone shelves pick up the last light from the left.
       for(let i=0;i<8;i++){
@@ -159,10 +121,6 @@ export function panorama(front,world,poster,motion){
         const x=sin(23*j)*143,y=33+12*cos(j*5);
         poly('#eeb553',x,y,x-5,y-9,x+1,y-4,x+4,y-12,x+3,y);
       }
-      tree(-138,62,1.18);
-    }else{
-      for(let j=0;j<6;j++)tree(j*42-102,22,.48+.27*sin(j*2));
-      tree(98,67,1.14);
     }
     const group=q===2?[[-71,38,.96],[-14,56,1.32],[46,55,.71],[94,29,.88]]:q===1?[[0,23,.8],[56,33,1]]:[[-37,38,1.1]];
     for(const [j,[x,y,k]] of group.entries()){
@@ -172,7 +130,10 @@ export function panorama(front,world,poster,motion){
       for(const a of [-12,-7,7,11]){
         const knee=a+(a<0?2:-1),foot=a+(a%2?3:-1);
         poly(ink,a-2,0,a+2,0,knee+1,10,foot+1,21,foot-1,21,knee-1,10);
-        box('#301b22',foot-1,20,3,2);
+        if(q===1){
+          oval('#875137',foot,20,4,1);
+          oval('#ffdf9d',foot+.8*sin(3*time+a),19.5,3.7,.55);
+        }else box('#301b22',foot-1,20,3,2);
       }
       oval(ink,0,0,16,8);oval('#b05a2b',0,-1,15,6);
       oval('#ffd07a',0,3,13,2.7);oval('#ffe2a0',-12,-1,3.5,5);
@@ -187,88 +148,25 @@ export function panorama(front,world,poster,motion){
       c.restore();c.restore();
     }
   }
-  let last,time=0,frame=0,previous=0;
-  function tick(now){
-    if(now-previous>=80){
-      time+=previous?Math.min(150,now-previous)/1000:0;
-      previous=now;
-      redraw(...last,true);
-    }
-    frame=requestAnimationFrame(tick);
+  return (q,x,y,scale,seconds)=>{
+    time=seconds;
+    c.save();c.translate(x,y);c.scale(scale,scale);
+    if(school)campus(q);else bush(q);
+    c.restore();
+  };
+}
+
+// Only repeat complete panoramas. Their shared edge is behind the viewer
+// at rest. Clip neither moving subjects nor landmarks at that edge.
+export function ringView(c,view,span,focusX,focusY,screenX,screenY,scale,paint){
+  const [yaw,tilt,zoom]=view;
+  const k=scale*zoom, w=c.canvas.width;
+  const left=screenX-(focusX+yaw*span/4)*k;
+  const top=screenY-focusY*k+tilt*c.canvas.height*.16*zoom;
+  const first=Math.floor(-left/(span*k)),last=Math.floor((w-left)/(span*k));
+  for(let j=first;j<=last;j++){
+    const x=left+j*span*k;
+    c.setTransform(k,0,0,k,x,top);
+    paint(-x/k,(w-x)/k);
   }
-  function sync(){
-    const play=last?.[0]&&!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still');
-    if(play&&!frame)frame=requestAnimationFrame(tick);
-    if(!play&&frame){cancelAnimationFrame(frame);frame=previous=0}
-  }
-  document.addEventListener('visibilitychange',sync);
-  motion.addEventListener('change',sync);
-  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
-  function redraw(a,b,z,animated=false){
-    if(!animated){last=[a,b,z];sync()}
-    const w=innerWidth,h=innerHeight;
-    const d=Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(w*h)));
-    const W=Math.round(w*d),H=Math.round(h*d);
-    if(back.width!==W||back.height!==H){back.width=W;back.height=H}
-    const r=poster.getBoundingClientRect();
-    const s=Math.min(w/410,Math.max(1,h/480));
-    const center=(r.top+scrollY+r.height*.42);
-    const delta=a*w;
-    const shift=rice?0:b*.12;
-    const zoom=Math.max(z,1+2*Math.abs(shift));
-    if(!animated){
-      front.style.transform='translate('+(-a*100*z)+'%,'+shift*100+'%) scale('+zoom+')';
-      const hidden=Math.abs(a)>=1;
-      if(hidden!==Boolean(front.outOfView)){
-        front.outOfView=hidden;
-        front.dispatchEvent(new Event(hidden?'front-away':'front-return'));
-      }
-      front.style.opacity=String(Math.min(1,Math.max(0,(1-Math.abs(a))*2)));
-      const edge=Math.min(25,Math.abs(a)*110);
-      front.style.maskImage=a===0?'':a>0?'linear-gradient(to left,transparent,black '+edge+'%)':'linear-gradient(to right,transparent,black '+edge+'%)';
-    }
-    if(!a){back.style.visibility='hidden';return}
-    back.style.visibility='visible';
-    c.setTransform(d*z,0,0,d*z,W/2,H/2+(center-h/2+b*h*.14)*d*z);
-    const sky=c.createLinearGradient(0,-h*.5,0,0);
-    sky.addColorStop(0,school?'#479cca':rice?'#82b9bd':'#92404a');
-    sky.addColorStop(1,school?'#fff4cd':rice?'#efdfa1':'#ffca70');
-    box(sky,-w,-h*2,2*w,h*4);
-    for(let i=-3;i<=3;i++){
-      const q=(i+4)%4,x=i*w-delta;
-      if(Math.abs(x)>w*1.2)continue;
-      c.save();c.translate(x,0);
-      for(let j=0;j<2;j++){
-        c.beginPath();c.moveTo(-w*.61,0);
-        for(let k=-61;k<=61;k++){
-          const u=(i+k/100)*PI/2;
-          c.lineTo(w*k/100,-s*(77-j*38+20*sin(7*u+j)+12*cos(18*u)+6*sin(43*u+j)));
-        }
-        c.lineTo(w*.61,0);c.fillStyle=(school||rice)?['#678f95','#346a60'][j]:['#b86742','#8a452c'][j];c.fill();
-      }
-      c.restore();
-    }
-    box(school?'#589c64':rice?'#aeb448':'#d28b41',-w,-2,2*w,h*2);
-    for(let i=-3;i<=3;i++){
-      const x=i*w-delta,q=(i+4)%4;
-      if(Math.abs(x)>w*1.05)continue;
-      c.save();c.translate(x,0);
-      if(school){
-        box('#b55e41',-w/2-1,86*s,w+2,86*s);
-        for(let j=0;j<=4;j++)box('#ffddb6',-w/2-1,(86+j*21)*s,w+2,1.5);
-      }
-      for(let j=0;j<180;j++){
-        const u=(sin(34*j+q)+1)*.5*w-w/2,y=5+((j*127)%311)*s;
-        if(rice)box(j%2?'#e7c346':'#758d3b',u,y,14,2);
-        else if(!school)poly('#aa602b',u,y,u+5,y-9,u+2,y,u-5,y-5);
-      }
-      c.scale(s,s);
-      if(q){if(school)campus(q);else if(rice)village(q);else bush(q)}
-      tree(-w/(2*s),75,.97);
-      if(w/s>570)tree(214,57,1.23);
-      c.restore();
-    }
-  }
-  addEventListener('resize',()=>{if(last)redraw(...last)});
-  return redraw;
 }

@@ -1,5 +1,5 @@
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
-export function startTaiwan(canvas, motion, market, camera, ready) {
+export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   const poster=document.querySelector('.feature-poster');
   const layer=document.createElement('canvas');
   const sphere=market&&marketSphere(canvas,camera);
@@ -11,6 +11,8 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   }
   const strip=sphere?document.createElement('canvas'):canvas;
   const live=strip.getContext('2d',{alpha:false});
+  const campus=ring?.landmarks(live,true);
+  const circuit=2208, origin=circuit/2-280;
   const background=layer.getContext('2d',{alpha:false});
   const {sin,cos,PI,floor}=Math, tau=2*PI;
   let c,seed,t=0,frame=0,last=0,due=0,key='',bounce=-1;
@@ -175,7 +177,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     box(-2400,-1600,4800,4200,ramp(-170,280,'#3184bc','#8bd4ed','#ffe6aa'));
     glow(460,28,158,'#fffebcb0');
     for(let i=0;i<65;i++){
-      const x=rand()*2400-1200,y=rand()*170-48;
+      const x=rand()*(circuit-170)-origin+55,y=rand()*170-48;
       for(let j=0;j<6;j++)oval(x+j*15,y,12+rand()*26,5+rand()*15,'#fffefa66');
     }
     // Windows are lit from different sides under the corridor roof.
@@ -206,7 +208,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       for(let j=0;j<5;j++)box(x+3+j*5,y+3,3,6,j%2?'#ffd772':'#ef9364');
       box(x,y+12,33,3,'#a6593a');
     }
-    for(const x of [237,-405,920]) {
+    for(const x of [237]) {
       box(x-43,112,86,128,'#d5784d');box(x-32,120,64,117,'#ffdb9c');
       path('#834638',0,x-56,114,x,85,x+56,114);
       path('#ffca80',4,x-54,112,x,84,x+54,112);
@@ -218,7 +220,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       box(x-21,192,42,47,'#435963');oval(x,194,21,11,'#435963');box(x-1,190,2,50,'#d59b6b');
     }
     box(-2400,236,4800,2400,ramp(236,500,'#a8cd56','#4f934d','#31604a'));
-    for(let x=-1100;x<1400;x+=35+rand()*34){
+    for(let x=50-origin;x<circuit-origin-50;x+=35+rand()*34){
       if(x>172&&x<300)continue;
       const h=45+rand()*54;
       box(x,244-h,6,h,'#6c5030');
@@ -228,9 +230,14 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
           ['#205d49','#347747','#589338','#8ab940','#c3d657'][Math.min(4,floor((1-sin(a))*1.6+rand()*1.5))]);
       }
     }
+    // One tree straddles the atlas edge, hiding the ends of the corridors.
+    for(const x of [-origin,circuit-origin]){
+      box(x-4,151,8,95,'#6c5030');
+      for(let i=0;i<32;i++)oval(x+33*cos(i*3),145+32*sin(i*4),20,18,['#205d49','#427847','#88ae46'][i%3]);
+    }
     box(-1900,251,3800,66,'#599e84');
     for(const y of [255,311])box(-1800,y,3600,2,'#fff5c8');
-    for(const x of [427,-230,950]){
+    for(const x of [427]){
       oval(x,286,78,20,'#ea9560');
       box(x,176,5,116,'#264b5c');box(x-33,170,66,43,'#e8f3d8');
       box(x-30,173,60,37,'#87b3ae');box(x-14,187,28,22,'#fff9db');box(x-11,190,22,17,'#79a0a9');
@@ -239,7 +246,10 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     }
     box(-2300,321,4600,122,ramp(321,443,'#cf6340','#eb8751','#ae463b'));
     for(let i=0;i<5;i++)box(-2300,322+7*i*i,4600,2,'#fff3ce');
-    for(let x=-1200;x<1800;x+=155)path('#fff3ce',2,x,322,x+(x-300)*.27,435);
+    for(let i=-7;i<=7;i++){
+      const x=280+i*circuit/15;
+      path('#fff3ce',2,x,322,x+27*sin(i*tau/15),435);
+    }
     for(let i=0;i<3600;i++){
       const x=rand()*2400-1000,y=rand()*540+235;
       box(x,y,rand()*5,1,rand()>.5?'#ffec9e4a':'#431e2624');
@@ -251,22 +261,51 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   }
   // Index people by their place on an endless track, never by their
   // current screen slot. Keep the same identities across a resize.
-  function track(count,gap,speed,y,size,offset,run){
+  function track(count,speed,y,size,offset,run,center,half){
+    const gap=circuit/count;
     const scroll=t*speed, bias=run?offset*93-390:-370;
     const margin=gap*.23+70; // surge plus the widest swinging limb
-    const left=-ox/scale-margin,right=(canvas.width-ox)/scale+margin;
-    const start=floor((left-bias-scroll)/gap);
-    for(let n=start;n*gap+bias+scroll<right;n++){
-      const i=(n%count+count)%count, id=i+offset, seed=id*2.4+y;
+    // An integral number of runners around the ring keeps runner identities
+    // and planted feet continuous when the camera passes the rear meridian.
+    for(let i=0;i<count;i++){
+      const id=i+offset,seed=id*2.4+y;
       const surge=run?gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed)):23*sin(t*.74+i*3);
-      const distance=scroll+surge, x=n*gap+bias+distance;
-      const k=size*(1+.065*sin(seed)), stride=run?68+9*cos(seed*1.7):36+4*cos(seed);
+      const distance=scroll+surge,raw=i*gap+bias+distance;
+      const x=raw-circuit*Math.round((raw-center)/circuit);
+      if(Math.abs(x-center)>half+margin)continue;
+      const k=size*(1+.065*sin(seed)),stride=run?68+9*cos(seed*1.7):36+4*cos(seed);
       const pace=((distance/(k*stride)+id*.618)%1+1)*tau;
       person(x,y+(run?2*sin(seed):i%3*4),k,id,pace,run?'run':'walk',1,stride);
     }
   }
-  function recess(){
-    track(17,86,24,251,.45,0,false);
+  function playground(){
+    c=live;
+    const view=camera(),k=scale*view[2];
+    const center=280+view[0]*circuit/4,half=Math.max(ox,canvas.width-ox)/k;
+    // Paint under fractional image edges before compositing, so a row
+    // of the previous frame cannot bleed into a tilted view.
+    const top=oy-228*k+view[1]*canvas.height*.16*view[2];
+    c.resetTransform();
+    box(0,0,canvas.width,canvas.height,'#31604a');
+    box(0,0,canvas.width,Math.max(0,top),'#3184bc');
+    ring.ringView(c,view,circuit,circuit/2,228,ox,oy,scale,()=>{
+      c.drawImage(layer,0,-220,circuit+1,1060);
+    });
+    c.setTransform(k,0,0,k,ox-center*k,top);
+    const near=x=>x-circuit*Math.round((x-center)/circuit);
+    for(let q=1;q<=3;q++){
+      const x=near(280+q*circuit/4);
+      if(Math.abs(x-center)<half+220)campus(q,x,229,.9,t);
+    }
+    track(26,24,251,.45,0,false,center,half);
+    const front=near(280);
+    if(Math.abs(front-center)<half+245){
+      c.save();c.translate(front-280,0);court();c.restore();
+    }else bounce=-1;
+    track(13,113,347,1.05,2,true,center,half);
+    track(10,156,405,1.38,3,true,center,half);
+  }
+  function court(){
     for(let i=0;i<3;i++){
       const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
       const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
@@ -296,8 +335,6 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
       bounce=floor(cycle);
     }
-    track(8,172,113,347,1.05,2,true);
-    track(9,229,156,405,1.38,3,true);
   }
 
   function lantern(x,y,r){
@@ -703,6 +740,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   }
   let scale,ox,oy;
   function paint(animated=false){
+    if(!market)return playground();
     c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,sphere?-240:0);
     c.setTransform(scale,0,0,scale,ox,oy);
     if(sphere){
@@ -714,7 +752,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
         if(sector===3||!behind(ox+280,256))marketLife();
       }
       sphere.update(strip);sphere.draw(animated);
-    }else if(market)marketLife();else recess();
+    }else marketLife();
   }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight,b=poster.getBoundingClientRect();
@@ -727,12 +765,16 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       if(!strip.width||strip.width!==2048)buildSphere();
       paint();return;
     }
-    layer.width=canvas.width=Math.round(w*d);layer.height=canvas.height=Math.round(h*d);
+    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+    layer.width=market?canvas.width:circuit;layer.height=market?canvas.height:1060;
     scale=Math.min(b.width/560,b.height/475)*d;
     ox=(b.left+b.width/2)*d-280*scale;oy=(b.top+scrollY+b.height*.47)*d-228*scale;
     c=background;c.lineCap=c.lineJoin=live.lineCap=live.lineJoin='round';
     c.setTransform(scale,0,0,scale,ox,oy);seed=517;
-    if(market){[yaw,pitch]=camera();night();}else school();
+    if(market){[yaw,pitch]=camera();night();}else{
+      scale=Math.max(scale,Math.max(ox,canvas.width-ox)/970,canvas.height/2000);
+      c.setTransform(1,0,0,1,origin,220);school();
+    }
     paint();
   }
   if(sphere){
@@ -751,7 +793,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     night();
     paint();
   });
-  if(!market)canvas.addEventListener('front-return',()=>{bounce=-1;paint()});
+  if(!market)document.addEventListener('lobby-view',()=>paint());
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){

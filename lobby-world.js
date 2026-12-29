@@ -94,7 +94,6 @@
   function approach(v,end){
     return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*.24;
   }
-  let ring;
   function shiftView() {
     viewFrame=0;
     const previous=angle, previousTilt=tilt, previousZoom=zoom;
@@ -103,10 +102,9 @@
     zoom=approach(zoom,targetZoom);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
-    if(ring)ring(bearing(),tilt,zoom);
-    else canvas.style.transform=paper||world>=12||spherical||zoom===1?'':'scale('+zoom+')';
+    canvas.style.transform=flat||paper||world>=12||spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world!==11 && (previous!==angle || previousTilt!==tilt || ((paper||world>=12) && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt || ((flat||paper||world>=12) && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -896,12 +894,6 @@
     sync();
   }
 
-  if(flat){
-    import('./lobby-ring.js?v=4').then(({panorama})=>{
-      ring=panorama(canvas,world,poster,motion);
-      ring(bearing(),tilt,zoom);
-    });
-  }
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
     import('./lobby-paper.js?v=7')
@@ -920,7 +912,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=19')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=20')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -930,21 +922,21 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=10').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=11').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=19')
-      .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
+    Promise.all([import('./lobby-taiwan.js?v=20'),flat?import('./lobby-ring.js?v=5'):null])
+      .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=9')])
-      .then(() => window.startSavanna(canvas, motion))
+    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=10'),import('./lobby-ring.js?v=5')])
+      .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }

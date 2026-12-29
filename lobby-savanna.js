@@ -12,12 +12,14 @@
     return gradient;
   }
 
-  window.startSavanna = function(canvas, motion) {
+  window.startSavanna = function(canvas, motion, camera, ring) {
     const ctx = canvas.getContext('2d', {alpha:false});
     const cache = document.createElement('canvas');
     const land = cache.getContext('2d', {alpha:false});
     const poster = document.querySelector('.feature-poster');
     let w, h, left, top, width, height, sun, horizon, unit, seed;
+    const bush=ring.landmarks(ctx,false);
+    let screenX,screenY,ratio,elephantVisible=false;
     let time = 0, previous = null, frame, layout;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const x = u => left + u * width;
@@ -104,7 +106,7 @@
         c.beginPath();
         c.moveTo(0,horizon);
         for(let p=0;p<=w+2;p+=2) {
-          const a = p/unit + i*11;
+          const a = p/w*2*PI*max(1,Math.round(w/unit/(2*PI))) + i*11;
           const noise = sin(11*a)+.42*sin(28*a)+.23*sin(64*a)+random()*.17;
           c.lineTo(p,y(.265+i*.043 + noise*(.044-i*.014)));
         }
@@ -142,7 +144,13 @@
       }
       c.restore();
       if (!preview) yield;
-      acacia(x(-.54),y(.51),unit*.52,false,preview);
+      // Cache the trees beside the pond, rocks and grove with the same
+      // branch structure and light as the three trees around the main herd.
+      for(const [q,dx,dy,size] of [[1,-134,21,75],[2,-158,12,94],[3,-98,11,55],[3,-39,4,34],[3,76,29,83]]){
+        const px=(x(.5)+q*w/4+w+dx*unit/335)%w;
+        acacia(px,horizon+height*.09+dy*unit/335,size*unit/335,false,preview);
+        if(!preview)yield;
+      }
       if (!preview) yield;
       acacia(x(.95),y(.45),unit*.343,false,preview);
       if (!preview) yield;
@@ -165,10 +173,6 @@
       }
       c.fillStyle = vertical(y(.76),y(1.35),'#190e1d00','#21122199','#151323e6');
       c.fillRect(0,y(.76),w,h);
-      if (w>660) {
-        c.fillStyle=ramp(c.createLinearGradient(0,0,left+width*.08,0),'#130f20bb','#160f1c77','#21142300');
-        c.fillRect(0,0,w,h);
-      }
     }
 
     function tuft(c,px,py,size,color,wind) {
@@ -186,7 +190,7 @@
     // Cache foreground grass by depth after first paint. Group by root,
     // not by clipping rectangle: blades can sway across a band boundary.
     const bands=[];
-    let nextBand=0, compact=false, paintHeight=0;
+    let nextBand=0, compact=false;
     // On phones keep off-stage grass in the landscape. Only a few tufts
     // near the animals need to move; nothing below the stage changes.
     function settleGrass() {
@@ -201,7 +205,7 @@
       grass.push(...moving);
     }
     function prepareGrass() {
-      const sy=canvas.height/h;
+      const sy=cache.height/h;
       // Larger blades cost more to rasterize. Balance the work while
       // preserving the original paint order inside each group.
       const ordered=grass.slice().sort((a,b)=>a[1]-b[1]);
@@ -216,10 +220,10 @@
         const top=Math.floor(min(...items.map(([,py,size])=>py-size))*sy)-1;
         const bottom=Math.ceil(max(...items.map(([,py])=>py))*sy)+1;
         const layer=document.createElement('canvas');
-        layer.width=canvas.width;
+        layer.width=cache.width;
         layer.height=bottom-top;
         const brush=layer.getContext('2d');
-        brush.setTransform(canvas.width/w,0,0,sy,0,-top);
+        brush.setTransform(cache.width/w,0,0,sy,0,-top);
         bands.push({layer,brush,items,top:top/sy,height:layer.height/sy});
       }
     }
@@ -233,22 +237,28 @@
     let lifted = 0;
     function draw(full=false) {
       const c=ctx;
-      if (compact && !full && !refining) {
-        // Copy at integer device pixels to avoid seams and repeated resampling.
-        c.save();
-        c.resetTransform();
-        c.drawImage(cache,0,0,cache.width,paintHeight,0,0,cache.width,paintHeight);
-        c.restore();
-      } else c.drawImage(cache,0,0,w,h);
+      const view=camera(),scale=ratio*view[2];
+      const center=x(.5)+view[0]*w/4,half=max(screenX,canvas.width/ratio-screenX)/view[2];
+      const near=px=>px-w*Math.round((px-center)/w);
+      const visible=(px,r)=>Math.abs(px-center)<half+r;
+      const paint=callback=>ring.ringView(c,view,w,x(.5),y(.5),screenX*ratio,screenY*ratio,ratio,callback);
+      paint(()=>c.drawImage(cache,0,0,w+1,h));
+      c.setTransform(scale,0,0,scale,screenX*ratio-center*scale,
+        screenY*ratio-y(.5)*scale+view[1]*canvas.height*.16*view[2]);
+      for(let q=1;q<4;q++){
+        const px=near(x(.5)+w*q/4);
+        if(visible(px,unit))bush(q,px,horizon+height*.09,unit/335,time);
+      }
       for(let i=0;i<12;i++) {
-        const px=(i*.381*w+time*(2+i%4))%(w+unit*.7)-unit*.35;
+        const px=near(i*.381*w+time*(2+i%4));
+        if(!visible(px,unit*.4))continue;
         const py=y(.12+.119*sin(8*i));
         for(let j=0;j<8;j++) {
           oval(c,px+unit*.031*j,py-unit*.008*sin(j+i),unit*.082,unit*(.007+.006*cos(j)),'#ffe3ba31');
         }
       }
       for(let i=0;i<7;i++) {
-        const px=(x(.31)+time*unit*.047+i*unit*.046)%(w+50)-25;
+        const px=near(x(.31)+time*unit*.047+i*unit*.046-25);
         const py=y(.087+.025*sin(i*7+time*.8)+.014*i);
         const wing=unit*.011;
         c.beginPath();
@@ -261,10 +271,19 @@
       }
       c.fillStyle='#fffbd8';
       for(let j=0;j<22;j++) {
-        c.fillRect(sun+sin(j*51)*unit*.04,y(.37+.004*j),unit*.028*(1+sin(time*3+j)),1);
+        c.fillRect(near(sun)+sin(j*51)*unit*.04,y(.37+.004*j),unit*.028*(1+sin(time*3+j)),1);
       }
       for(const [species,u,v,span,direction] of herd) {
         const scale=min(width,height*1.37)*span/200;
+        const px=near(x(u)),inFrame=visible(px,scale*170);
+        if(species==='elephant'){
+          if(elephantVisible&&!inFrame){
+            lifted=0;
+            document.dispatchEvent(new Event('savanna-rest'));
+          }
+          elephantVisible=inFrame;
+        }
+        if(!inFrame)continue;
         c.save();
         const pose=window.savannaPose(species,time);
         if (species==='elephant') {
@@ -272,7 +291,7 @@
           if (lifted & ~air) document.dispatchEvent(new Event('savanna-step'));
           lifted=air;
         }
-        c.translate(x(u)+direction*scale*(pose.offset-16),y(v));
+        c.translate(px+direction*scale*(pose.offset-16),y(v));
         c.scale(scale,scale);
         oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
         oval(c,0,2,82,9,'#4019227a');
@@ -281,13 +300,13 @@
         window.drawSavannaAnimal(c,species,time,pose,compact);
         c.restore();
       }
-      if(!bands.length) return drawGrass(c,grass);
+      if(!bands.length) return paint(()=>drawGrass(c,grass));
       for(const band of bands) {
         if(full || band===bands[nextBand]) {
           band.brush.clearRect(0,band.top,w,band.height);
           drawGrass(band.brush,band.items);
         }
-        c.drawImage(band.layer,0,band.top,w,band.height);
+        paint(()=>c.drawImage(band.layer,0,band.top,w,band.height));
       }
       nextBand=(nextBand+1)%bands.length;
     }
@@ -312,25 +331,26 @@
     }
 
     function resize() {
-      w=canvas.clientWidth || innerWidth;
-      h=canvas.clientHeight || innerHeight;
-      const box=poster?.getBoundingClientRect();
-      left=box?.left ?? (w>660?w*.45:w*.04);
-      top=box ? box.top+scrollY : h*.11;
-      width=box?.width || w-left-w*.04;
-      height=max(100,min(box?.height || h*(w>660?.66:.36),h-top));
-      compact=min(w,h)<=540;
-      const ratio=min(devicePixelRatio,compact ? 1.5 : 2,Math.sqrt(2400000/(w*h)));
-      const key=[w,h,left,top,width,height,ratio].join();
-      if(layout===key) return;
+      const sw=canvas.clientWidth||innerWidth,sh=canvas.clientHeight||innerHeight;
+      const box=poster.getBoundingClientRect();
+      width=box.width;height=max(100,min(box.height,sh-box.top-scrollY));
+      screenX=box.left+width/2;
+      screenY=box.top+scrollY+height/2;
+      compact=min(sw,sh)<=540;
+      ratio=min(devicePixelRatio,compact?1.5:2,Math.sqrt(2400000/(sw*sh)));
+      const key=[sw,sh,screenX,screenY,width,height,ratio].join();
+      if(layout===key)return;
       layout=key;
+      // Centre the herd on the recommendation, not the browser window.
+      // Leave pitch overscan above and below even on a rotated phone.
+      w=4*max(width*1.22,sw*.7);h=sh*1.36;
+      left=w*.375-width/2;top=box.top+scrollY+sh*.18;
       unit=min(width,height);
-      horizon=y(.37);
-      sun=x(.55);
-      cache.width=canvas.width=Math.round(w*ratio);
-      cache.height=canvas.height=Math.round(h*ratio);
-      paintHeight=min(canvas.height,Math.ceil(y(1.06)*canvas.height/h));
-      for(const c of [land,ctx]) c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+      horizon=y(.37);sun=x(.55);
+      canvas.width=Math.round(sw*ratio);canvas.height=Math.round(sh*ratio);
+      const density=min(ratio,Math.sqrt(4800000/(w*h)),8192/w);
+      cache.width=Math.round(w*density);cache.height=Math.round(h*density);
+      land.setTransform(cache.width/w,0,0,cache.height/h,0,0);
       cancelAnimationFrame(frame);
       bands.length=0;
       nextBand=0;
@@ -353,11 +373,7 @@
       }
       frame=requestAnimationFrame(tick);
     }
-    canvas.addEventListener('front-away',()=>{
-      lifted=0;
-      document.dispatchEvent(new Event('savanna-rest'));
-    });
-    canvas.addEventListener('front-return',()=>draw(true));
+    document.addEventListener('lobby-view',()=>{if(!refining)draw(true)});
     function playback() {
       document.dispatchEvent(new Event('savanna-rest'));
       cancelAnimationFrame(frame);
