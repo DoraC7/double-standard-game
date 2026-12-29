@@ -39,7 +39,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
-  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0,rest=0) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
@@ -51,6 +51,18 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     oval(0,0,market?16:21,3,market?'#130e22aa':'#45374755');
     c.translate(0,-jump);
     const waist=child?-24:-31, shoulder=waist-(child?16:21);
+    function rope(){
+      const wrist=waist+1+2*sin(pace);
+      // Solve the cubic midpoint relative to the shoes, not the rising waist.
+      // At the bottom of a turn, the rope just clears the soles and skims the court.
+      const sweep=sin(pace),bottom=jump-1;
+      const mid=wrist+(sweep>0?sweep*(bottom-wrist):48*sweep);
+      const control=(4*(mid+rest*(bottom-mid))-wrist)/3;
+      c.beginPath();c.moveTo(-15+2*cos(pace),wrist);
+      c.bezierCurveTo(-38,control,38,control,15+2*cos(pace),wrist);
+      c.strokeStyle='#fef3a0';c.lineWidth=1.8;c.stroke();
+    }
+    if(skip&&cos(pace)<0)rope();
     for(const s of [-1,1]) {
       let stride=s*step, knee=stride*5+3, foot=stride*8+s*3;
       let fy=jump-5*Math.max(0,-cos(pace)*s);
@@ -70,7 +82,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       }else if(skip){
         foot=s*4;fy=Math.min(0,jump)-lift*2;knee=foot+3+lift*3-Math.min(0,jump);
       }else if(dribble){
-        foot=s*9;knee=foot*.6+5-jump;
+        foot=s*9;fy=jump;knee=foot*.6+5-jump;
       }
       path(child?skin:'#21233c',5,s*3,waist,knee,waist*.48,foot,fy-3);
       path(child?'#233f6a':'#342a42',7,s*3,waist,knee,waist*.56);
@@ -109,7 +121,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       if(dribble&&s===1){
         // Follow the ball through contact. Below the fingertips it is
         // in free flight; a soft stop keeps the wrist from following it down.
-        const hx=20,hy=Math.min(ballTop+jump-1.85,-29)+.65*Math.cos(pace);
+        const hx=23,hy=Math.min(ballTop+jump-1.35,-29);
         const sx=lean+5,sy=shoulder+2;
         const dx=hx-sx,dy=hy-sy;
         const bend=Math.sqrt(Math.max(0,144/(dx*dx+dy*dy)-.25));
@@ -117,14 +129,14 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
         path(skin,3.8,sx,sy,ex,ey,hx,hy);
         path(cloth,6,sx,sy,sx+.6*(ex-sx),sy+.6*(ey-sy));
         oval(hx,hy,3.3,1.8,skin);
-        path(skin,1.6,hx-2,hy,hx+4,hy+.6);
+        path(skin,1.6,hx-2,hy,hx+3,hy+.55,hx+5,hy+1);
         continue;
       }
       const pump=s*cos(pace+.32);
       const grip=action==='umbrella'&&s===1;
       const ex=grip?8:market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
-      const hx=grip?12:market?ex+3-pump*4:skip?15*s+2*cos(pace):dribble&&s===1?20:ex+(run?8-3*pump:2);
-      const hy=grip?-39:market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):dribble&&s===1?waist-5-10*sin(pace):waist+(run?-9+6*pump:1);
+      const hx=grip?12:market?ex+3-pump*4:skip?15*s+2*cos(pace):ex+(run?8-3*pump:2);
+      const hy=grip?-39:market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):waist+(run?-9+6*pump:1);
       path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
       path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
       oval(hx,hy,2.45,2.05,skin);
@@ -155,12 +167,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     if(market&&i%4===2)path('#153046',1.15,lean-2,cy,lean+8,cy,lean+7,cy+3,lean+3,cy+3,lean+3,cy);
     if(action==='vendor'){oval(lean,cy-5,9,4,'#fae2ba');box(lean-8,cy-6,16,2,'#d84a35');}
     if(market)path('#ffba6588',1.4,lean+6,cy-7,lean+8,cy-3,lean+8,cy);
-    if(skip){
-      const wrist=waist+1+2*sin(pace);
-      c.beginPath();c.moveTo(-15+2*cos(pace),wrist);
-      c.bezierCurveTo(-38,waist+58*sin(pace)-8,38,waist+58*sin(pace)-8,15+2*cos(pace),wrist);
-      c.strokeStyle='#fef3a0';c.lineWidth=1.8;c.stroke();
-    }
+    if(skip&&cos(pace)>=0)rope();
     c.restore();
   }
 
@@ -264,16 +271,18 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
       const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
       const angle=tau*Math.min(turns,beat);
-      person(98+i*45,295+i%2*8,.94,i+1,angle+.17*sin(angle),'skip');
+      const wait=Math.min(beat-turns,turns+1.3+i*.54-beat);
+      const rest=Math.max(0,Math.min(1,wait*2.8));
+      person(98+i*45,295+i%2*8,.94,i+1,angle+.17*sin(angle),'skip',1,72,0,rest*rest*(3-2*rest));
     }
     const cycle=t*1.42+.21*sin(t*2.1);
     const f=cycle%1;
     const by=290-4*f*(1-f)*(30+4*cos(t*2.1));
-    person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(by-9-299)/1.15);
+    const ballX=373+26*1.15;
     const lift=(290-by)/34, squash=.15*Math.max(0,1-17*Math.min(f,1-f));
     c.save();c.globalAlpha=1-.66*lift;
-    oval(396+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
-    c.save();c.translate(396,by+9*squash);c.scale(1+squash,1-squash);
+    oval(ballX+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
+    c.save();c.translate(ballX,by+9*squash);c.scale(1+squash,1-squash);
     oval(0,0,9,9,'#ee742b');oval(-2,-2,6,6,'#ff9a48');
     c.rotate(cycle*1.1);
     path('#773619',1.15,-9,0,9,0);path('#773619',1.15,0,-9,0,9);
@@ -282,6 +291,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       c.strokeStyle='#773619';c.lineWidth=1;c.stroke();
     }
     c.restore();
+    person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(by-9-299)/1.15);
     if(bounce!==floor(cycle)){
       if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
       bounce=floor(cycle);
@@ -503,7 +513,9 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
   const poses=new Map();
   function walker(x,y,k,i,pace,umbrella,dir,stride){
     const action=umbrella?'umbrella':'walk';
-    if(!sphere)return person(x,y,k,i,pace,action,dir,stride);
+    // Nearest pedestrians need the exact stance phase: quantising it slides
+    // the planted shoe and separates the hand from the moving umbrella shaft.
+    if(!sphere||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
     const id=i+(umbrella?101:0);
     let sheet=poses.get(id);
     const n=24,w=40,h=82;
@@ -615,6 +627,9 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
             path('#fff4dcaa',2,-49,-74,-20,-82,7,-83);
           });
           c.drawImage(canopy,-58,-85,116,92);
+          // Fingers wrap over the shaft, not behind it.
+          path('#f5bd90',1.6,-1.7,-1,1.2,-1);
+          path('#db936b',1.2,-1.6,.65,1.1,.65);
           c.restore();
         }
       }

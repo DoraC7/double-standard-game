@@ -148,19 +148,16 @@ export function startPaper(canvas,motion,poster,row,view){
     for(let y=-42;y<0;y+=10)cut(gold,-4,y,4,y+4,4,y+9,-4,y+5);
   });
   const mail=print(44,60,()=>{
-    oval(ink,0,-35,13);oval('#ffd198',1,-34,11);
-    oval(ink,5,-35,1.6);rect('#155e51',-9,-24,18,17);
-    rect('#195848',-12,-51,24,11);rect('#23816a',-14,-43,31,4);
-    rect(gold,-3,-49,6,5);rect('#4ca47d',-11,-43,22,1);
-    cut('#d78a62',-9,-38,-6,-28,-1,-24,-7,-26);
-    oval('#ffe0a1',-5,-34,2.6,3);oval('#df8262',4,-32,2.4,1.3);
-    line(ink,5,-29,8,-30,1);
-    cut(cream,-6,-24,6,-24,1,-18);
-    line('#9e4128',-11,-12,8,-25,3);
-    line('#39947b',8,-22,12,-15,6);
-    oval('#ffd198',12,-13,3,3);
-    rect('#b65632',-14,-18,17,11);
-    rect(cream,-13,-18,15,8);cut('#e4ab60',-13,-18,2,-18,-5,-12);oval('#b94028',-5,-12,1.6);
+    // The courier walks away from us, towards the house.
+    rect('#155e51',-10,-26,20,19);
+    rect('#e3d593',-10,-24,20,2);
+    oval(ink,0,-35,13);oval('#49322c',0,-33,11,10);
+    for(const side of [-1,1])oval('#ffd198',side*11,-32,2,3);
+    rect('#195848',-12,-50,24,13);rect('#23816a',-13,-43,26,5);
+    rect('#4ca47d',-10,-45,20,1);rect(ink,-4,-42,8,3);
+    line('#9e4128',-9,-24,9,-12,3);
+    rect('#843e2d',1,-18,15,12);rect('#c36c41',1,-17,15,6);
+    rect(gold,7,-12,3,3);
   });
   const button=document.createElement('button');
   button.type='button';
@@ -227,14 +224,37 @@ export function startPaper(canvas,motion,poster,row,view){
       for(const b of [43,103])rect(ink,a-2,b-13,4,16);
       line('#9c422c',a,30,a,30+60*f,3);
     }
-    const walk=clamp((progress-.32)/.68),y=123-106*walk;
-    const leg=sin(walk*PI*12)*5;
-    oval('#482a3155',0,y,17,4);
-    for(const side of [-1,1])rect(ink,side*5-2,y-10,5,10+leg*side);
-    draw(mail,0,y-Math.abs(leg)*.5,0,.83);
-    if(progress>=1){
-      rect(cream,9,-29,27,17);cut('#efa139',9,-29,36,-29,22,-17);
+    // A postbox on the near side of the doorway.
+    rect(ink,17,-3,4,20);rect('#a42f24',10,-12,18,14);
+    rect('#f07642',9,-13,20,3);rect(ink,12,-7,14,3);
+    // One planted shoe per step; start and finish with feet together.
+    const walk=clamp((progress-1/3)/.53)*13;
+    const step=Math.min(12,Math.floor(walk)),u=walk-step;
+    const y=123-106*clamp((walk-.5)/12);
+    const bob=1.2*sin(PI*u)**2,shift=1.25*sin(PI*walk);
+    oval('#482a3155',0,y,14,3);
+    for(const side of [-1,1]){
+      const swing=(step%2===0)===(side>0);
+      const from=Math.max(0,step-1),to=Math.min(12,step+1);
+      const planted=swing?from+(to-from)*ease(u):step;
+      const lift=swing?3*sin(PI*u)**2:0;
+      const footY=123-106*planted/12-lift,x=side*4;
+      line(ink,x+shift,y-10-bob,x,footY-1,4);
+      oval(ink,x,footY-1,3,1.8);rect('#ebcc91',x-2.5,footY,5,1);
     }
+    const reach=ease(clamp((progress-.865)/.075));
+    const post=ease(clamp((progress-.94)/.06));
+    const handX=shift+10+reach*8,handY=y-bob-10-reach*13;
+    line('#195848',shift-7,y-bob-18,shift-10,y-9+shift,5);
+    oval('#ffd198',shift-10,y-9+shift,2.5);
+    draw(mail,shift,y-bob-tilt*14,0,.83);
+    line('#23735a',shift+7,y-bob-18,handX,handY,4);
+    if(post<1){
+      const h=7*(1-post);
+      rect(cream,handX-6,handY,12,h);
+      cut('#e4ab60',handX-6,handY,handX+6,handY,handX,handY+h*.62);
+    }
+    oval('#ffd198',handX+1,handY+2,2.2);
     g.restore();
     for(const x of [-222,267]){
       draw(pole,x,132,58,1,rise(1.37),true);

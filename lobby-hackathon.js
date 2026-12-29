@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=18';
+import {marketSphere} from './lobby-taiwan.js?v=19';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -423,7 +423,7 @@ export function startHackathon(canvas,motion,camera){
   // One continuous route through the four aisles, also across the 0° seam.
   function courier(q){
     const distance=t*112+34;
-    const x=(distance+2304-512*q)%1024-256;
+    const x=(distance+2304-512*q)%2048-256;
     if(x+48<visibleLeft||x-48>visibleRight)return;
     const stride=distance*PI/43;
     c.save();c.translate(x,442);

@@ -30,7 +30,7 @@ export function back(a,q){
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
   if(!q){
     // Keep the lit cab and cars on small tiles; only the wheel pins rotate.
-    vehicles=[0,1,2,3].map(car=>a.layer(256,132,()=>{
+    vehicles=[0,1,2,3].map(car=>a.layer(256,140,()=>{
       a.ctx().translate(106,122);
       trainBody(a,car);
     }));
@@ -68,10 +68,20 @@ export function back(a,q){
   }
   for(let j=0;j<18;j++)box('#31232e77',0,406+j*j*.9,640,2);
 }
+const wheelRadius=9,railY=376,axles=[-78,-57,57,78];
 function trainBody(a,car){
   const {box,oval,text,grad,path,glow}=a;
   box('#201f31',-103,-15,207,9);
-  for(let k of [-76,-58,58,76]){oval('#1f1c2b',k,-3,11);oval('#75646a',k,-3,5);}
+  for(const k of axles){
+    oval('#1f1c2b',k,4,wheelRadius);
+    oval('#75646a',k,4,6.7);oval('#332c37',k,4,5.4);
+    oval('#d3af8e',k,4,1.8);
+  }
+  for(const x of [-68,68]){
+    box('#302938',x-20,-9,40,9,2);
+    box('#827066',x-16,-6,32,2);
+    for(let i=-2;i<=2;i++)box('#514854',x+i*3,-8,1.5,8);
+  }
   box(grad(-89,76,'#a63231','#f0482d','#9b2929'),-97,-89,194,76,6);
   box('#ffe1a1',-97,-33,194,5);
   for(let x=-92;x<96;x+=13)oval('#ffdfa593',x,-22,1.1);
@@ -194,12 +204,14 @@ export function live(a,q,t,left=0,right=640){
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
     for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+126){
-      vehicles[j](v-106,241);
-      const roll=(head(t)-277)/11;
-      for(const k of [-76,-58,58,76])oval('#c7bbac',v+k+4*cos(roll+k),360+4*sin(roll+k),1.7);
+      const axleY=railY-wheelRadius;
+      vehicles[j](v-106,axleY-4-122);
+      // Use unwrapped distance so the pins keep turning across the panorama seam.
+      const roll=(head(t)-277)/wheelRadius;
+      for(const k of axles)oval('#c7bbac',v+k+4*cos(roll+k),axleY+4*sin(roll+k),1.35);
       if(!j)for(let k=0;k<7;k++){
         const p=(t*.65+k/7)%1;
-        oval('rgba(246,225,208,'+(.32*(1-p))+')',v-49-55*p,249-p*55,5+15*p,5+10*p);
+        oval('rgba(246,225,208,'+(.32*(1-p))+')',v-48-(head(t)-head(t-p/.65))-12*p,251-p*55,5+15*p,5+10*p);
       }
     }
   }

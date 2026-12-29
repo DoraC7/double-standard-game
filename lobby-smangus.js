@@ -256,14 +256,18 @@ function bulbul(a,u){
   const x=293-271*(1-arrive)+314*leave;
   const y=371-160*(1-arrive)-173*leave-45*sin(PI*arrive)+fly*11*sin(5*u);
   const call=[4.45,7.2].some(t=>u>=t&&u<t+.57&&(u-t)%.2<.12);
-  const flap=sin(u*27)*smooth(fly*9);
+  const tuck=smooth(fly*9);
+  const flap=sin(u*27)*tuck;
+  const settle=Math.max(0,1-Math.abs(u-3.72)/.22)**2;
   c.globalAlpha=smooth(u/.84)*smooth((11.65-u)/.97);
   at(x,y,.85,()=>{
-    if(!fly)oval('#45221896',0,1,19,2);
-    for(let k of [-5,6]){
-      path('#c84c2a',[k-3,-13,k,-1,k+5,-1],2.2);
+    if(fly<.06)oval('rgba(69,34,24,'+(.58*(1-fly/.06))+')',0,1,19,2);
+    // Extend both feet before landing, then absorb the landing above fixed toes.
+    for(const k of [-5,6]){
+      const heel=k-8*tuck,toe=-1-7*tuck;
+      path('#c84c2a',[k-3,-13+3*settle,heel,toe,heel+5-3*tuck,toe],2.2);
     }
-    at(0,-19+fly*6+sin(4*u)*.55,1,()=>{
+    at(0,-19+fly*6+sin(4*u)*.55+3*settle,1,()=>{
       c.rotate(.08*sin(u*3)+fly*.34);
       path('#132331',[-10,-1,-44,10,-48,14,-13,9]);
       oval('#122229',0,0,21,12,-.35);
