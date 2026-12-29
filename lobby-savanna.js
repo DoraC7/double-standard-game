@@ -39,6 +39,12 @@
       const dark = distant ? '#855440' : '#39251f';
       c.fillStyle = dark;
       c.fill(new Path2D('M-11 0 Q-1 -3 -5 -31 L-3 -46 -13 -60 -4 -55 2 -45 9 -54 3 -33 Q1 -6 12 0Z'));
+      if(!distant){
+        c.strokeStyle='#dd933d99';c.lineWidth=1.5;
+        for(let i=0;i<3;i++){
+          c.beginPath();c.moveTo(8-i*4,0);c.quadraticCurveTo(-4+i,-12,2-i,-37);c.stroke();
+        }
+      }
       for (let i = 0; i < 10; i++) {
         const end = i * 18 - 80 + random() * 9;
         const dy = -95 + end * end * .004 + random() * 12;
@@ -86,6 +92,12 @@
       c.fillStyle = glow;
       c.fillRect(0,0,w,h);
       oval(c,sun,sy,unit*.072,unit*.072,'#ffffd9');
+      // Thin backlit cloud bands with identical positions on both passes.
+      for(let i=0;i<32;i++){
+        const x=sun+unit*(.32*sin(i*4.18)+.17*cos(i*2.37));
+        const cy=sy+unit*(.027+.053*sin(i*7.1));
+        oval(c,x,cy,unit*(.033+.06*cos(i)**2),unit*.0026,'#fbc69665');
+      }
 
       ['#c3765e','#95535a','#67404a'].forEach((color,i) => {
         c.fillStyle = vertical(y(.16),horizon,color,'#e59b61');

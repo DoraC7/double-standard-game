@@ -159,9 +159,20 @@ export function live(a,q,t,left=0,right=640){
           oval('#f6ad74',0,-125,16,19);
           oval('#264154',0,-134,22,18);
           path('#72adbd',[-17,-143,-7,-149,4,-150,15,-146],2.5);
-          oval('#132235',-15+30*turn,-130,5,6);
+          // Two ear pads: the far one recedes instead of sliding across the eyes.
+          for(const side of [-1,1]){
+            const radius=3.8-side*(1-2*turn)*1.4;
+            oval('#102133',side*17,-129,radius,6);
+            oval('#578599',side*17,-129,radius*.55,3.6);
+          }
           box('#77bcc5aa',-13-turn*10,-134,36,12,5);
-          for(const eye of [-5,6])oval('#302837',eye+6-12*turn,-127,1.7,2.1);
+          const look=ease((u-5)/.55)-ease((u-6.8)/.45);
+          const blink=Math.min(1,Math.abs(u-7.76)*10,Math.abs(u-4.65)*11);
+          for(const eye of [-5,6])oval('#302837',eye+6-12*turn,-127+look*2,1.7,.45+1.65*blink);
+          for(let j=0;j<3;j++){
+            const fall=(t*.48+j*.31)%1;
+            oval('#d4faffb8',-8+j*10-turn*10,-133+fall*9,.8,1.4);
+          }
           path('#994632',[1-6*turn,-118,6-9*turn,-117,10-10*turn,-119],1.6);
           path('#e58f16',[-18,-112,1,-97,18,-112],4);
           box('#fff6c5',7,-87,12,3);

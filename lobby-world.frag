@@ -914,7 +914,8 @@ vec2 scene(vec3 p){
     float near=1.-smoothstep(11.,40.,length(vec2(id.x*7.-3.4,id.y*7.-8.)));
     for(int k=0;k<5;k++){
       if(!canCrown&&!canBranch)break;
-      float angle=float(k)*2.39996+side*1.7;
+      // A different crown habit per stem; keep the tip and its limb paired.
+      float angle=float(k)*(2.18+.44*r)+side*1.7+r*4.1;
       vec2 branch=vec2(cos(angle),sin(angle));
       float variation=hash(id+vec2(float(k),17.));
       // Outer branches lag the main crown and flex more than the trunk.
@@ -924,29 +925,29 @@ vec2 scene(vec3 p){
         gust=sin(uTime*.78+side*.73-angle)*near;
         flick=sin(uTime*1.13+variation*6.28+side)*near;
       }
-      vec2 tip=branch*(1.14+variation*.66+.105*gust)+branchSide*.16
+      vec2 tip=branch*(1.01+variation*.73+.105*gust)+branchSide*.16
         +vec2(-branch.y,branch.x)*(.11*flick);
-      float tipY=(variation-.45)*1.65+.15*gust;
+      float tipY=(variation-.5)*1.99+.15*gust+.35*branchSide.x*branch.y;
       if(canCrown){
       vec3 spray=canopy-vec3(tip.x,tipY,tip.y);
-      float lobe=length(spray*vec3(1.,1.04,1.))-(.53+variation*.32+r*.13);
+      float lobe=length(spray*vec3(1.08-.18*r,.93+.55*variation,1.+.16*r))-(.49+variation*.30+r*.12);
       if(near>.2){
         vec3 tuft=spray-vec3(branch.x*.34,.40+.12*flick,branch.y*.34);
         float tuftDistance=length(tuft*vec3(1.12,1.40,1.12))-(.40+.23*variation);
         lobe=min(lobe,mix(lobe,tuftDistance,near));
       }
       // Blend the foliage at the join instead of leaving isolated sharp lips.
-      float join=max(.33-abs(leaf-lobe),0.)/.33;
-      leaf=min(leaf,lobe)-join*join*.0825;
+      float join=max(.19-abs(leaf-lobe),0.)/.19;
+      leaf=min(leaf,lobe)-join*join*.0475;
       }
       if(canBranch){
         // Branch tips and leaf lobes use the same position and wind displacement.
         vec3 limb=vec3(q.x,y,q.y);
         vec3 end=vec3(tip.x-sway.x,h+tipY/1.5,tip.y-sway.y);
-        float startY=h*(.54+variation*.15);
+        float startY=h*(.50+variation*.28);
         vec2 start=bend*smoothstep(0.,h,startY);
         vec3 joint=vec3(start.x,startY,start.y);
-        vec3 elbow=mix(joint,end,.51)+vec3(branch.y*.16,-.26,-branch.x*.16);
+        vec3 elbow=mix(joint,end,.51)+vec3(branch.y*.31,-.13-.54*r,-branch.x*.31);
         vec3 a=elbow-joint,b=end-elbow;
         float u=clamp(dot(limb-joint,a)/dot(a,a),0.,1.);
         float v=clamp(dot(limb-elbow,b)/dot(b,b),0.,1.);
@@ -967,6 +968,22 @@ vec2 scene(vec3 p){
       // in filtered shading, not in a distance field that can drop hits.
       float fine=1.-smoothstep(22.,52.,-p.z);
       leaf+=mix(.10,.34,fine)*(clusters-.57);
+    }
+    // A hanging stem follows the same crown and is depth-tested by
+    // the ordinary ray marcher. The leaves alternate down the stem.
+    if(near>.05&&r>.19&&y<h+.4){
+      float drop=h-y;
+      float fall=1.45+3.26*fract(r*13.);
+      vec2 curl=vec2(sin(drop*2.8+r*17.),cos(drop*2.4))*.085;
+      vec2 vine=canopy.xz-branchSide*.61-curl-.047*drop*sin(uTime*.83+id.y);
+      float stem=max(length(vine)-.039,max(-drop,drop-fall));
+      if(dot(vine,vine)<.22){
+        float slot=drop*3.35+r*12.;
+        float flank=mod(floor(slot),2.)*2.-1.;
+        vec3 blade=vec3((vine.x-.119*flank)*.65,(fract(slot)-.5)*.49-.37*flank*vine.x,vine.y);
+        stem=min(stem,max(length(blade)-.087,max(-drop,drop-fall+.12)));
+      }
+      leaf=min(leaf,stem);
     }
     leaf*=.57;
     if(canCrown&&leaf<hit.x)hit=vec2(leaf,5.);
@@ -1686,6 +1703,10 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     float crust=smoothstep(.50,.68,flow+.16*channel)*smoothstep(.35,.58,plates);
     float heat=clamp(lava*(.86-.81*slag+.14*fissure+.16*crack*slag)*(1.-.70*crust),0.,1.);
     vec3 molten=mix(vec3(.64,.047,.006),vec3(2.1,.86,.13),smoothstep(.22,.75,flow+fissure*.33));
+    // Narrow hot seams open between cooling plates. Fade below one pixel.
+    float seamHeat=(1.-smoothstep(.008,.044,abs(plates-.57)))*crust;
+    molten+=vec3(1.21,.65,.13)*seamHeat*(1.-smoothstep(.035,.22,pixel));
+    heat=mix(heat,heat*.52,crust*(1.-seamHeat));
     float crustEdge=1.-smoothstep(.15,1.05,channel);
     float radiance=exp(-channel*1.75)*(1.-exp(-lava*3.));
     // Adjacent basalt picks up red light from the flow instead of remaining uniformly dark.
@@ -1700,6 +1721,12 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     vec3 asphalt=vec3(.105,.13,.17)*(1.+texture*.4);
     if(uTerrainReady)asphalt=mix(asphalt,texture2D(uTerrain,footprint*.37).rgb*vec3(.63,.70,.80),.78);
     float joints=1.-smoothstep(.012,.052,abs(fract(p.z*.66)-.5));
+    float tread=abs(abs(lane-1.46)-.53);
+    asphalt*=1.-.21*(1.-smoothstep(.10,.28,tread));
+    float drain=(1.-smoothstep(.088,.13,abs(lane-2.95)))
+               *(1.-smoothstep(.25,.31,abs(mod(p.z,5.)-2.5)));
+    float slat=(1.-smoothstep(.012,.064,pixel))*smoothstep(.42,.63,fract(p.z*9.));
+    asphalt=mix(asphalt,vec3(.046,.058,.065)+.16*slat,drain);
     vec3 paving=vec3(.28,.27,.26)*(.82+texture*.28-joints*.13);
     vec3 street=mix(asphalt,paving,smoothstep(3.02,3.09,lane));
     float cross=abs(mod(p.z,7.)-3.5);
@@ -2524,6 +2551,12 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     fabric+=vec3(.18,.15,.12)*collar;
   }else{
     fabric+=vec3(.12,.10,.08)*vegasLine(localX+.078,.012,aa);
+  }
+  if(aa<.025){
+    float cuff=vegasLine(p.y-.65+bob,.012,aa)*vegasLine(abs(localX)-.109,.034,aa);
+    float pocket=vegasLine(localX+.081,.036,aa)*vegasLine(p.y-.979+bob,.008,aa);
+    fabric+=vec3(.16,.13,.11)*(cuff+front*pocket);
+    fabric*=1.-.19*smoothstep(.57,.99,sin(46.*p.y+localX*14.+seed*21.))*fold;
   }
   vec3 denim=mix(vec3(.033,.037,.065),vec3(.073,.12,.17),1.-seed);
   vec3 clothing=mix(denim*(.76+.40*crease),fabric,max(torso,arm*.68));
@@ -3809,6 +3842,8 @@ void main(){
           vec3 bounce=reflect(ray,ripple);
           float glint=length((bounce.xy-vec2(.186,.058))*vec2(1.,.48));
           water+=vec3(1.,.66,.25)*exp(-glint*17.)*max(0.,-bounce.z)*1.08;
+          float flash=1.-smoothstep(.003,.035,abs(bounce.y-.066));
+          water+=vec3(.92,.65,.31)*flash*exp(-glint*12.)*max(0.,-bounce.z);
           water*=.58+.42*smoothstep(.35,1.25,-workWaterEdge(p.xz)+.18*wave);
           float jet=length((p.xz-PondAerator-vec2(0.,.48))*vec2(.95,1.55));
           if(jet<1.55)water+=vec3(.60,.74,.70)*(1.-smoothstep(.37,1.53,jet))
@@ -3828,6 +3863,11 @@ void main(){
     if(mode(6.)&&(id==1.||id==14.)){
       float sunPatch=smoothstep(.29,.68,noise(p.xz*.086+vec2(t*.039,0.)));
       col*=mix(vec3(.74,.81,.93),vec3(1.31,1.28,1.06),sunPatch);
+    }
+    if(mode(6.)&&id==1.){
+      // Golden grass follows contour bands; rock faces keep their cooler colour.
+      float pasture=smoothstep(.56,.9,n.y)*smoothstep(.34,.71,noise(p.xz*.34+p.y*.19));
+      col+=pasture*vec3(.118,.077,.012)*(.31+.69*lit)*shade;
     }
     if(mode(6.)&&id==1.)col=meadowBlades(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
     if(mode(0.)||mode(4.)||vehicle)col+=glint*shade*light*.11;
@@ -3856,6 +3896,9 @@ void main(){
         float flankLight=pow(max(0.,dot(shadingNormal,reflectedSurface)),1.75);
         float silver=smoothstep(.046,.34,mat.g);
         col+=silver*mat*vec3(.35,.49,.52)*(.51+.49*abs(n.z));
+        // Moving surface light passes over the upper flank as well as the seabed.
+        float causticBand=sin(p.x*4.+p.z*6.+sin(p.z*7.-t*.92)+t*1.74);
+        col+=vec3(.07,.21,.22)*smoothstep(.74,1.,causticBand)*silver*smoothstep(-.25,.6,n.y);
         flankLight*=silver;
         float fishRim=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
         float upperEdge=smoothstep(-.24,.75,n.y);
@@ -3878,12 +3921,17 @@ void main(){
       float backlight=pow(max(0.,dot(ray,sun)),3.)*(1.-max(dot(n,sun),0.));
       float fronds=smoothstep(.35,.70,filteredFbm((p.xz+crownWind(floor((p.xz+3.5)/7.)))*4.6+p.y*2.1,pixel*4.6));
       // Separate the shadowed underside from sunlit leaf clusters.
-      col*=mix(.62,1.64,fronds);
+      // A lime rim on leaf sprays against the sky; preserve dark inner folds.
+      float rim=1.-abs(dot(n,ray));
+      col*=mix(.52,1.66,fronds);
+      col+=vec3(.26,.38,.065)*fronds*rim*rim*(.5+.5*n.y);
       col+=fronds*vec3(.19,.26,.054)*(backlight+.49*smoothstep(.22,.88,n.y));
     }
     if(mode(1.) && id>7.5 && id<8.5){
       float limb=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
       float solar=dot(n,sun);
+      float glancing=1.-clamp(dot(n,-ray),0.,1.);
+      col+=vec3(.026,.113,.235)*glancing*glancing*smoothstep(-.3,.28,solar);
       col+=limb*vec3(.15,.47,.91)*(.08+.92*smoothstep(-.4,.72,solar));
       col+=vec3(.13,.049,.012)*exp(-abs(solar)*15.)*(.22+limb);
       if(uEarthReady && solar<.06){
@@ -3894,7 +3942,9 @@ void main(){
         float clearSky=1.-smoothstep(.04,.37,mat.b-base.b);
         vec2 town=atlas*vec2(920.,460.);
         float density=smoothstep(.48,.74,fbm(town*.075));
-        float lights=smoothstep(.53,.88,noise(town))*density;
+        vec3 adjacent=texture2D(uEarth,atlas+vec2(.003,.002)).rgb;
+        float shore=smoothstep(.02,.09,adjacent.b-max(adjacent.r,adjacent.g));
+        float lights=smoothstep(.50,.84,noise(town))*max(density,shore*.84);
         col+=vec3(1.,.52,.16)*lights*land*clearSky*(1.-smoothstep(-.23,.06,solar));
       }
       float ocean=smoothstep(.018,.13,mat.b-max(mat.r,mat.g));

@@ -903,7 +903,7 @@
     document.addEventListener('paper-fold',()=>move('Home'));
   }
   if (world === 4 && new URLSearchParams(location.search).get('style') !== 'classic') {
-    import('./lobby-paper.js?v=4')
+    import('./lobby-paper.js?v=5')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[Math.sin(bearing()*Math.PI/2)*.36,tilt]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -919,7 +919,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=9'), import('./lobby-taiwan.js?v=16')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=17')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -929,26 +929,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=6').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=7').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    import('./lobby-taiwan.js?v=16')
+    import('./lobby-taiwan.js?v=17')
       .then(({startTaiwan}) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";}))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=8')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=4'), import('./lobby-savanna.js?v=9')])
       .then(() => window.startSavanna(canvas, motion))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=132', scriptURL))
+  fetch(new URL('lobby-world.frag?v=133', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

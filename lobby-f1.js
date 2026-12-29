@@ -96,8 +96,13 @@ export function back({box,grad,oval,path,rand,text,glow,ctx},q){
     box('#576273',0,203+13*i,640,3);
     for(let j=0;j<76;j++){
       const x=j*8.4,y=195+i*13+rand()*5;
-      box([red,'#e8c235','#bdd7e0','#368bc4','#788992'][Math.floor(rand()*5)],x,y,5,7);
-      oval('#f7d3b2',x+2,y-2,2);
+      const hue=[red,'#e8c235','#bdd7e0','#368bc4','#788992'][Math.floor(rand()*5)];
+      if((j*11+i*7+q)%19===0)continue;
+      const lean=1.7*Math.sin(j*47+i*23);
+      path(hue,[x,y+7,x+lean,y,x+lean+4,y,x+6,y+7]);
+      oval((j+i)%3?'#f7d3b2':'#be8363',x+2+lean,y-2,2.4);
+      oval((i+j)%4?'#272130':hue,x+2+lean,y-3.6,2.7,1.4);
+      if((j+i*5)%8===0)path('#ffc887',[x,y+2,x-2,y-4,x+1,y-7],1.3);
     }
   }
   if(q===2){
@@ -534,6 +539,17 @@ let frameTime=-1,drivers;
 export function live(a,q,t,left,right){
   a.ctx().translate(0,-framing);
   const {text,oval,glow}=a;
+  // Supporters on either side leave the pit board and signal lights clear.
+  for(const x of [110,182,436,518]){
+    if(x<left-32||x>right+32)continue;
+    const phase=t*(3.6+x%7*.14)+x;
+    const y=241-x%11,tip=x+6*Math.sin(phase);
+    a.path('#d4dee5',[x,y,tip,y-33],1.4);
+    const team=teams[(x+q)%3];
+    const edge=y-33+3*Math.sin(phase+1);
+    a.path(team.color,[tip,y-33,tip+11,y-35,tip+24,edge,tip+22,edge+13,tip+8,y-22,tip,y-20]);
+    a.path('#ffffff91',[tip,y-30,tip+11,y-32,tip+23,edge+3],1.6);
+  }
   if(frameTime!==t){
     drivers=teams.map(team=>field(t,team)).sort((a,b)=>a.y-b.y);
     frameTime=t;

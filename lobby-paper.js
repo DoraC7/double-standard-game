@@ -114,8 +114,14 @@ export function startPaper(canvas,motion,poster,row,view){
     cut('#593e32',-6,0,-2,-92,7,-65,4,0);
     for(let i=0;i<12;i++){
       const x=sin(i*4+type)* (25-type*4),y=-55-i*(5+type*.45);
-      oval('#163f39',x,y,20,21);oval(i%3?'#44834a':'#789f39',x-2,y-5,18,18);
-      cut('#c5c850',x-15,y-10,x-6,y-18,x+2,y-18,x-8,y-13);
+      const radius=14+4*sin(i*3+type);
+      cut('#153d35',x-18,y,x-11,y-radius,x+7,y-16,x+18,y-5,x+15,y+8,x+2,y+17,x-15,y+12);
+      for(let j=-1;j<=1;j++){
+        const a=x+j*10,b=y-7+5*sin(i+j*3);
+        cut(['#619440','#36744c','#85a538'][(i+j+4)%3],a-10,b,a-5,b-10,a+7,b-9,a+10,b+1,a+2,b+9,a-8,b+6);
+        cut('#c9d46985',a-10,b,a-5,b-10,a+7,b-9,a-2,b-6);
+        line('#294d3a99',a+1,b+8,a-1,b-5,1);
+      }
       if(type!==1)oval(type?'#ffe1a3':'#ed8936',x+5,y-4,3);
     }
   }));

@@ -50,6 +50,18 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
       box('#35204a',x,252-h,10,h);
       for(let j=0;j<h-3;j+=6)if(rand()>.42)box('#ffc668',x+2,252-h+j,3,2);
     }
+    // Window lights reflected in the river on the karaoke screen.
+    box(grad(223,21,'#702e62','#ec746e'),120,223,400,21);
+    for(let i=0;i<84;i++){
+      const x=124+(i*37)%382;
+      box(i%3?'#ffb85d91':'#ffdcd4aa',x,224+i*13%19,4+i%9,1);
+    }
+    path('#241632',[121,218,199,221,290,219,389,217,520,218],3);
+    for(const x of [225,423]){
+      path('#1a1834',[x,223,x,181,x+7,181,x+7,223],3);
+      for(const k of [-1,1])path('#261737',[x+4,181,x+35*k,210,x+93*k,218],2);
+      for(let j=-4;j<=4;j++)box('#ffe496',x+4+j*9,185+Math.abs(j)*7,2,2);
+    }
     box('#160f36ce',120,244,400,54);
     text('#fff2de','MIDNIGHT   •   原創練唱',320,159,14);
   }else if(q===1){

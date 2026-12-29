@@ -290,7 +290,21 @@ export function live(a,q,t,left,right){
     if(x<right&&x+360>left)mist[i](x,185+26*i+7*sin(t*.24+i));
   }
   c.globalAlpha=1;
-  if(!q)bulbul(a,t%16);
+  if(!q){
+    // Butterflies linger over the flower bed; wings fold around the body.
+    for(let i=0;i<3;i++){
+      const phase=t*(.67+i*.17)+i*3;
+      const x=279+53*sin(phase)+13*sin(phase*1.78),y=340+14*cos(phase*2)+5*sin(phase*4);
+      if(x<left-10||x>right+10)continue;
+      const span=1+3.8*Math.abs(sin(phase*14));
+      for(const k of [-1,1]){
+        oval('#392733',x+k*span*.76,y-2,span,4,k*.53);
+        oval(i===1?'#a8e2ef':'#ffb23f',x+k*span*.74,y-2,span*.76,3,k*.53);
+      }
+      oval('#332433',x,y,1,3);
+    }
+    bulbul(a,t%16);
+  }
   if(q===1){
     for(let i=0;i<19;i++){
       const u=(t*.11+i*.38)%1;

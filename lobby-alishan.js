@@ -86,6 +86,13 @@ function trainBody(a,car){
     path('#f4d3a4',[76,-79,82,-74,87,-77],2.5);
     box('#dfe8cf',47,-60,2,39);box('#ffac40',90,-59,2,42);
     for(let i=0;i<4;i++)box('#4e3438',-93,-82+i*9,124,1);
+    box('#d4c694',-95,-47,126,1.3);
+    for(let j=0;j<7;j++){
+      const x=-88+j*17;
+      box('#333441',x,-60,1.3,15);
+      box('#adcee0',x,-60,1.2,9);
+    }
+    path('#dad2b6',[-99,-60,36,-60,36,-43],1.7);
     box('#ff4326',-57,-109,18,19);box('#2b2630',-62,-112,28,7);
     text('#fff2da','DL  28',-30,-41,12);
     oval('#fff4c0',95,-56,6);glow('#ffdd79b0',99,-56,44);
@@ -163,11 +170,12 @@ export function live(a,q,t,left=0,right=640){
     const wave=Math.max(0,Math.min(1,(distance+300)/192,(984-distance)/183));
     if(!q){
       person(543,433,.89,'#eda63c',2,t,{free:1,look:Math.tanh(distance/190),down:-.4});
-      const angle=.2+wave*(2.37+.28*sin(t*4.8));
+      const angle=.2+wave*(2.34+.22*sin(t*4.8));
+      const wristRoll=wave*.37*sin(t*4.8-.8);
       const sx=557,sy=344+sin(t*3.3+2);
       a.reach(sx,sy,sx+35*sin(angle),sy+35*cos(angle),19,'#eda63c','#bd734d',1);
       at(sx+35*sin(angle),sy+35*cos(angle),1,()=>{
-        a.ctx().rotate(-angle);
+        a.ctx().rotate(-angle+wristRoll);
         for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
         path('#bd734d',[3,0,8,5],3.6);
       });
@@ -176,7 +184,8 @@ export function live(a,q,t,left=0,right=640){
       const focus=Math.max(0,Math.min(1,(distance+135)/110,(780-distance)/120));
       person(428,435,1.04,'#aa4960',3,t+.6,{free:-1,look:-.95,down:1-focus});
       const hx=396+22*focus,hy=359-54*focus;
-      a.reach(411,331,hx,hy,22,'#aa4960','#ffca92',-1);
+      path('#493642',[425,323,hx-7,hy,hx+6,hy,434,324],1.8);
+      a.reach(411,331,hx,hy,22,'#aa4960','#f9bc93',-1);
       box('#231e32',hx-12,hy-10,22,14,3);oval('#75b0d3',hx-7,hy-4,5);
       box('#576672',hx-5,hy-13,9,4,1);
       a.fingers(hx+5,hy,.08,'#f9bc93');

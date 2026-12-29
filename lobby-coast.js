@@ -136,6 +136,16 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     const p=[x-w,y,x-w*.78,y-h*.7,x-w*.32,y-h,x+w*.68,y-h*.85,x+w,y-h*.12,x+w*.64,y];
     dot('#0b39445c',x,y,w*1.1,h*.19);
     path('#253547',p);
+    // Old tide bands, a wet toe and small barnacle colonies. No new
+    // random samples: the rock silhouette still matches the wave solver.
+    if(w>7&&h>4){
+      path('#132738',[x-w,y,x-w*.63,y-h*.19,x+w*.89,y-h*.24,x+w*.64,y]);
+      for(let k=0;k<8;k++){
+        const a=x+w*(.33+.32*Math.sin(x+2.7*k)),b=y-h*(.12+.15*Math.cos(k)**2);
+        dot('#101f30',a,b+.5,w*.043,h*.054);
+        dot('#c6b19a',a,b,w*.03,h*.032);
+      }
+    }
     path('#534c4c',[...p.slice(0,8),x+w*.32,y-h*.55,x-w*.33,y-h*.46]);
     path('#93735b',[...p.slice(2,8),x+w*.26,y-h*.72,x-w*.23,y-h*.78]);
     path('#ffbe77',[...p.slice(4,8),x+w*.76,y-h*.57,x+w*.41,y-h*.78]);
@@ -151,6 +161,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     path('#fff5d3',[-11,0,-6,-49,6,-49,11,0]);
     path('#a0a5ad',[-11,0,-6,-49,-1,-49,-4,0]);
     for(let i=0;i<3;i++)rect('#25354b',1,-40+i*10,2,4);
+    for(let j=0;j<5;j++)path('#72564750',[-7,-9-j*7,6,-8-j*7],.55);
     rect('#323548',-2,-9,6,9);
     for(const y of [-48,-57]){
       rect('#263044',-10,y,20,2);

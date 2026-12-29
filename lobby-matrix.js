@@ -290,6 +290,17 @@ export function live(a,q,t,left,right){
     }
   }
   if(!q){
+    // The ripple races away from the opening gate, along the roof plane.
+    const ripple=(u-3.7)/1.92;
+    if(ripple>0&&ripple<1){
+      c.save();c.globalAlpha=sin(ripple*PI)*(1-ripple);
+      for(let j=0;j<2;j++){
+        const r=33+220*ripple+j*12;
+        c.beginPath();c.ellipse(320,392,r,r*.187,0,0,tau);
+        c.strokeStyle=j?'#60ffb0':'#e0fff0';c.lineWidth=j?2.4:1.2;c.stroke();
+      }
+      c.restore();
+    }
     const progress=(u-1.18)/2.85, dx=-133+progress*906;
     if(dx+120>left&&dx-120<right)drone(a,progress);
   }

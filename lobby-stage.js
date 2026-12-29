@@ -127,6 +127,8 @@ export function startStage(canvas,motion,poster,camera,scene){
       const skin=['#edaa7d','#ffca92','#bd734d','#f9bc93'][id%4],hair=['#291b31','#191a26','#553039'][id%3];
       const beat=Math.sin(t*3.3+id),sing=pose==='mic',chef=pose==='chef',sit=pose==='sit'||pose==='clap';
       const h=sit?27:0, clap=pose==='clap';
+      const lift=clap?Math.min(1,Math.max(0,Math.min(t%16-13.75,15.75-t%16)*4)):0;
+      const applause=lift*lift*(3-2*lift);
       const pulse=.5+.5*Math.cos(4*Math.PI*t);
       costume(sit?'seated':'standing',72,82,-36,-74,()=>{
         oval('#110f245e',0,0,32,5);
@@ -140,7 +142,7 @@ export function startStage(canvas,motion,poster,camera,scene){
           path('#8a94aa',[x-4,-2,x+8,-2],1.3);
         }
       });
-      at(0,h+beat*1.5+(sing||clap?pulse*3:0),1,()=>{
+      at(0,h+beat*1.5+(sing?pulse*3:applause*pulse*3),1,()=>{
         costume(shirt+':'+id+':'+chef+':'+!!pose.clerk,52,110,-26,-154,()=>{
           if(id%4===0)box(hair,-22,-150,41,62,18);
           box(shirt,-21,-109,43,57,12);
@@ -182,12 +184,44 @@ export function startStage(canvas,motion,poster,camera,scene){
           if(pose.free===k)continue;
           if(chef&&k===1)continue; // The buffet draws the serving arm over the counter.
           let a=k*25,b=-63+beat*4;
-          if(clap){a=k*(5+(1-pulse)*21);b=-93-3*pulse}
+          if(sit){
+            // Palms face each other, edge-on at contact. Keep the same
+            // thumb and fingers as the wrists turn back towards the lap.
+            const meet=applause*pulse;
+            a+=(k*(3.5+(1-pulse)*21)-a)*applause;
+            b+=(-87-4*pulse-b)*applause;
+            const elbowX=k*(27-5*meet),elbowY=-80-4*meet;
+            path(shirt,[k*16,-100,elbowX,elbowY],13);
+            path(skin,[elbowX,elbowY,a,b],8);
+            at(a,b,1,()=>{
+              // Project the fingers towards the viewer halfway up instead
+              // of rotating a flat hand through the outside of the wrist.
+              const curl=Math.cos((1-applause)*Math.PI);
+              c.rotate(k*(.17*(applause-meet)-.12*(1-applause)));
+              const width=5.1-1.6*applause;
+              oval(skin,0,0,width,6);
+              for(let j=-1;j<=1;j++){
+                const dx=j*(width-1.4);
+                const end=(-10+Math.abs(j)*1.4)*curl;
+                path(skin,[dx,0,dx,end],2.7);
+                if(j<1)path('#893c344d',[dx+1.15,-4*curl,dx+1.15,-8*curl],.7);
+              }
+              path(skin,[k*2,1,k*(5.5-meet),-4*curl],3.5);
+              path('#88413282',[k*1.7,1,k*3.1,-2*curl],1);
+              path('#a455454d',[-k*(width-.4),1,-k*(width-.6),-4],.8);
+            });
+            continue;
+          }
           else if(k===1&&sing){a=10+beat*2;b=-98+beat*2}
           else if(k===1&&pose==='bell'){a=41+13*Math.sin(Math.PI*4*t);b=-126-14*pulse}
           else if(k===1&&(pose==='wave'||pose==='cheer')){a=42+beat*10;b=-138+beat*6}
-          else if(k===1&&pose==='point'){a=61;b=-99+beat*3}
+          else if(k===1&&pose==='point'){a=55+2*beat;b=-99+beat*3}
           else if(k===-1&&sing){a=-41;b=-105+beat*16}
+          if(k===1&&pose==='point'){
+            reach(16,-100,a,b,22,shirt,skin,1);
+            path(skin,[a+1,b-2,a+11,b-4],3.2);
+            continue;
+          }
           const elbow=b<-120?-109:-79;
           path(skin,[k*27,elbow,a,b],10);
           path(shirt,[k*16,-100,k*29,elbow],14);
@@ -200,7 +234,6 @@ export function startStage(canvas,motion,poster,camera,scene){
               path(skin,[-3,-1,-8,-4],3);
             });
           }
-          if(clap)path('#82352e8c',[a-2,b-3,a-1,b+2],1.2);
           if(k===1&&sing){
             path('#302d52',[a+3,b+13,a-4,b-13],7);oval('#b5d9ed',a-4,b-13,7);
             path('#ff478d',[a-6,b-5,a+1,b-7],2);

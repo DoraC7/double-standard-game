@@ -45,7 +45,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     const lift=Math.max(0,sin(pace));
     const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
       run?2.6-3*cos(2*pace-2.25):dribble?-2+2*sin(pace):Math.abs(step);
-    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=i%3?'#292237':'#49312c';
+    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
     oval(0,0,market?16:21,3,market?'#130e22aa':'#45374755');
@@ -88,6 +88,21 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       path('#f3dbac',1.6,-5,shoulder,0,shoulder+7,5,shoulder);
       box(-5,shoulder+7,11,14,'#28344b');box(-3,shoulder+13,7,4,'#ae6e43');
     }else if(i%3===2)path('#412e3c',2,-6,shoulder,6,waist);
+    if(child&&run){
+      const a=lean-5;
+      box(a,shoulder+4,10,8,'#f8ecd7');
+      // Small racing bibs move with the torso, not the runner's feet.
+      box(a,shoulder+4,10,2,i%2?'#209197':'#eb5335');
+      for(let j=0;j<3;j++)box(a+1+j*3,shoulder+7,1+(i+j)%2,4,'#243853');
+    }else if(market&&action!=='vendor'){
+      if(i%5===1){
+        path('#65283d',4,-6,shoulder+1,2,shoulder+4,7,shoulder+1);
+        path('#e78545',3,-4,shoulder+2,-8,shoulder+10,-6,shoulder+15);
+      }else if(i%5===2){
+        path('#fffedd8a',1.5,-4,shoulder+7,6,shoulder+7);
+        path('#fffedd8a',1.5,-5,shoulder+11,6,shoulder+11);
+      }
+    }
     if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     for(const s of [-1,1]) {
       const pump=s*cos(pace+.32);
@@ -105,7 +120,18 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     oval(lean-2,cy-3,8.7,7.3,hair);
     oval(lean-6,cy+1,3,5,hair);
     if(i%4===1)oval(lean-10,cy+1,4,7,hair,.45*sin(pace));
-    if(child&&i%3===0){oval(lean,cy-6,9,5,'#d94135');box(lean,cy-5,13,2,'#ff6433');}
+    if(child&&i%3===0){
+      const cap=['#d94135','#1d75b4','#f99829'][Math.floor(i/3)%3];
+      oval(lean,cy-6,9,5,cap);box(lean,cy-5,13,2,cap);
+      path('#ffefd8aa',1,lean-3,cy-10,lean+1,cy-8,lean+1,cy-5);
+      oval(lean+5,cy-7,1.7,1.7,'#fff1dc');
+    }else if(i%5===3){
+      for(let j=-2;j<=2;j++)oval(lean+j*3.4,cy-9+j*j*.6,3,3.4,hair);
+    }else if(i%5===4){
+      oval(lean-7,cy-10,4.8,4,hair);
+      path('#f8a267',1.6,lean-10,cy-7,lean-5,cy-9);
+    }else path('#edc1a440',1.4,lean-7,cy-6,lean-2,cy-9,lean+4,cy-8);
+
     oval(lean-2,cy+2,1.9,2.2,skin);
     oval(lean+7,cy+3,1.65,1.3,skin);
     path(hair,1.2,lean+3,cy-.8,lean+6,cy-1.2);
@@ -130,6 +156,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       const x=rand()*2400-1200,y=rand()*170-48;
       for(let j=0;j<6;j++)oval(x+j*15,y,12+rand()*26,5+rand()*15,'#fffefa66');
     }
+    // Windows are lit from different sides under the corridor roof.
     for(let j=0;j<2;j++)for(let i=-1200;i<1500;i+=2){
       const y=145+j*15+18*sin(i*.017+j)+8*sin(i*.035)+rand()*3;
       box(i,y,3,110,j?'#558f80':'#6798a4');
@@ -150,6 +177,12 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       }
       box(-800,y-5,2200,5,'#ffe7ae');box(-800,y,2200,4,'#542c305e');
       box(-800,y+13,2200,1.5,'#ffeece');
+    }
+    for(let x=-630;x<1240;x+=184){
+      const y=147+(Math.abs(x)%3)*32;
+      box(x,y,33,16,'#492e39');box(x+1,y+1,30,13,'#235d60');
+      for(let j=0;j<5;j++)box(x+3+j*5,y+3,3,6,j%2?'#ffd772':'#ef9364');
+      box(x,y+12,33,3,'#a6593a');
     }
     for(const x of [237,-405,920]) {
       box(x-43,112,86,128,'#d5784d');box(x-32,120,64,117,'#ffdb9c');
@@ -392,6 +425,17 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       }
       person(x+(side<0?19:-12),290,1.12,4+sector*2+(side>0?1:0),0,'vendor',side<0?1:-1);
       box(x-89,276,178,71,'#912e2b');box(x-90,270,180,10,'#ffe5a1');
+      // Order slips, bowl stacks and separate condiment bottles.
+      const rack=x+side*38;
+      for(let i=0;i<4;i++){
+        const px=rack+i*10;
+        box(px,190,9,15+i%2*4,i%2?'#ffebbd':'#fff8e0');
+        box(px+2,193,5,2,'#be4942');box(px+3,198,2,5,'#44313a');
+      }
+      for(let j=0;j<5;j++){
+        const px=x-side*61;
+        oval(px,241-j*3,12,4,'#a7593c');oval(px,239-j*3,12,3,'#ffeac6');
+      }
       for(let j=0;j<13;j++)box(x-83+j*13,283,9,59,'#3f18338c');
       text([['手工現做','現點現炸'],['炭火直烤','鮮蟹熬煮'],[],['古早味','手作芋圓']][sector][side<0?0:1],x,320,21,'#ffd991');
       for(let j=-1;j<=1;j++){

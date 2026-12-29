@@ -415,10 +415,22 @@ export function live(a,q,t,left,right){
     const heat=Math.max(0,1-Math.abs(u-1.82)*1.55);
     if(heat){
       glow('#ff9e00aa',259,314,91*heat);
-      for(let i=0;i<11;i++){
-        const sx=219+i*8,h=heat*(51+24*Math.sin(t*15+i*1.36));
-        path(i%2?'#ff6618ee':'#ffd040ef',[sx-7,333,sx-2,315,sx+Math.sin(i+t*10)*12,320-h,sx+8,333]);
+      const c=a.ctx();
+      c.save();c.globalAlpha=.88*heat;
+      oval('#ff7f2999',260,338,62,8);
+      for(let i=0;i<10;i++){
+        const phase=t*(11+i%4)+i*2.35;
+        const sx=214+i*10,h=heat*(34+17*Math.sin(phase)+20*Math.sin(i*.35));
+        const bend=10*Math.sin(phase*.75)+4;
+        c.beginPath();c.moveTo(sx-7,331);
+        c.bezierCurveTo(sx-14,315,sx+bend,329-h*.55,sx+bend,327-h);
+        c.bezierCurveTo(sx+bend-2,332-h*.45,sx+18,317,sx+6,331);
+        c.fillStyle=i%3?'#ff7022bb':'#ff9b16cd';c.fill();
+        oval('#fff394cc',sx,327-h*.15,4,3+h*.21,.13);
+        const ember=(t*2+i*.37)%1;
+        oval('#ffe89a',sx+ember*bend,320-ember*78,1-ember,2*(1-ember));
       }
+      c.restore();
     }
     for(let i=0;i<6;i++){
       const age=(u*.56+i*.27)%1;

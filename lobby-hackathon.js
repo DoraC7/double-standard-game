@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=16';
+import {marketSphere} from './lobby-taiwan.js?v=17';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -266,6 +266,10 @@ export function startHackathon(canvas,motion,camera){
       poly(shirt,-17,4,-15,-26,-6,-36,6,-32,14,4);
       poly('#151c3e',-17,4,-13,-24,-4,-18,2,4);
       line(color,1.6,-16,-17,-14,-28,-6,-34);
+      if(id%3===0){
+        poly(color,-17,-34,-5,-33,-1,-26,-12,-20,-21,-23);
+        line('#c9efec99',1,-17,-30,-11,-25,-4,-28);
+      }
       box(-4,-39,8,12,skin);
       line('#fbecd792',1,-7,-30,3,-18,7,-29);
       box(-1,-19,8,9,color);box(0,-16,6,2,ink);
@@ -281,6 +285,15 @@ export function startHackathon(canvas,motion,camera){
       poly(skin,8,-4,13,2,9,3,7,8);
       poly(hair,-11,4,-13,-6,-6,-14,3,-14,12,-10,13,-6,5,-7,0,1,-4,-1,-4,7);
       line(color,1.3,-12,-7,-6,-13,4,-13,11,-9);
+      if(id%4===3){
+        for(let j=-2;j<=2;j++)dot(j*4,-12+j*j*.72,4,4,hair);
+      }else if(id%4===2){
+        poly('#27385d',-12,-7,-10,-14,-3,-17,7,-16,12,-9,17,-7);
+        line(color,1.5,-9,-9,10,-9,17,-7);
+      }else if(id%4===0){
+        line('#f2b06f',1.6,-11,-10,-5,-12);
+      }
+      line(ink,1.1,4,-3,8,-4);
       dot(7,0,1.15,1.35,ink);dot(-3,1,2.6,3.3,skin);
       if(id%2===0){
         line('#0b1122',2.6,-5,1,-6,-9,-1,-14,6,-12);
