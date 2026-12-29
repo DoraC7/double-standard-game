@@ -4,7 +4,9 @@ export function startStage(canvas,motion,poster,camera,scene){
   const front=canvas.getContext('2d',{alpha:false});
   const map=document.createElement('canvas');
   const d=innerWidth<900?1:1.5;
-  map.width=2560*d;map.height=680*d;
+  // Allow scenery above the stage without shifting the actors or camera.
+  const headroom=scene.headroom??0;
+  map.width=2560*d;map.height=(680+headroom)*d;
   let c=map.getContext('2d',{alpha:false});
   let seed=811;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
@@ -344,8 +346,9 @@ export function startStage(canvas,motion,poster,camera,scene){
     return (x,y)=>c.drawImage(tile,x,y,w,h);
   }
   const art={box,oval,path,glow,text,grad,at,rand,person,reach,forward,elbow,fingers,layer,ctx:()=>c};
-  c.scale(d,d);
+  c.scale(d,d);c.translate(0,headroom);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
+  scene.finish?.(art);
   c=front;
   document.body.style.setProperty('--world-accent',scene.accent);
   document.body.classList.add('world-rendered');
@@ -361,7 +364,7 @@ export function startStage(canvas,motion,poster,camera,scene){
     for(let j=Math.floor(start/4);j<=Math.floor(end/4);j++){
       const left=Math.round(cx+(j*2560-x)*k),right=Math.round(cx+((j+1)*2560-x)*k);
       c.save();c.setTransform(1,0,0,1,0,0);
-      c.drawImage(map,left,y,right-left,680*k);c.restore();
+      c.drawImage(map,left,y-headroom*k,right-left,(680+headroom)*k);c.restore();
     }
     for(let i=start-1;i<=end+1;i++){
       if(i*640>x+(w-cx)/k+scene.pad||(i+1)*640<x-cx/k-scene.pad)continue;

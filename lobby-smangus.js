@@ -1,5 +1,6 @@
 // A compressed scenic tour, not a geographically continuous viewpoint.
 // Landmarks: https://www.smangus.org/poi.html
+export const headroom=224;
 export const sky='#64a8bd',floor='#142f29',accent='#ffd691',pad=0;
 export const cues=[[6.8,.28,'grove'],[8.9,1.38,'canopy'],[16,4.45,'bulbul',293],
   [16,7.2,'bulbul',293],[3.2,.24,'cascade',1600]];
@@ -39,7 +40,7 @@ function prepare({layer,rand,oval,path,glow,ctx}){
 function bush(a,x,y,s,n=0){a.at(x,y,s,()=>leaf[n](-56,-42))}
 function range(a,q){
   const {box,path,grad,oval,glow,rand}=a;
-  box(grad(0,302,sky,'#ace0df','#ffe7bc','#fff5ce'),0,0,640,385);
+  box(grad(0,302,sky,'#ace0df','#ffe7bc','#fff5ce'),0,-headroom,640,385+headroom);
   if(!q){
     glow('#ffecacbe',235,176,158);oval('#fffde2',235,176,19);
   }
@@ -227,7 +228,7 @@ function lookout(a){
 export function back(a,q){
   const {ctx,rand,box,grad,path}=a,c=ctx();
   if(!q)prepare(a);
-  c.save();c.beginPath();c.rect(0,0,640,680);c.clip();
+  c.save();c.beginPath();c.rect(0,-headroom,640,680+headroom);c.clip();
   range(a,q);
   [village,grove,waterfall,lookout][q](a);
   // Frame each transition with forest, not a vertical cut in the terrain.
@@ -248,6 +249,40 @@ export function back(a,q){
   }
   box(grad(435,178,'#142f2900',floor),0,435,640,181);
   c.restore();
+}
+// Paint the crowns after the four backgrounds, without a panel clip.
+// Duplicate only the tree straddling the wrap, with identical geometry.
+export function finish(a){
+  const {at,path}=a;
+  function crown(x,y,size,phase){
+    at(x,y,size,()=>{
+      path('#493729',[-6,37,-8,0,-17,-37,-7,-28,3,-63,6,-24,31,-40,10,-9,7,31,1,44]);
+      for(let j=0;j<7;j++){
+        const side=j%2?1:-1,dx=side*(38-j*3+10*sin(phase+j));
+        const dy=15-j*13+7*cos(phase*2+j);
+        path('#493729',[0,dy+32,dx,dy,1,dy+22]);
+        bush(a,dx,dy,.96+.24*cos(phase+j*4),(j+phase)%3===0?1:0);
+      }
+      bush(a,3,-63,.8+.18*sin(phase),1);
+      bush(a,8*cos(phase),40+7*sin(phase),.95,0);
+    });
+  }
+  for(let j=0;j<9;j++){
+    const x=673+j*72;
+    crown(x,6+16*sin(5*j),.81+.22*cos(j*2),j);
+  }
+  // The tall central fork and its outward limbs break the skyline.
+  crown(856,-3,1.13,4);
+  crown(1086,4,1.29,7);
+  crown(962,-29,1.54,2);
+  for(let q=0;q<=4;q++){
+    const x=q*640,n=q%4;
+    crown(x,1,1.17+.2*sin(n*4),n);
+    for(let j=0;j<7;j++){
+      const side=j%2?1:-1;
+      bush(a,x+side*(8+9*sin(n+j)),73+j*25,.7+.18*cos(j+n),j%3===0?1:0);
+    }
+  }
 }
 function bulbul(a,u){
   const {at,oval,path,ctx}=a,c=ctx();
