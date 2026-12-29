@@ -63,14 +63,15 @@ function coffee(a,t,u){
   const nod=(start,d)=>Math.sin(Math.PI*step(start,d));
   const fill=step(1.16,2.65),pour=step(1.12,.16)-step(3.72,.16);
   const push=step(4.55,1.8),accept=step(6.55,.63),lift=step(7.23,.65);
-  const sip=step(8.22,.58)-step(9.44,.58),exit=step(10.56,2.85);
+  const hurry=Math.floor(t/14)%3===1;
+  const sip=hurry?0:step(8.22,.66)-step(9.36,.6),exit=step(10.56,2.85);
   const arrive=step(1.25,3.14),stride=278*(1-arrive+exit);
   const guest=435+stride,bob=2.2*Math.sin(stride/28*Math.PI)**2;
   const clerk=273+83*(push-step(7.49,2.03));
   const fetch=step(.12,.78),release=step(6.38,.49);
   // The cup is below the counter at the cycle boundary. It rests on
   // the shelf throughout the change of grip, then follows the guest.
-  const turn=step(10.04,.7);
+  const turn=step(hurry?9.61:10.04,hurry?.98:.7);
   const x=244+139*push+26*lift+4*sip+40*turn+stride*lift;
   const y=335-29*fetch-5*Math.sin(Math.PI*push)+21*lift-19*sip-bob*lift;
   const tilt=.39*sip;
@@ -80,7 +81,7 @@ function coffee(a,t,u){
   const gx=guest-16,gy=322-bob;
   const handX=(guest-26)*(1-accept)+(x+10*Math.cos(tilt))*accept;
   const handY=(350-bob)*(1-accept)+(y+10*Math.sin(tilt))*accept-6*Math.sin(Math.PI*accept);
-  person(clerk,404,1,'#178775',2,t,{clerk:true,free:-1,look:push-release-.7*(1-push)+.95*release,down:1.7*(1-push),nod:nod(6.6,.58)});
+  person(clerk,404,1,'#178775',2,t,{clerk:true,free:-1,look:1.7*push-.7-1.7*step(7.13,.59),down:1.75*(1-push+step(7.1,.67)),lean:0});
   box(grad(316,96,'#d8c7a7','#927456','#493735'),75,316,325,96,4);
   for(let i=0;i<19;i++)box('#422b293d',86+17*i,328,3,80);
   box('#2c3839',66,317,342,9,3);box('#eee5ce',66,317,342,3);
@@ -93,12 +94,12 @@ function coffee(a,t,u){
   box('#6b777a',236,255,16,12,2);box('#bbcacf',220,314,48,3);
   if(pour>0)path('#ae693e',[244,267,244+Math.sin(t*22)*.5,267+31*pour],3);
   const c=ctx();c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
-  forward(clerk-16,304+1.5*Math.sin(3.3*t+2),ax,ay,23,'#178775','#bd734d');
+  forward(clerk-16,304+.63*Math.sin(t*1.58+5.2+.3*Math.sin(t*.57)),ax,ay,23,'#178775','#bd734d');
   c.restore();
   // The customer's near hand meets the opposite side of the sleeve.
-  person(guest,422-bob,1,'#e5af53',0,t,{free:1,look:1-.65*sip,down:1.7*(arrive-lift),nod:nod(7.46,.51),
+  person(guest,422-bob,1,'#e5af53',0,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
     walk:stride,pace:smooth(stride/15),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
-  forward(gx,gy+1.5*Math.sin(3.3*t),handX,handY,23,'#e5af53','#edaa7d');
+  forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,'#e5af53','#edaa7d');
   c.save();
   if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
   at(x,y,1,()=>{
@@ -158,7 +159,7 @@ export function live(a,q,t,left=0,right=640){
     const withdraw=ease((u-6.56)/.82),lower=ease((u-6.66)/.86);
     const rx=walk<.52?158+walk*311+sidewalk*202:320+(walk-.52)*220;
     const ry=329+walk*91,scale=.58+walk*.48;
-    const bob=2*cos(stride*2)+1.3*sin(t*3);
+    const bob=1.85*cos(stride*2)+.36*sin(t*1.66);
     const swing=sin(stride),mix=(a,b,k)=>a+(b-a)*k;
     const handX=mix(rx+scale*(29-5*turn+3*swing),465,reach*(1-lower))-9*sin(PI*reach);
     const handY=mix(ry+scale*(-57+bob-2*swing*swing),331,reach*(1-lower))-5*sin(PI*reach);
@@ -219,7 +220,7 @@ export function live(a,q,t,left=0,right=640){
           arm(-16,-99,-25-5*swing,-58-3*swing*swing,22,true);
           palm(-25-5*swing,-58-3*swing*swing,-1,0,'#f6ad74');
           path('#986023',[0,-106,1,-52],2);
-          c.save();c.translate(0,4*sin(PI*ease((u-6.96)/.51)));
+          c.save();c.translate(4-8*turn,2.3*sin(PI*ease((u-6.96)/.51)));
           oval('#f6ad74',0,-125,16,19);
           oval('#264154',0,-134,22,18);
           path('#72adbd',[-17,-143,-7,-149,4,-150,15,-146],2.5);
@@ -277,7 +278,7 @@ export function live(a,q,t,left=0,right=640){
     }
 
     // The next parcel is lifted from below the shelf, behind the fascia.
-    person(530,404,1,'#1c9182',3,t,{free:-1,look:-1,down:1.6*(1-release),nod:sin(PI*ease((u-6.61)/.55)),clerk:true});
+    person(530,404,1,'#1c9182',3,t,{free:-1,look:-1+1.9*ease((u-7.2)/.6)-1.9*ease((u-12.86)/.95),lean:0,down:1.6*(1-release+withdraw),clerk:true});
     box('#e2e9ec',485,364,120,65,4);box('#167665',485,374,120,38);
     text('#fff9e2','取 貨',545,393,18);
     box('#243448',477,358,135,9,3);
@@ -297,7 +298,7 @@ export function live(a,q,t,left=0,right=640){
     }
     if(right>446){
       c.save();c.beginPath();c.rect(435,258,160,100+10*offer);c.clip();
-      arm(514,304+1.5*sin(t*3.3+3),hx,hy,26,false);
+      arm(514,304+.63*sin(t*1.71+7.8+.3*sin(t*.57)),hx,hy,26,false);
       if(u<6.2)parcel(bx,by,1);
       if(u<6.2)palm(hx,hy,-1,1-release+withdraw-rest,'#f9bc93');
       c.restore();

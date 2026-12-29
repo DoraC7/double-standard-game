@@ -39,7 +39,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
-  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
@@ -105,6 +105,21 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     }
     if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     for(const s of [-1,1]) {
+      if(action==='vendor'&&s===-1)continue;
+      if(dribble&&s===1){
+        // Follow the ball through contact. Below the fingertips it is
+        // in free flight; a soft stop keeps the wrist from following it down.
+        const hx=20,hy=Math.min(ballTop+jump-1.85,-29)+.65*Math.cos(pace);
+        const sx=lean+5,sy=shoulder+2;
+        const dx=hx-sx,dy=hy-sy;
+        const bend=Math.sqrt(Math.max(0,144/(dx*dx+dy*dy)-.25));
+        const ex=sx+dx*.5-dy*bend,ey=sy+dy*.5+dx*bend;
+        path(skin,3.8,sx,sy,ex,ey,hx,hy);
+        path(cloth,6,sx,sy,sx+.6*(ex-sx),sy+.6*(ey-sy));
+        oval(hx,hy,3.3,1.8,skin);
+        path(skin,1.6,hx-2,hy,hx+4,hy+.6);
+        continue;
+      }
       const pump=s*cos(pace+.32);
       const grip=action==='umbrella'&&s===1;
       const ex=grip?8:market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
@@ -253,8 +268,8 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     }
     const cycle=t*1.42+.21*sin(t*2.1);
     const f=cycle%1;
-    person(373,299,1.15,6,cycle*tau-PI/2,'ball');
     const by=290-4*f*(1-f)*(30+4*cos(t*2.1));
+    person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(by-9-299)/1.15);
     const lift=(290-by)/34, squash=.15*Math.max(0,1-17*Math.min(f,1-f));
     c.save();c.globalAlpha=1-.66*lift;
     oval(396+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
@@ -448,10 +463,11 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
           if(cold)oval(xx,yy,5,4,['#bd7998','#ffba65','#823b43'][k%3]);
           else if(soup)oval(xx,yy,5,2,k%3?'#ffedbb':'#659139');
         }
-        if(cold)path('#e2f1f3',3,px+9,252,px+16,235);
-        else if(soup)path('#c2d6da',2,px-13,253,px-20,234);
+        if(cold){if(j)path('#e2f1f3',3,px+9,252,px+16,235);}
+        else if(soup){if(j)path('#c2d6da',2,px-13,253,px-20,234);}
         else if(sector===0){
           for(let n=-1;n<=1;n++){
+            if(!j&&!n)continue;
             const a=px+n*13;
             oval(a,249,6,10,'#ee9a36',.23);
             path('#fff0ba',3,a-2,254,a+1,244);
@@ -518,6 +534,34 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
     }
     return sprites.get(id);
   }
+  function tendPot(x,side){
+    const soup=sector===0?side<0:side>0;
+    const dir=-side,id=4+sector*2+(side>0?1:0);
+    const sx=x+dir*(side<0?13.4:6.4),sy=234;
+    const cycle=4.8+sector*.92+side*.57,phase=(t+id*1.16)%cycle;
+    const arc=PI*Math.min(1,phase/3.42),lift=sin(arc)**4;
+    const stir=sin(arc*2)*sin(arc);
+    const tx=x+dir*7*stir,ty=251-12*lift;
+    const hx=tx+dir*(10+2*lift),hy=ty-14;
+    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][id%4];
+    const dx=hx-sx,dy=hy-sy;
+    const z2=dx*dx+dy*dy+100;
+    const h=Math.sqrt(Math.max(0,144-.25*z2)/(z2*(dx*dx+100)));
+    const ex=sx+dx*.5-dx*dy*h,ey=sy+dy*.5+(dx*dx+100)*h;
+    path(skin,4,sx,sy,ex,ey,hx,hy);path(shirts[id%7],6,sx,sy,ex,ey);
+    if(sector===0&&!soup){
+      c.save();c.translate(tx,ty-3);c.rotate(.23+lift*1.27);
+      oval(0,0,6,10,'#ee9a36');path('#fff0ba',3,-2,4,1,-5);
+      oval(0,0,2,2,'#af3f2c');oval(-1,3,2,2,'#639649');c.restore();
+      for(const k of [-1,1])path('#dbe3e1',1.6,hx,hy,tx+5*k,ty-3);
+    }else{
+      path('#eee5d4',2.1,hx+dir*3,hy-4,tx,ty);
+      oval(tx,ty,5,2.8,'#b5babb');
+      oval(tx,ty-1,4,1.7,sector===3?'#ead291':soup?'#b87343':'#492833');
+      if(lift>.36&&phase>1.71&&soup)oval(tx,ty+3+(phase-1.71)*8,1,1.7,'#ffc561');
+    }
+    oval(hx,hy,3,2.6,skin);
+  }
   function marketLife(){
     if(sector===2){fishingBoat();return}
     plane(1);
@@ -527,6 +571,7 @@ export function startTaiwan(canvas, motion, market, camera, ready) {
       c.translate(center,260);
       c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
       c.translate(-center,-260);
+      if(!sphere||!behind(ox+center,48))tendPot(center,side);
       if(sector!==3)for(const x of [center-51,center+51]){
         if(sphere&&behind(ox+x,22))continue;
         const j=Math.floor((t*.52%1)*32);

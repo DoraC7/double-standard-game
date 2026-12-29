@@ -216,7 +216,7 @@ export function service(q,t){
   const gripX=toolX-43*Math.sin(angle);
   // Tilt the tool into depth when passing back over the hot plate.
   const gripY=Math.max(276,toolY-9-43*Math.cos(angle));
-  const server=joint(chef+15,280+1.5*Math.sin(t*3.3+q+1),gripX,gripY,1,18);
+  const server=joint(chef+15,280+.5*Math.sin(t*1.5+q+1),gripX,gripY,1,18);
   // Leave the utensil on the table until seated. Between bites return to
   // the NEXT piece, not the previous one. The last return parks the utensil.
   const hold=ease((u-9.27)/.36)-ease((u-15.04)/.45);
@@ -334,7 +334,7 @@ function guest(a,q,g){
       }
       oval(skin,face*22,312+bob,4,3);
       const lip=318+bob+g.jaw;
-      path('#963b39',[face*15-4,lip,face*15,lip+2+g.chew,face*15+4,lip],1.6);
+      path('#963b39',[face*15-4,lip,face*15,lip+.6+g.chew,face*15+4,lip],1.6);
       if(g.chew)oval('#742b32',16,318+bob,4,3*g.chew);
     });
   });
@@ -412,7 +412,7 @@ export function live(a,q,t,left,right){
     const check=ease((u-5.5)/.33)-ease((u-6.4)/.52);
     const aim=Math.tanh((toolX-chef)/42);
     person(chef,380,1,'#fff5de',q+1,t,{chef:true,look:aim+(1-aim)*check,
-      down:(1-check)*Math.min(2,(toolY-245)/40),nod:Math.sin(Math.PI*ease((u-5.87)/.56))});
+      down:(1-check)*Math.min(2,(toolY-245)/40),lean:0,smile:check*.52});
   }
   counters[q](0,300);
   if(left<215)hatch(a,q,g);

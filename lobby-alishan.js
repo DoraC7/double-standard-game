@@ -119,6 +119,48 @@ function trainBody(a,car){
 
   }
 }
+// The track is behind the platform. Paint the camera and the far
+// arm first, then occlude them with the spectator's back and daypack.
+function onPlatform(a,x,y,k,shirt,pack,turn,lean,arm,ponytail=false){
+  const {at,path,box,oval,ctx}=a;
+  at(x,y,k,()=>{
+    oval('#20162363',0,0,27,5);
+    for(const side of [-1,1]){
+      const shoe=side*11+3;
+      path('#28263a',[side*8,-61,shoe-3,-28,shoe,-6],13);
+      path('#524552',[side*8-3,-52,shoe-6,-26,shoe-3,-8],2);
+      path('#e4d8be',[shoe-5,-4,shoe+6,-4],7);
+    }
+    at(0,-54,1,()=>{
+      ctx().transform(1,0,-lean/46,1,0,0);
+      ctx().translate(0,54);
+      arm();
+      path(shirt,[-20,-99,-8,-108,9,-108,20,-99,17,-74,20,-50,-20,-50,-16,-75]);
+      path('#2a192c44',[-18,-95,4,-55,19,-57,17,-50,-20,-50]);
+      path('#ffe5c572',[-17,-96,-7,-104,6,-103],2);
+      box('#b07351',-6,-118,12,14,3);
+      for(const side of [-1,1])path('#342839',[side*12,-102,side*17,-87,side*15,-62],4);
+      box('#2a2234',-15,-97,30,40,8);box(pack,-14,-95,28,36,7);
+      box('#1a172946',-14,-77,28,14,5);path('#e6bf8b',[-10,-76,10,-76],1.3);
+      box('#ede2ba',-4,-89,8,5,1);
+      at(3*turn,-123,1,()=>{
+        ctx().rotate(.052*turn);
+        const hair=ponytail?'#322035':'#332632';
+        oval('#eab386',turn*4,0,15,17);
+        oval(hair,-3*turn,-4,18,19);
+        oval(hair,-3*turn,7,15,10);
+        if(ponytail){
+          oval(hair,-7*turn,23,7,14,.21*turn);
+          path('#eb8667',[-7*turn-5,11,-7*turn+5,11],3);
+        }else{
+          oval(shirt,-2*turn,-12,19,11);oval(shirt,turn*14,-8,12,3);
+          path('#382940',[-7-3*turn,-5,6-3*turn,-5],3);
+        }
+        path('#ffdbb951',[-15-3*turn,-9,-10-3*turn,-17,-3-3*turn,-19],1.5);
+      });
+    });
+  });
+}
 export function live(a,q,t,left=0,right=640){
   const {box,oval,path,glow,text,person,at}=a;
   if(!q){
@@ -167,43 +209,52 @@ export function live(a,q,t,left=0,right=640){
     text('#213532',q?'祝 山':'阿 里 山',156,213,21);
     text('#844638',q?'ZHUSHAN':'ALISHAN',156,237,13);
     const distance=((lead-q*640-300+1280)%2560+2560)%2560-1280;
-    const wave=Math.max(0,Math.min(1,(distance+300)/192,(984-distance)/183));
+    const ramp=(lo,width)=>{
+      const v=Math.max(0,Math.min(1,(distance-lo)/width));
+      return v*v*(3-2*v);
+    };
+    const follow=ramp(-280,260)-ramp(828,226);
     if(!q){
-      person(543,433,.89,'#eda63c',2,t,{free:1,look:wave*Math.tanh((distance-243)/190),down:-.4});
-      const angle=.2+wave*(2.34+.22*sin(t*4.8));
-      const wristRoll=wave*.37*sin(t*4.8-.8);
-      const sx=557,sy=344+sin(t*3.3+2);
-      a.reach(sx,sy,sx+35*sin(angle),sy+35*cos(angle),19,'#eda63c','#bd734d',1);
-      at(sx+35*sin(angle),sy+35*cos(angle),1,()=>{
-        a.ctx().rotate(-angle+wristRoll);
-        for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
-        path('#bd734d',[3,0,8,5],3.6);
+      // One brief greeting to a passing carriage, not a metronome.
+      const wave=Math.floor(t/32)%2?0:ramp(169,65)-ramp(319,72);
+      const angle=.17+wave*(2.45+.14*sin(t*5.6));
+      const gaze=follow*Math.tanh((distance-348)/214);
+      onPlatform(a,543,433,.89,'#eda63c','#76463b',gaze,gaze*3,()=>{
+        const wx=16+37*sin(angle),wy=-100+37*cos(angle);
+        a.reach(16,-100,wx,wy,20,'#eda63c','#bd734d',1);
+        at(wx,wy,1,()=>{
+          a.ctx().rotate(-angle+wave*.34*sin(t*5.6-.44));
+          for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
+          path('#bd734d',[3,0,8,5],3.6);
+        });
+        a.forward(-16,-100,-22,-64,20,'#eda63c','#bd734d');
       });
-      const gaze=Math.tanh((distance-190)/190);
-      person(491,435,.79,'#2f8c9e',0,t,{look:-gaze*wave,down:-1.4*wave,nod:.55*wave*Math.sin(t*1.4)},true);
+      const peer=follow*Math.tanh((distance-273)/150);
+      onPlatform(a,491,435,.79,'#2f8c9e','#b67135',peer,peer*4-2,()=>{
+        for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e','#edaa7d');
+      },true);
     }else{
-      // Train-relative exposure, then lower the camera to review.
-      const ramp=(lo,width)=>{
-        const v=Math.max(0,Math.min(1,(distance-lo)/width));
-        return v*v*(3-2*v);
-      };
-      const focus=ramp(-102,139)-ramp(524,139);
-      const review=ramp(537,137)-ramp(872,107);
-      const pan=focus*Math.tanh((distance-210)/196);
-      const shutter=Math.max(0,1-Math.abs(distance-130)/12);
-      const hx=410+14*focus+5*pan+14*review,hy=361-56*focus-24*review;
-      person(428,435,1.04,'#aa4960',3,t+.6,{free:'both',look:pan-.58*review,
-        down:2*review,squint:.7*shutter,nod:review});
-      path('#493642',[425,323,hx-7,hy,hx+6,hy,434,324],1.8);
-      for(const side of [-1,1]){
-        a.forward(428+side*16.64,331+1.56*sin((t+.6)*3.3+3),hx+side*10,hy+2,23,'#aa4960','#f9bc93');
-      }
-      box('#231e32',hx-13,hy-10,26,16,3);oval('#75b0d3',hx-3,hy-3,6);
-      oval('#2b4261',hx-3,hy-3,4);oval('#d4faff',hx-4,hy-5,1.6);
-      box('#576672',hx-5,hy-13,9,4,1);
-      oval(shutter?'#ff653f':'#562f30',hx+7,hy-7,1.6);
-      for(const side of [-1,1])a.fingers(hx+side*11,hy+1,0,'#f9bc93',side);
-      path('#f9bc93',[hx+12,hy-1,hx+10,hy-10+2*shutter,hx+7,hy-11+2*shutter],3);
+      const focus=ramp(-94,118)-ramp(444,105);
+      const review=ramp(468,112)-ramp(784,117);
+      const pan=focus*Math.tanh((distance-154)/215);
+      const shutter=Math.max(0,1-Math.abs(distance-130)/11);
+      const hx=441+10*focus+1.5*pan+9*review,hy=354-43*focus-18*review;
+      onPlatform(a,428,435,1.04,'#aa4960','#435969',.55+pan*.36,1.6*pan,()=>{
+        const cx=(hx-428)/1.04,cy=(hy-435)/1.04;
+        for(const side of [-1,1]){
+          a.forward(side*16,-100,cx+side*10,cy+2,23,'#aa4960','#f9bc93');
+        }
+        box('#231e32',cx-13,cy-10,27,17,3);
+        box('#6d92a1',cx-11,cy-7,20,11,1);
+        const car=lead-1280-428;
+        for(let j=0;j<4;j++){
+          const left=(car-j*202-100)/24,right=left+8;
+          if(left<9&&right>-11)box(shutter>.55?'#fff5df':'#ae4632',cx+Math.max(-11,left),cy-4,Math.min(9,right)-Math.max(-11,left),6);
+        }
+        oval(shutter?'#ff653f':'#897c61',cx+11,cy-5,1.3);
+        for(const side of [-1,1])a.fingers(cx+side*11,cy+1,0,'#f9bc93',side);
+        path('#f9bc93',[cx+12,cy-1,cx+10,cy-10+2*shutter,cx+7,cy-11+2*shutter],3);
+      },true);
       box('#214b4e',466,393,33,39,5);
       for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}
       box('#3b2531',471,366,23,4);

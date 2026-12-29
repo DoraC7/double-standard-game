@@ -106,7 +106,7 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
     }
   }
 }
-export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,left,right){
+export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,fingers},q,t,left,right){
   const c=ctx();
   const pulse=.5+.5*Math.cos(t*Math.PI*4);
   for(const x of [60,580]){
@@ -151,8 +151,8 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,l
     const glance=ramp(6.43,.52)-ramp(8.7,.71)+ramp(13.61,.44)-ramp(15.38,.6);
     const leftGrip=1-ramp(7.88,.27)+ramp(14.4,.27);
     const rightGrip=ramp(7.32,.36)-ramp(14.74,.3);
-    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.1+.9*glance,down:1.7*middle-.9*(1-glance),nod:Math.sin(Math.PI*ramp(8.44,.53))});
-    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.1+.9*glance,down:1.7*middle-.9*(1-glance),nod:Math.sin(Math.PI*ramp(7.02,.46))},true);
+    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.6+.4*glance,yaw:.46+.42*glance,lean:1.6*middle,down:1.6*middle-.65*(1-glance),smile:.34*across});
+    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.61+.39*glance,yaw:.49+.39*glance,lean:1.4*middle,down:1.55*middle-.73*(1-glance),smile:.25*(1-out)},true);
     for(const side of [-1,1]){
       const grip=side<0?leftGrip:rightGrip,dy=side*6*middle;
       const x=mx-dy*Math.sin(angle),y=my+dy*Math.cos(angle);
@@ -190,15 +190,25 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,l
     reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',1);
     text('#ffedc0',select>.8?'已加入待唱':'選擇下一首',245,316,14);
   }else if(q===2){
-    // Acknowledge the queue change on the opposite side of the same room.
-    const queued=fade((u-10.32)/.34)-fade((u-15.25)/.55);
-    const wave=fade((u-10.76)/.54)-fade((u-12.32)/.62);
-    const listen=fade((u-10.54)/.5)-fade((u-13.1)/.69);
-    const c=ctx();c.save();c.globalAlpha=queued;
-    box('#0f1538',213,236,214,32,7);text('#ffe285','已點播  •  橘子汽水',320,252,15);c.restore();
-    person(199,405,.96,'#68bcdc',3,t+.3,{seated:true,look:listen,down:-1.3*queued,nod:Math.sin(Math.PI*fade((u-12)/.55))});
-    person(367,406,.92,'#fed265',2,t+.8,{seated:true,look:1-2*listen,down:-.8*listen,nod:Math.sin(Math.PI*fade((u-11.6)/.66))},true);
-    person(489,413,1.05,'#4b94db',0,t+.4,{signal:wave,look:.3+.7*wave,down:-1.5*queued},true);
+    // People at the back do not all perform the same reaction.
+    // One checks a phone while a friend glances over at the screen.
+    const check=fade((u-3.18)/1.04)-fade((u-10.83)/1.24);
+    const glance=fade((u-6.46)/.62)-fade((u-8.03)/.85);
+    const glanceAcross=fade((u-11.7)/.67)-fade((u-13.8)/.74);
+    person(199,405,.96,'#68bcdc',3,t+.3,{seated:true,look:.85,yaw:.86-.55*check,down:2.75*check-.42,lean:4*check,free:1});
+    person(367,406,.92,'#fed265',2,t+.8,{seated:true,look:.85-1.6*glanceAcross,yaw:.45+.47*glance-.98*glanceAcross,down:.7*glance-.38,lean:2+3*glance},true);
+    person(489,413,1.05,'#4b94db',0,t+.4,{look:.82,yaw:.84,lean:-2,down:.5,smile:glanceAcross*.44},true);
+    const px=221+9*check,py=374-42*check;
+    forward(214+4*check,335,px,py,22,'#68bcdc','#f9bc93');
+    at(px,py,1,()=>{
+      c.rotate(-.2-.18*check);
+      box('#171a2a',-6,-17,13,23,2);
+      box('#506179',-5,-16,11,21,1);
+      oval('#121824',-2,-13,1.7);
+      oval('#121824',-2,-9,1.7);
+      oval('#e3dbb6',1,-13,1.1);
+      fingers(-4,1,.12,'#f9bc93');
+    });
     oval('#322843',282,410,55,11);box('#302144',277,407,10,37);
     box('#db5b84',260,389,42,18,4);
     for(let j=0;j<8;j++)oval('#ffebae',265+j*4.5,389+3*Math.sin(j),5);

@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=17';
+import {marketSphere} from './lobby-taiwan.js?v=18';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -260,12 +260,14 @@ export function startHackathon(canvas,motion,camera){
     const timeToReact=(s<15?s-2:s-26)-delay;
     const stress=id%8===urgent?windowAt(timeToReact,s<15?1.4:1.84):0;
     const worry=stress>.38;
-    const cheer=max(windowAt(submitted-delay,.61),windowAt(s-36.46-delay*2,.7));
+    const response=(id+round)%5;
+    const relief=windowAt(submitted-delay,.62);
+    const cheer=response===0?relief:response===2?windowAt(s-36.4-delay*2,.7):0;
     const rest=rise(submitted/.49)*(1-rise((s-41.28)/.72));
-    const point=max(0,sin(phase*.58)-.72)*3.5*(1-rest)*(1-stress)*(1-cheer);
-    const lean=2.4*sin(phase*.6)-3*rest+2*stress;
+    const point=response===3?stress*.86:0;
+    const lean=.82*sin(phase*.6)-3*rest+2*stress-(response===1?1.7*relief:0);
     const typing=(1-rest)*(1-cheer);
-    const beat=typing*sin(phase*6);
+    const beat=typing*sin(phase*6)*rise(1.5*sin(phase*.87)+.85);
     stamp('body'+id,-29,-42,46,74,()=>{
       // Chair shell and hoodie.
       box(-11,3,5,26,ink);box(-22,27,32,3,ink);
@@ -323,11 +325,11 @@ export function startHackathon(canvas,motion,camera){
     c.restore();
     // Two arms type out of phase; one hand occasionally leaves the keys.
     for(let j=0;j<2;j++){
-      const raised=j?stress:0;
+      const raised=j&&response===1?stress:0;
       const hx=26+4*j+1.45*sin(phase*3+j*2)*typing-12*rest;
       const hy=-4-j*point*19+beat*(j?1.8:-1.8)*(1-point)-rest*2;
-      const wx=hx+(13+lean-hx)*raised+((j?20:-3)-hx)*cheer;
-      const wy=hy+(-45-hy)*raised+((j?-54:-60)-hy)*cheer;
+      const wx=hx+(13+lean-hx)*raised+((j?21:10)-hx)*cheer;
+      const wy=hy+(-45-hy)*raised+((j?-46:-8)-hy)*cheer;
       // Reserve depth towards the keyboard; the projected elbow stays low.
       const dx=wx+4-lean,dy=wy+24,d2=dx*dx+dy*dy;
       const depth=min(256,max(0,44*44-d2));
@@ -399,7 +401,8 @@ export function startHackathon(canvas,motion,camera){
   // Standing teammates lean over a console and point at a design together.
   function reviewer(x,y,dir,id){
     const p=t*(1.29+rnd(id))+id*3.79;
-    const nod=2*sin(p),lift=max(0,sin(p*.81))**3;
+    const nod=.74*sin(p),age=t%42-finish[id];
+    const lift=max(0,sin(p*.41))**6*min(1,max(0,-age*2),t%42*2);
     const hue=colors[(id+1)%4],skin=id%2?'#b96d54':'#efac7e';
     c.save();c.translate(x,y);c.scale(dir,1);
     line(ink,11,-8,0,-12,46);line(ink,10,4,0,10,46);
