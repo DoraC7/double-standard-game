@@ -61,7 +61,7 @@ export function landmarks(c,school){
     box('#ffbd74',-w*.56,h,w*1.12,2);
     c.restore();
   }
-  function campus(q){
+  function flag(q){
     const pole=q===1?-146:q===2?132:-117;
     box(ink,pole,-166,2,176);
     oval(paper,pole+1,-166,3);
@@ -70,6 +70,8 @@ export function landmarks(c,school){
       const x=pole+2+4*j,y=flutter(j)-162,next=flutter(j+1)-162;
       poly(j<3?'#ffd252':'#df4b36',x,y,x+4.3,next,x+4.3,next+18-j*.7,x,y+18-j*.7);
     }
+  }
+  function campus(q){
     if(q===1){
       building(-78,0,140,3);building(80,0,170,2);
       for(let j=-1;j<=1;j++)tree(j*110,24,.78);
@@ -148,10 +150,27 @@ export function landmarks(c,school){
       c.restore();c.restore();
     }
   }
+  // Windows, roofs and seats never move. Paint once per direction;
+  // the waving flag stays independent of the scenery.
+  const buildings=new Map();
+  function campusLayer(q){
+    if(!buildings.has(q)){
+      const tile=document.createElement('canvas'),target=c;
+      tile.width=800;tile.height=490;
+      c=tile.getContext('2d',{willReadFrequently:true});
+      c.setTransform(2,0,0,2,400,320);
+      time=0;campus(q);
+      c=target;buildings.set(q,tile);
+    }
+    return buildings.get(q);
+  }
   return (q,x,y,scale,seconds)=>{
     time=seconds;
     c.save();c.translate(x,y);c.scale(scale,scale);
-    if(school)campus(q);else bush(q);
+    if(school){
+      flag(q);
+      c.drawImage(campusLayer(q),-200,-160,400,245);
+    }else bush(q);
     c.restore();
   };
 }
@@ -169,4 +188,71 @@ export function ringView(c,view,span,focusX,focusY,screenX,screenY,scale,paint){
     c.setTransform(k,0,0,k,x,top);
     paint(-x/k,(w-x)/k);
   }
+}
+
+// One transparent strip in flight. Keep the camera and all input on the
+// main thread; never stretch a stale strip to cover an uncovered edge.
+export function actorStrip(scene){
+  let worker, pending=false, latest, shown=-1, failed=false;
+  function stop(){
+    worker?.terminate();worker=null;
+    latest?.image.close();latest=null;
+    pending=false;failed=true;
+  }
+  return (c,active,time,center,half,top,bottom,scale,layout)=>{
+    if(!active||failed||!globalThis.OffscreenCanvas||!globalThis.Worker)return;
+    try{
+      if(!worker){
+        worker=new Worker(import.meta.url,{type:'module'});
+        worker.onerror=stop;
+        worker.onmessage=({data})=>{
+          latest?.image.close();
+          latest=data;pending=false;
+        };
+      }
+      if(!pending){
+        const radius=Math.ceil(half+Math.min(half*.6,175));
+        const x=Math.floor(center-radius),y=Math.floor(top);
+        const w=Math.ceil(2*radius*scale)+2,h=Math.ceil((bottom-y)*scale)+2;
+        if(w*h>1800000)return;
+        pending=true;
+        worker.postMessage({scene,time,x,y,w,h,scale,layout});
+      }
+      if(latest&&latest.time>=shown&&time-latest.time<.095&&
+         latest.layout.key===layout.key&&latest.scale===scale&&
+         latest.x<=center-half&&latest.x+latest.w/scale>=center+half){
+        const {image,x,y,w,h}=latest;
+        c.drawImage(image,x,y,w/scale,h/scale);
+        shown=latest.time;
+        return latest;
+      }
+    }catch{stop()}
+    shown=time;
+  };
+}
+
+if(typeof document==='undefined'){
+  let render,canvas;
+  self.onmessage=async({data})=>{
+    const {scene,time,x,y,w,h,scale,layout}=data;
+    if(!render){
+      canvas=new OffscreenCanvas(w,h);
+      if(scene==='school'){
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=21');
+        render=startTaiwan(null);
+      }else{
+        await import('./lobby-savanna-fauna.js?v=5');
+        await import('./lobby-savanna.js?v=11');
+        render=self.paintHerd;
+      }
+    }
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
+    const c=canvas.getContext('2d',{willReadFrequently:true});
+    c.lineCap=c.lineJoin='round';
+    c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+    const contacts=render(c,time,x+w/scale/2,w/scale/2,layout);
+    const image=canvas.transferToImageBitmap();
+    self.postMessage({...data,contacts,image},[image]);
+  };
 }

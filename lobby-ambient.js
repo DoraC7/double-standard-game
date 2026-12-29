@@ -14,25 +14,53 @@
   const sceneCanvas=document.querySelector('#lobby-world');
   let releaseScene;
   function build() {
+    const world=Number(document.body.dataset.world);
     master = ctx.createGain();
     master.gain.setValueAtTime(0, ctx.currentTime);
-    master.gain.linearRampToValueAtTime(.2, ctx.currentTime + .48);
+    master.gain.linearRampToValueAtTime(world===14?.21:.29, ctx.currentTime + .38);
     master.connect(ctx.destination);
     const random = (min, max) => min + Math.random() * (max - min);
+
+    // One filtered early reflection per room, never a delay per voice.
+    // The dry transients stay distinct and there is no feedback loop.
+    const room = new Map([[1,.021],[10,.064],[11,.039],[12,.028],[14,.017],
+      [15,.051],[16,.032],[17,.087],[18,.019],[19,.073]]).get(world);
+    const foreground=ctx.createGain();
+    foreground.connect(master);
+    if(room){
+      const delay=ctx.createDelay(.1),wall=ctx.createBiquadFilter(),wet=ctx.createGain();
+      delay.delayTime.value=room;
+      wall.frequency.value=room>.04?1800:3500;
+      wet.gain.value=room>.04?.105:.155;
+      foreground.connect(delay).connect(wall).connect(wet).connect(master);
+    }
 
     // Anchor short, stationary sounds to the panorama. Moving engines
     // keep their own pass-by envelope. Only live emitters follow a turn.
     const emitters=new Map();
     const bearing=()=>sceneCanvas?.viewRadians||0;
+    function position(node,{azimuth,level},initial){
+      const angle=azimuth-bearing();
+      // Keep some signal in both ears. A source directly behind the
+      // viewer should not sound as close as one directly in front.
+      const pan=.88*Math.sin(angle), gain=.73+.27*Math.cos(angle);
+      if(initial){node.pan.value=pan;level.gain.value=gain}
+      else{
+        node.pan.setTargetAtTime(pan,ctx.currentTime,.032);
+        level.gain.setTargetAtTime(gain,ctx.currentTime,.055);
+      }
+    }
     function orient(){
-      for(const [node,azimuth] of emitters)
-        node.pan.setTargetAtTime(Math.sin(azimuth-bearing()),ctx.currentTime,.035);
+      for(const [node,info] of emitters)position(node,info,false);
     }
     function place(node,side,source){
       const azimuth=typeof side==="object"?side.angle:Math.asin(side);
-      node.pan.value=Math.sin(azimuth-bearing());
-      emitters.set(node,azimuth);
+      const info={azimuth,level:ctx.createGain()};
+      position(node,info,true);
+      emitters.set(node,info);
       source.addEventListener('ended',()=>emitters.delete(node),{once:true});
+      node.connect(info.level);
+      return info.level;
     }
     document.addEventListener('lobby-view',orient);
     document.addEventListener('market-camera',orient);
@@ -42,7 +70,7 @@
       emitters.clear();
     };
 
-    // Share one noise buffer across resonators. Space uses only oscillators.
+    // Share one noise buffer across resonators.
     let noiseBuffer;
     function band(hz, q) {
       if (!noiseBuffer) {
@@ -84,7 +112,8 @@
       gain.gain.value = level;
       (source.filter || source).connect(gain).connect(master);
       modulate(gain.gain, rate, level * depth);
-      (source.noise || source).start();
+      if(source.noise)source.noise.start(0,random(0,3));
+      else source.start();
     }
 
     // Schedule entire phrases on the audio clock; all transient sources stop.
@@ -105,9 +134,11 @@
           const start=pan*Math.cos(bearing());
           position.pan.setValueAtTime(start,at);
           position.pan.linearRampToValueAtTime(-start,at+duration);
-        }else place(position,pan,source.noise||source);
-        gain.connect(position).connect(master);
-      } else gain.connect(master);
+        }
+        gain.connect(position);
+        const out=passing?position:place(position,pan,source.noise||source);
+        out.connect(foreground);
+      } else gain.connect(foreground);
       const generator = source.noise || source;
       generator.start(at, source.noise ? random(0, 3) : 0);
       generator.stop(at + duration + .02);
@@ -133,7 +164,32 @@
       }
     }
 
+    // Two independent, slow-moving textures. Low air/room pressure and
+    // a lighter directional detail; no downloaded loops or per-frame DSP.
+    function atmosphere(low,detail,level,rate,angle,focus=1.6){
+      for(const upper of [false,true]){
+        const hz=upper?detail:low;
+        const {noise,filter}=band(hz,upper?focus:.88);
+        const g=ctx.createGain();
+        // Equalise filter bandwidth so high bands don't bury the action.
+        const base=level*Math.sqrt(480*filter.Q.value/hz)*(upper?.56:1);
+        g.gain.value=base;
+        const pace=rate*random(.75,1.25)*(upper?1.54:1);
+        modulate(g.gain,pace,base*.38);
+        modulate(filter.frequency,pace*.41,hz*(upper?.22:.12));
+        noise.playbackRate.value=random(.83,1.18);
+        filter.connect(g);
+        if(ctx.createStereoPanner){
+          const pan=ctx.createStereoPanner();
+          g.connect(pan);
+          place(pan,{angle:angle+(upper?0:2.24)},noise).connect(master);
+        }else g.connect(master);
+        noise.start(0,random(0,3));
+      }
+    }
+
     function ocean() {
+      atmosphere(225,950,.048,.073,-1.3); // deep current and suspended bubbles
       layer(band(135, .65), .72, .13);
       layer(band(490, 2), .25, .27);
       let nextSong = 0;
@@ -157,6 +213,7 @@
     }
 
     function space() {
+      atmosphere(145,720,.055,.059,2.6,3); // cabin circulation
       // Interior of the orbital observatory: slowly beating machinery and glass.
       layer(wave(82.4), .038, .074);
       layer(wave(82.7), .023, .11);
@@ -173,6 +230,7 @@
     }
 
     function volcano() {
+      atmosphere(196,2450,.062,.31,.65); // vent hiss above the rumble
       layer(band(88, .76), 1.1, .21, .65);
       layer(band(330, 1), .25, .39);
       repeat(2.5, 6.5, t => {
@@ -199,6 +257,7 @@
     }
 
     function taipei() {
+      atmosphere(215,1060,.125,.14,-.73); // traffic and tyres on asphalt
       let nextHorn = 0;
       repeat(4, 8, t => {
         if (t >= nextHorn) {
@@ -214,6 +273,7 @@
     }
 
     function countryside() {
+      atmosphere(330,1790,.06,.13,.92); // reeds along the canal
       paperFold=()=>{
         const at=ctx.currentTime;
         event(band(1450,.9),at,.32,.12,.08,560);
@@ -234,6 +294,7 @@
     }
 
     function amazon() {
+      atmosphere(340,3220,.064,.18,2.5,5); // insects above the undergrowth
       layer(band(1520, .72), .16, .25);
       layer(band(430, 1.1), .29, .11);
       repeat(2.6, 5.4, t => {
@@ -255,6 +316,7 @@
     }
 
     function alpine() {
+      atmosphere(380,1410,.12,.107,-1.7); // wind across the ridge
       repeat(4.8, 9, t => {
         if (Math.random()<.4) return birds(t, random(880,1150), -.7);
         const bell = random(510, 640);
@@ -265,6 +327,7 @@
     }
 
     function worksite() {
+      atmosphere(315,3360,.068,.23,-1.2,10); // reeds and crickets
       // Isolated plops and reeds; no surf-like continuous water.
       const splash = ({detail:side}) => {
         if (document.hidden || ctx.state !== 'running') return;
@@ -332,15 +395,15 @@
     const vowels = [[730,1090],[310,2110],[530,1840],[430,870],[360,1090]];
     function chatter(at, pitch, pan) {
       const voice = wave(pitch,'sawtooth');
-      const place = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-      if (place.pan) place.pan.value = pan;
-      place.connect(master);
+      const speaker=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();
+      const out=speaker.pan?place(speaker,pan,voice):speaker;
+      out.connect(foreground);
       const filters = [0,1].map(i=>{
         const filter=ctx.createBiquadFilter(), gain=ctx.createGain();
         filter.type='bandpass';
         filter.Q.value=5+i*2;
         gain.gain.value=0;
-        voice.connect(filter).connect(gain).connect(place);
+        voice.connect(filter).connect(gain).connect(speaker);
         return {filter,gain};
       });
       let start=at;
@@ -364,6 +427,7 @@
     }
 
     function vegas() {
+      atmosphere(182,720,.127,.135,1.08); // distant boulevard
       let passing = [];
       function rest() {
         for (const source of passing) source.stop();
@@ -407,20 +471,24 @@
     }
 
     function savanna() {
+      atmosphere(310,1750,.074,.115,1.52); // grass and waterhole
       layer(band(810, .94), .22, .168);
       layer(band(3700, 19), .14, 6.1, .74);
-      let steps = [];
+      const steps = new Set();
       function rest() {
-        for (const node of steps) node.stop();
-        steps = [];
+        for(const node of steps)node.stop();
+        steps.clear();
       }
-      function step() {
+      function step({detail}) {
         if (document.hidden || ctx.state !== 'running') return;
-        const t = ctx.currentTime;
-        steps = [
-          event(wave(random(155,190),'triangle'), t, .21, .082, .014, 62, -.32),
-          event(band(970,1), t, .24, .14, .023, 340, -.32)
-        ];
+        const t=ctx.currentTime, heavy=detail.species==='elephant';
+        for(const node of [
+          event(wave(heavy?130:173,'triangle'),t,.19,heavy?.089:.06,.012,heavy?48:74,detail),
+          event(band(heavy?640:1080,1),t,.18,.119,.013,300,detail),
+          event(band(2140,1.4),t+.035,.15,.038,.025,930,detail)
+        ]){
+          steps.add(node);node.addEventListener('ended',()=>steps.delete(node),{once:true});
+        }
       }
       document.addEventListener('savanna-step', step);
       document.addEventListener('savanna-rest', rest);
@@ -444,21 +512,48 @@
     }
 
     function school() {
-      courtHit = () => {
+      atmosphere(470,1260,.087,.18,2.98); // activity under the stands
+      const soles=new Set();
+      function impact(...args){
+        const node=event(...args);
+        soles.add(node);
+        node.addEventListener('ended',()=>soles.delete(node),{once:true});
+      }
+      function rest(){
+        for(const node of soles)node.stop();
+        soles.clear();
+      }
+      courtHit = ({type,detail}) => {
         if (document.hidden || ctx.state!=='running') return;
         const t=ctx.currentTime;
-        event(wave(178,'triangle'),t,.19,.095,.007,73,.24);
-        event(band(820,2),t,.062,.12,.005,280,.22);
+        if(type==='court-bounce'){
+          impact(wave(random(167,182),'triangle'),t,.18,.099,.006,78,detail);
+          impact(band(890,1.3),t,.053,.136,.003,290,detail);
+          impact(wave(337),t+.006,.09,.028,.009,263,detail);
+        }else if(detail.rope){
+          impact(band(3100,1.1),t,.077,.057,.003,1180,detail);
+        }else{
+          impact(band(random(440,620),.8),t,.091,.105,.005,173,detail);
+          impact(band(2150,1.5),t+.013,.068,.043,.006,715,detail);
+        }
       };
       document.addEventListener('court-bounce',courtHit);
+      document.addEventListener('court-step',courtHit);
+      document.addEventListener('court-rest',rest);
+      const release=releaseScene;
+      releaseScene=()=>{
+        release();rest();
+        document.removeEventListener('court-step',courtHit);
+        document.removeEventListener('court-rest',rest);
+      };
       repeat(3.4,6.8,t=>{
         chatter(t,random(235,305),-.42);
         chatter(t+.68,random(211,254),.38);
         if(Math.random()<.6) birds(t+1.4,1560,.6);
-        else for(let i=0;i<3;i++)event(wave(1090+i*35),t+1.1+i*.135,.12,.023,.025,1450);
       });
     }
     function keelung() {
+      atmosphere(430,2690,.12,.22,-.61); // crowd and hot oil
       // Brief ceramic taps and irregular oil pops, without synthetic voices.
       repeat(3.6,5.7,t=>{
         const side=Math.random()<.5 ? .55 : -.55;
@@ -474,6 +569,7 @@
       });
     }
     function hackathon() {
+      atmosphere(154,845,.078,.092,2.36,3.2); // fans and air vents
       // Audio follows the same clock as the room. No looping crowd noise.
       sprintCue=({detail})=>{
         if(document.hidden||ctx.state!=='running')return;
@@ -495,6 +591,7 @@
       document.addEventListener('sprint-cue',sprintCue);
     }
     function coast() {
+      atmosphere(347,1740,.057,.09,-1.5); // offshore wind, separate from surf
       // The same local phase as the middle of the beach. Smooth between
       // animation samples instead of scheduling an unrelated repeating surge.
       function wash(hz,q,offset){
@@ -530,6 +627,15 @@
     // Match short sounds to the animation clock. Stop scheduled tails when
     // the participant pauses, and never replay cues skipped while muted.
     function stage(){
+      switch(world){
+        case 14:atmosphere(126,685,.053,.086,2.5);break; // booth air return
+        case 15:atmosphere(166,790,.129,.24,Math.PI);break; // distant track
+        case 16:atmosphere(395,1820,.102,.155,-.25);break; // dining room
+        case 17:atmosphere(305,1610,.083,.117,-1.46);break; // mountain wind
+        case 18:atmosphere(152,1310,.109,.194,0);break; // coolers and rain
+        case 19:atmosphere(181,2380,.096,.146,Math.PI);break; // server exhaust
+        case 20:atmosphere(462,2170,.093,.168,Math.PI);break; // distant falls
+      }
       const live=new Set();
       const send=(...args)=>{
         const src=event(...args);
@@ -540,6 +646,7 @@
       const notes=[1,2,1,0,2,1,0,2];
       function cue({detail:{name,time,source}}){
         const t=ctx.currentTime+.01;
+        const local=offset=>({angle:(source?.angle??0)+offset});
         switch(name){
           case 'beat': {
             const beat=Math.floor(time*2), n=beat%8, chord=chords[Math.floor(beat/8)%4];
@@ -578,7 +685,7 @@
           case 'bulbul':
             for(let j=0;j<3;j++){
               const call=wave(1480+j*140,'triangle');
-              send(call,t+j*.2,.155,.078,.026,1290,-.1);
+              send(call,t+j*.2,.155,.078,.026,1290,local(0));
               call.frequency.exponentialRampToValueAtTime(2370-j*120,t+j*.2+.073);
             }
             break;
@@ -586,17 +693,17 @@
             for(let i=0;i<12;i++)send(band(random(2700,4300),1.9),t+i*.13,.28,.057,.038,1650,.49);
             break;
           case 'cascade':
-            send(band(970,.55),t,4.2,.12,.74,720);
-            for(let i=0;i<12;i++)send(band(random(1600,3000),1.4),t+i*.24,.35,.093,.065,711);
+            send(band(970,.55),t,4.2,.12,.74,720,local(0));
+            for(let i=0;i<12;i++)send(band(random(1600,3000),1.4),t+i*.24,.35,.093,.065,711,local(random(-.22,.22)));
             break;
           case 'data':
             send(wave(93,'triangle'),t,2.5,.085,.31,57);
             for(let j=0;j<6;j++)send(band(3100+j*216,6),t+j*.074,.052,.061,.003,1430,random(-.8,.8));
             break;
           case 'rift':
-            send(band(156,.8),t,1.9,.29,.28,1900);
+            send(band(156,.8),t,1.9,.29,.28,1900,local(0));
             send(wave(62),t+.24,1.72,.19,.08,34);
-            send(wave(1440),t+.26,.72,.047,.012,383);
+            send(wave(1440),t+.26,.72,.047,.012,383,local(0));
             break;
           case 'probe':
             send(wave(178,'triangle'),t,2.88,.08,.74,92,-.89,true);
@@ -606,7 +713,7 @@
             for(const h of [230,460,690])send(wave(h,'triangle'),t,.74,.095,.09,h*.45,-.68,true);
             break;
           case 'air':
-            for(let i=0;i<7;i++)send(band(2100,2),t+i*.037,.058,.22,.004,640,i%2?.4:-.4);
+            for(let i=0;i<7;i++)send(band(2100,2),t+i*.037,.058,.22,.004,640,local(i%2?.27:-.27));
             break;
           case 'launch':
             for(const k of [1,2,4]){
@@ -623,11 +730,11 @@
             }
             break;
           case 'flame':
-            send(band(463,.72),t,1.35,.24,.19,1370,.19);
-            for(let i=0;i<8;i++)send(band(3900,1),t+random(.1,1),.05,.07,.004,2300,.23);
+            send(band(463,.72),t,1.35,.24,.19,1370,local(0));
+            for(let i=0;i<8;i++)send(band(3900,1),t+random(.1,1),.05,.07,.004,2300,local(.03));
             break;
           case 'plate': case 'lid': case 'ding':
-            for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,name==='lid'?.9:-.3);
+            for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,source||.63);
             break;
           case 'whistle':
             for(const h of [510,641]){
@@ -649,9 +756,10 @@
             for(let j=0;j<10;j++)send(band(random(2150,4600),1.2),t+random(0,1.97),.06,.047,.003,1430,random(-.64,.64));
             break;
           case 'door':
-            send(band(812,.71),t,3.97,.101,.51,293,.12);
-            send(wave(990),t,.34,.049,.01,990);
-            send(wave(742),t+.23,.57,.044,.01,742);
+            send(band(812,.71),t,3.97,.101,.51,293,local(.12));
+            send(band(286,2),t,.52,.083,.054,445,local(0));
+            send(wave(990),t,.34,.049,.01,990,local(0));
+            send(wave(742),t+.23,.57,.044,.01,742,local(0));
             break;
           case 'scan':send(wave(1720),t,.101,.035,.003,1720,.85);break;
         }

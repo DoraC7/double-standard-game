@@ -1,7 +1,9 @@
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
 export function startTaiwan(canvas, motion, market, camera, ready, ring) {
-  const poster=document.querySelector('.feature-poster');
-  const layer=document.createElement('canvas');
+  // A worker only needs the actor painter, not the page or camera.
+  const surface=()=>canvas?document.createElement('canvas'):new OffscreenCanvas(1,1);
+  const poster=canvas&&document.querySelector('.feature-poster');
+  const layer=canvas&&surface();
   const sphere=market&&marketSphere(canvas,camera);
   if(sphere)ready();
   let sector=0, paintedAngle=0, culled=false;
@@ -10,12 +12,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     return culled && Math.abs(d-2048*Math.round(d/2048))>510+margin;
   }
   const strip=sphere?document.createElement('canvas'):canvas;
-  const live=strip.getContext('2d',{alpha:false});
+  const live=strip?.getContext('2d',{alpha:false,willReadFrequently:!market});
   const campus=ring?.landmarks(live,true);
   const circuit=2208, origin=circuit/2-280;
-  const background=layer.getContext('2d',{alpha:false});
+  const background=layer?.getContext('2d',{alpha:false,willReadFrequently:!market});
   const {sin,cos,PI,floor}=Math, tau=2*PI;
-  let c,seed,t=0,frame=0,last=0,due=0,key='',bounce=-1;
+  let c,seed,t=0,frame=0,last=0,due=0,key='';
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   function box(x,y,w,h,color) { c.fillStyle=color;c.fillRect(x,y,w,h); }
   function oval(x,y,w,h,color,a=0) {
@@ -144,33 +146,45 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       oval(hx,hy,2.45,2.05,skin);
       if(grip||skip)path('#f9ca99',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
     }
-    const cy=shoulder-8;
-    oval(lean,cy,8,9,skin);
-    oval(lean-2,cy-3,8.7,7.3,hair);
-    oval(lean-6,cy+1,3,5,hair);
-    if(i%4===1)oval(lean-10,cy+1,4,7,hair,.45*sin(pace));
-    if(child&&i%3===0){
-      const cap=['#d94135','#1d75b4','#f99829'][Math.floor(i/3)%3];
-      oval(lean,cy-6,9,5,cap);box(lean,cy-5,13,2,cap);
-      path('#ffefd8aa',1,lean-3,cy-10,lean+1,cy-8,lean+1,cy-5);
-      oval(lean+5,cy-7,1.7,1.7,'#fff1dc');
-    }else if(i%5===3){
-      for(let j=-2;j<=2;j++)oval(lean+j*3.4,cy-9+j*j*.6,3,3.4,hair);
-    }else if(i%5===4){
-      oval(lean-7,cy-10,4.8,4,hair);
-      path('#f8a267',1.6,lean-10,cy-7,lean-5,cy-9);
-    }else path('#edc1a440',1.4,lean-7,cy-6,lean-2,cy-9,lean+4,cy-8);
-
-    oval(lean-2,cy+2,1.9,2.2,skin);
-    oval(lean+7,cy+3,1.65,1.3,skin);
-    path(hair,1.2,lean+3,cy-.8,lean+6,cy-1.2);
-    oval(lean+5,cy+1+(dribble?.85:0),1,1.35,'#302030');
-    path('#8e433d',1,lean+3,cy+5,lean+5,cy+5.6,lean+6,cy+5);
-    if(market&&i%4===2)path('#153046',1.15,lean-2,cy,lean+8,cy,lean+7,cy+3,lean+3,cy+3,lean+3,cy);
-    if(action==='vendor'){oval(lean,cy-5,9,4,'#fae2ba');box(lean-8,cy-6,16,2,'#d84a35');}
-    if(market)path('#ffba6588',1.4,lean+6,cy-7,lean+8,cy-3,lean+8,cy);
+    // Cache only rigid features. The ponytail, limbs, rope and ball retain
+    // their continuous phase, including at full zoom.
+    if(child){
+      if(i%4===1)oval(lean-10,shoulder-7,4,7,hair,.45*sin(pace));
+      const face=sprite('head'+i+action,96,96,()=>{
+        c.scale(3,3);head(16,24);
+      });
+      c.drawImage(face,lean-16,shoulder-24,32,32);
+    }else head(lean,shoulder);
     if(skip&&cos(pace)>=0)rope();
     c.restore();
+
+    function head(lean,shoulder){
+      const cy=shoulder-8;
+      oval(lean,cy,8,9,skin);
+      oval(lean-2,cy-3,8.7,7.3,hair);
+      oval(lean-6,cy+1,3,5,hair);
+      if(market&&i%4===1)oval(lean-10,cy+1,4,7,hair,.45*sin(pace));
+      if(child&&i%3===0){
+        const cap=['#d94135','#1d75b4','#f99829'][Math.floor(i/3)%3];
+        oval(lean,cy-6,9,5,cap);box(lean,cy-5,13,2,cap);
+        path('#ffefd8aa',1,lean-3,cy-10,lean+1,cy-8,lean+1,cy-5);
+        oval(lean+5,cy-7,1.7,1.7,'#fff1dc');
+      }else if(i%5===3){
+        for(let j=-2;j<=2;j++)oval(lean+j*3.4,cy-9+j*j*.6,3,3.4,hair);
+      }else if(i%5===4){
+        oval(lean-7,cy-10,4.8,4,hair);
+        path('#f8a267',1.6,lean-10,cy-7,lean-5,cy-9);
+      }else path('#edc1a440',1.4,lean-7,cy-6,lean-2,cy-9,lean+4,cy-8);
+
+      oval(lean-2,cy+2,1.9,2.2,skin);
+      oval(lean+7,cy+3,1.65,1.3,skin);
+      path(hair,1.2,lean+3,cy-.8,lean+6,cy-1.2);
+      oval(lean+5,cy+1+(dribble?.85:0),1,1.35,'#302030');
+      path('#8e433d',1,lean+3,cy+5,lean+5,cy+5.6,lean+6,cy+5);
+      if(market&&i%4===2)path('#153046',1.15,lean-2,cy,lean+8,cy,lean+7,cy+3,lean+3,cy+3,lean+3,cy);
+      if(action==='vendor'){oval(lean,cy-5,9,4,'#fae2ba');box(lean-8,cy-6,16,2,'#d84a35');}
+      if(market)path('#ffba6588',1.4,lean+6,cy-7,lean+8,cy-3,lean+8,cy);
+    }
   }
 
   function school() {
@@ -264,7 +278,6 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   function track(count,speed,y,size,offset,run,center,half){
     const gap=circuit/count;
     const scroll=t*speed, bias=run?offset*93-390:-370;
-    const margin=gap*.23+70; // surge plus the widest swinging limb
     // An integral number of runners around the ring keeps runner identities
     // and planted feet continuous when the camera passes the rear meridian.
     for(let i=0;i<count;i++){
@@ -272,13 +285,31 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const surge=run?gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed)):23*sin(t*.74+i*3);
       const distance=scroll+surge,raw=i*gap+bias+distance;
       const x=raw-circuit*Math.round((raw-center)/circuit);
-      if(Math.abs(x-center)>half+margin)continue;
+      if(Math.abs(x-center)>half+size*32)continue;
       const k=size*(1+.065*sin(seed)),stride=run?68+9*cos(seed*1.7):36+4*cos(seed);
       const pace=((distance/(k*stride)+id*.618)%1+1)*tau;
-      person(x,y+(run?2*sin(seed):i%3*4),k,id,pace,run?'run':'walk',1,stride);
+      if(run&&y===405)contacts.push([id,floor(2*pace/tau),x]);
+      if(run)person(x,y+2*sin(seed),k,id,pace,'run',1,stride);
+      else walker(x,y+i%3*4,k,id,pace,false,1,stride);
     }
   }
-  function playground(){
+  const stripActors=ring?.actorStrip('school');
+  let dirty=false,contacts=[],previousContacts=new Map();
+  function sounds(marks){
+    const next=new Map();
+    for(const [id,phase,x] of marks){
+      next.set(id,phase);
+      if(previousContacts.has(id)&&phase!==previousContacts.get(id)){
+        const angle=(x-280)*tau/circuit;
+        document.dispatchEvent(new CustomEvent(id==='ball'?'court-bounce':'court-step',
+          {detail:{angle,rope:id==='rope'}}));
+      }
+    }
+    previousContacts=next;
+  }
+  function playground(animated){
+    const partial=animated&&!dirty;
+    dirty=false;
     c=live;
     const view=camera(),k=scale*view[2];
     const center=280+view[0]*circuit/4,half=Math.max(ox,canvas.width-ox)/k;
@@ -286,6 +317,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     // of the previous frame cannot bleed into a tilted view.
     const top=oy-228*k+view[1]*canvas.height*.16*view[2];
     c.resetTransform();
+    // On a fixed camera only the flags, court and track can change.
+    // Clip at whole device pixels to avoid fractional stale edges.
+    if(partial){
+      c.save();c.beginPath();
+      c.rect(0,Math.floor(top+60*k),canvas.width,Math.ceil(362*k)+2);c.clip();
+    }
     box(0,0,canvas.width,canvas.height,'#31604a');
     box(0,0,canvas.width,Math.max(0,top),'#3184bc');
     ring.ringView(c,view,circuit,circuit/2,228,ox,oy,scale,()=>{
@@ -297,19 +334,28 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const x=near(280+q*circuit/4);
       if(Math.abs(x-center)<half+220)campus(q,x,229,.9,t);
     }
+    const strip=stripActors(c,frame,t,center,half,175,420,k,{key});
+    const marks=strip?strip.contacts:actors(c,t,center,half);
+    if(partial)c.restore();
+    sounds(marks.filter(([,phase,x])=>Math.abs(x-center)<half));
+  }
+  function actors(target,seconds,center,half){
+    c=target;t=seconds;contacts=[];
     track(26,24,251,.45,0,false,center,half);
-    const front=near(280);
+    const front=280-circuit*Math.round((280-center)/circuit);
     if(Math.abs(front-center)<half+245){
       c.save();c.translate(front-280,0);court();c.restore();
-    }else bounce=-1;
+    }
     track(13,113,347,1.05,2,true,center,half);
     track(10,156,405,1.38,3,true,center,half);
+    return contacts;
   }
   function court(){
     for(let i=0;i<3;i++){
       const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
       const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
       const angle=tau*Math.min(turns,beat);
+      if(i===0&&beat<turns)contacts.push(['rope',floor(beat+.75),98]);
       const wait=Math.min(beat-turns,turns+1.3+i*.54-beat);
       const rest=Math.max(0,Math.min(1,wait*2.8));
       person(98+i*45,295+i%2*8,.94,i+1,angle+.17*sin(angle),'skip',1,72,0,rest*rest*(3-2*rest));
@@ -331,10 +377,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     c.restore();
     person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(by-9-299)/1.15);
-    if(bounce!==floor(cycle)){
-      if(bounce>=0) document.dispatchEvent(new Event('court-bounce'));
-      bounce=floor(cycle);
-    }
+    contacts.push(['ball',floor(cycle),ballX]);
   }
 
   function lantern(x,y,r){
@@ -552,12 +595,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const action=umbrella?'umbrella':'walk';
     // Nearest pedestrians need the exact stance phase: quantising it slides
     // the planted shoe and separates the hand from the moving umbrella shaft.
-    if(!sphere||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
+    if((market&&!sphere)||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
     const id=i+(umbrella?101:0);
     let sheet=poses.get(id);
-    const n=24,w=40,h=82;
+    const n=24,w=market?40:48,h=82;
     if(!sheet){
-      sheet=document.createElement('canvas');
+      sheet=surface();
       sheet.width=w*n;sheet.height=h;
       sheet.done=new Set();
       poses.set(id,sheet);
@@ -565,7 +608,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const j=Math.round(pace/tau*n)%n;
     if(!sheet.done.has(j)){
       const dest=c;
-      c=sheet.getContext('2d');c.lineCap=c.lineJoin='round';
+      c=sheet.getContext('2d',{willReadFrequently:!market});c.lineCap=c.lineJoin='round';
       person(j*w+w/2,76,1,i,tau*j/n,action,1,stride);
       c=dest;sheet.done.add(j);
     }
@@ -576,9 +619,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   const sprites=new Map();
   function sprite(id,w,h,paintSprite){
     if(!sprites.has(id)){
-      const img=document.createElement('canvas');
+      const img=surface();
       img.width=w;img.height=h;
-      const dest=c;c=img.getContext('2d');c.lineCap='round';
+      const dest=c;c=img.getContext('2d',{willReadFrequently:!market});c.lineCap='round';
       paintSprite();c=dest;sprites.set(id,img);
     }
     return sprites.get(id);
@@ -740,7 +783,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   }
   let scale,ox,oy;
   function paint(animated=false){
-    if(!market)return playground();
+    if(!market)return playground(animated);
     c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,sphere?-240:0);
     c.setTransform(scale,0,0,scale,ox,oy);
     if(sphere){
@@ -768,7 +811,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
     layer.width=market?canvas.width:circuit;layer.height=market?canvas.height:1060;
     scale=Math.min(b.width/560,b.height/475)*d;
-    ox=(b.left+b.width/2)*d-280*scale;oy=(b.top+scrollY+b.height*.47)*d-228*scale;
+    // The ring camera subtracts its own focus. Only the flat market
+    // fallback needs a top-left origin instead of the poster centre.
+    ox=(b.left+b.width/2)*d;oy=(b.top+scrollY+b.height*.47)*d;
+    if(market){ox-=280*scale;oy-=228*scale}
     c=background;c.lineCap=c.lineJoin=live.lineCap=live.lineJoin='round';
     c.setTransform(scale,0,0,scale,ox,oy);seed=517;
     if(market){[yaw,pitch]=camera();night();}else{
@@ -777,6 +823,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     paint();
   }
+  if(!canvas)return actors;
   if(sphere){
     canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
     canvas.addEventListener('webglcontextrestored',()=>{sphere.init();buildSphere();paint();});
@@ -793,17 +840,19 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     night();
     paint();
   });
-  if(!market)document.addEventListener('lobby-view',()=>paint());
+  if(!market)document.addEventListener('lobby-view',()=>{if(frame)dirty=true;else paint()});
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){
-      t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(sphere?30:24));
+      t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(!market||sphere?30:24));
       if(!canvas.outOfView)paint(true);
-    }
+    }else if(dirty)paint();
     frame=requestAnimationFrame(tick);
   }
   function sync(){
-    cancelAnimationFrame(frame);last=due=0;
+    cancelAnimationFrame(frame);frame=last=due=0;previousContacts.clear();
+    if(!market)document.dispatchEvent(new Event('court-rest'));
+    if(dirty)paint();
     if(!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still'))
       frame=requestAnimationFrame(tick);
   }

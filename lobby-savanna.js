@@ -12,27 +12,55 @@
     return gradient;
   }
 
-  window.startSavanna = function(canvas, motion, camera, ring) {
-    const ctx = canvas.getContext('2d', {alpha:false});
+  const herd = [
+    ['buffalo', .533, .425, .245, -1],
+    ['elephant', .189, .57, .345, 1],
+    ['rhino', .815, .57, .31, -1],
+    ['leopard', .721, .738, .28, -1],
+    ['lion', .256, .767, .305, 1]
+  ];
+
+  globalThis.paintHerd=function(c,time,center,half,{width,height,left,top,w,compact}){
+    const x=u=>left+u*width, y=v=>top+v*height;
+    const near=px=>px-w*Math.round((px-center)/w);
+    const visible=(px,r)=>Math.abs(px-center)<half+r;
+    const contacts=[];
+    for(const [species,u,v,span,direction] of herd) {
+      const scale=min(width,height*1.37)*span/200;
+      const px=near(x(u)),inFrame=visible(px,scale*170);
+      if(!inFrame)continue;
+      c.save();
+      const pose=globalThis.savannaPose(species,time);
+      if(species==='elephant'||species==='rhino'){
+        const air=pose.feet.reduce((mask,foot,i)=>foot.up>.001?mask|(1<<i):mask,0);
+        contacts.push([species,air,px,scale*170]);
+      }
+      c.translate(px+direction*scale*(pose.offset-16),y(v));
+      c.scale(scale,scale);
+      oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
+      oval(c,0,2,82,9,'#4019227a');
+      oval(c,0,0,64,5,'#34171aaf');
+      c.scale(direction,1);
+      globalThis.drawSavannaAnimal(c,species,time,pose,compact);
+      c.restore();
+    }
+    return contacts;
+  };
+
+  globalThis.startSavanna = function(canvas, motion, camera, ring) {
+    const ctx = canvas.getContext('2d', {alpha:false,willReadFrequently:true});
     const cache = document.createElement('canvas');
-    const land = cache.getContext('2d', {alpha:false});
+    const land = cache.getContext('2d', {alpha:false,willReadFrequently:true});
     const poster = document.querySelector('.feature-poster');
     let w, h, left, top, width, height, sun, horizon, unit, seed;
     const bush=ring.landmarks(ctx,false);
-    let screenX,screenY,ratio,elephantVisible=false;
+    let screenX,screenY,ratio;
     let time = 0, previous = null, frame, layout;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const x = u => left + u * width;
     const y = v => top + v * height;
     const grass = [];
-    const herd = [
-      ['buffalo', .533, .425, .245, -1],
-      ['elephant', .189, .57, .345, 1],
-      ['rhino', .815, .57, .31, -1],
-      ['leopard', .721, .738, .28, -1],
-      ['lion', .256, .767, .305, 1]
-    ];
-
+    const stripActors=ring.actorStrip('savanna');
     function acacia(px, py, size, distant, preview) {
       const c = land;
       c.save();
@@ -75,7 +103,7 @@
           const dx = random()*46-23, rise = random()*13;
           const color = distant ? dark : rise > 11 ? '#977034' : rise > 7 ? '#625427' : '#393822';
           const rx=random()*7+2, ry=2+random()*3;
-          if (!preview || j%5===0) oval(c,end+dx,dy-rise+dx*dx*.009,rx,ry,color);
+          if (!preview || j%12===0) oval(c,end+dx,dy-rise+dx*dx*.009,rx,ry,color);
         }
       }
       c.restore();
@@ -115,7 +143,13 @@
       });
       for(let i=0;i<42;i++) {
         if (!preview && i%7===0) yield;
-        acacia(random()*w,horizon,unit*(.012+random()*.055),true,preview);
+        const tx=random()*w, size=unit*(.012+random()*.055);
+        if(preview){
+          // Advance the seeded stream as if the ten branches were complete.
+          for(let j=0;j<400;j++)random();
+          oval(c,tx,horizon-size*.63,size,size*.32,'#855440');
+          c.fillRect(tx-size*.06,horizon-size*.65,size*.12,size*.65);
+        }else acacia(tx,horizon,size,true,false);
       }
       c.fillStyle = vertical(horizon,y(1.18),'#ffc855','#db8a36','#b9612d','#623222','#312129','#171622');
       c.fillRect(0,horizon-1,w,h);
@@ -234,24 +268,32 @@
       }
     }
 
-    let lifted = 0;
-    function draw(full=false) {
+    let lifted = new Map(), dirty=false;
+    function draw(full=false,animated=false) {
+      const partial=compact&&animated&&!dirty;
+      dirty=false;
       const c=ctx;
       const view=camera(),scale=ratio*view[2];
       const center=x(.5)+view[0]*w/4,half=max(screenX,canvas.width/ratio-screenX)/view[2];
       const near=px=>px-w*Math.round((px-center)/w);
       const visible=(px,r)=>Math.abs(px-center)<half+r;
       const paint=callback=>ring.ringView(c,view,w,x(.5),y(.5),screenX*ratio,screenY*ratio,ratio,callback);
+      if(partial){
+        c.save();c.resetTransform();c.beginPath();
+        const bandY=screenY*ratio+view[1]*canvas.height*.16*view[2];
+        c.rect(0,Math.floor(bandY-height*.56*scale),canvas.width,Math.ceil(1.12*height*scale)+2);
+        c.clip();
+      }
       paint(()=>c.drawImage(cache,0,0,w+1,h));
       c.setTransform(scale,0,0,scale,screenX*ratio-center*scale,
         screenY*ratio-y(.5)*scale+view[1]*canvas.height*.16*view[2]);
       for(let q=1;q<4;q++){
         const px=near(x(.5)+w*q/4);
-        if(visible(px,unit))bush(q,px,horizon+height*.09,unit/335,time);
+        if(visible(px,unit*.56))bush(q,px,horizon+height*.09,unit/335,time);
       }
       for(let i=0;i<12;i++) {
         const px=near(i*.381*w+time*(2+i%4));
-        if(!visible(px,unit*.4))continue;
+        if(!visible(px,unit*.32))continue;
         const py=y(.12+.119*sin(8*i));
         for(let j=0;j<8;j++) {
           oval(c,px+unit*.031*j,py-unit*.008*sin(j+i),unit*.082,unit*(.007+.006*cos(j)),'#ffe3ba31');
@@ -259,6 +301,7 @@
       }
       for(let i=0;i<7;i++) {
         const px=near(x(.31)+time*unit*.047+i*unit*.046-25);
+        if(!visible(px,unit*.012))continue;
         const py=y(.087+.025*sin(i*7+time*.8)+.014*i);
         const wing=unit*.011;
         c.beginPath();
@@ -270,37 +313,33 @@
         c.stroke();
       }
       c.fillStyle='#fffbd8';
-      for(let j=0;j<22;j++) {
+      if(visible(near(sun),unit*.11))for(let j=0;j<22;j++) {
         c.fillRect(near(sun)+sin(j*51)*unit*.04,y(.37+.004*j),unit*.028*(1+sin(time*3+j)),1);
       }
-      for(const [species,u,v,span,direction] of herd) {
-        const scale=min(width,height*1.37)*span/200;
-        const px=near(x(u)),inFrame=visible(px,scale*170);
-        if(species==='elephant'){
-          if(elephantVisible&&!inFrame){
-            lifted=0;
-            document.dispatchEvent(new Event('savanna-rest'));
-          }
-          elephantVisible=inFrame;
+      const config={key:layout,width,height,left,top,w,compact};
+      // When the herd is behind us there is no bitmap to produce.
+      const nearby=visible(near(x(.5)),width*.8);
+      const strip=nearby&&stripActors(c,frame,time,center,half,y(.04),y(.88),scale,config);
+      const marks=strip?strip.contacts:globalThis.paintHerd(c,time,center,half,config);
+      const next=new Map();
+      for(const [species,air,px,r] of marks){
+        if(!visible(px,r))continue;
+        if(lifted.get(species)&~air){
+          const angle=(px-x(.5))*2*PI/w;
+          document.dispatchEvent(new CustomEvent('savanna-step',{detail:{species,angle}}));
         }
-        if(!inFrame)continue;
-        c.save();
-        const pose=window.savannaPose(species,time);
-        if (species==='elephant') {
-          const air=pose.feet.reduce((mask,foot,i)=>foot.up>.001 ? mask|(1<<i) : mask,0);
-          if (lifted & ~air) document.dispatchEvent(new Event('savanna-step'));
-          lifted=air;
-        }
-        c.translate(px+direction*scale*(pose.offset-16),y(v));
-        c.scale(scale,scale);
-        oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
-        oval(c,0,2,82,9,'#4019227a');
-        oval(c,0,0,64,5,'#34171aaf');
-        c.scale(direction,1);
-        window.drawSavannaAnimal(c,species,time,pose,compact);
-        c.restore();
+        next.set(species,air);
       }
-      if(!bands.length) return paint(()=>drawGrass(c,grass));
+      if(lifted.size&&!next.size)document.dispatchEvent(new Event('savanna-rest'));
+      lifted=next;
+      if(!bands.length){
+        for(const [px,py,size,color] of grass){
+          const gx=near(px);
+          if(visible(gx,size*2))tuft(c,gx,py,size,color,.24+.22*sin(2*time+px*.021));
+        }
+        if(partial)c.restore();
+        return;
+      }
       for(const band of bands) {
         if(full || band===bands[nextBand]) {
           band.brush.clearRect(0,band.top,w,band.height);
@@ -369,15 +408,16 @@
         previous=now;
         due+=1000/30;
         if(due<now) due=now+1000/30;
-        if(!canvas.outOfView)draw();
-      }
+        if(!canvas.outOfView)draw(false,true);
+      }else if(dirty)draw();
       frame=requestAnimationFrame(tick);
     }
-    document.addEventListener('lobby-view',()=>{if(!refining)draw(true)});
+    document.addEventListener('lobby-view',()=>{if(refining)return;if(frame)dirty=true;else draw(true)});
     function playback() {
       document.dispatchEvent(new Event('savanna-rest'));
       cancelAnimationFrame(frame);
-      previous=null;
+      frame=0;previous=null;lifted.clear();
+      if(dirty&&!refining)draw(true);
       if(!refining && !motion.matches && !document.hidden && !document.body.classList.contains('arcade-still')) frame=requestAnimationFrame(tick);
     }
     document.body.classList.add('world-rendered');

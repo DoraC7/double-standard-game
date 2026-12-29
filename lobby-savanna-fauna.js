@@ -21,7 +21,7 @@
     return t*t*(3-2*t);
   }
 
-  window.savannaPose = function(species,time) {
+  globalThis.savannaPose = function(species,time) {
     const [distance,duration,start,hold,rest,root,lift]=gait[species];
     const cycle=duration*2.2+hold+rest;
     const t=(time+cycle-start)%cycle;
@@ -47,7 +47,7 @@
   let coat;
   function leopardCoat() {
     if (coat) return coat;
-    coat=document.createElement('canvas');
+    coat=typeof document==='undefined'?new OffscreenCanvas(480,160):document.createElement('canvas');
     coat.width=120*4;
     coat.height=40*4;
     const g=coat.getContext('2d');
@@ -73,7 +73,7 @@
     return coat;
   }
 
-  window.drawSavannaAnimal = function (c, species, time = 0, pose=window.savannaPose(species,time), compact=false) {
+  globalThis.drawSavannaAnimal = function (c, species, time = 0, pose=globalThis.savannaPose(species,time), compact=false) {
     const ink = '#241619', light = '#ffd692', shade = '#27141b66', glint = '#ffcd885e';
     const {feet,root,reach}=pose;
     const beat=time*(1.12+root*.009)+root;
