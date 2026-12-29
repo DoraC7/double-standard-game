@@ -929,7 +929,7 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=7').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=8').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));

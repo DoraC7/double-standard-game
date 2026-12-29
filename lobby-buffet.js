@@ -408,7 +408,12 @@ export function live(a,q,t,left,right){
   a.ctx().translate(-inset,0);left+=inset;right+=inset;
   const {oval,path,glow,person}=a;
   const g=service(q,t),{u,x,chef,toolX,toolY}=g;
-  if(right>100&&left<390)person(chef,380,1,'#fff5de',q+1,t,'chef');
+  if(right>100&&left<390){
+    const check=ease((u-5.5)/.33)-ease((u-6.4)/.52);
+    const aim=Math.tanh((toolX-chef)/42);
+    person(chef,380,1,'#fff5de',q+1,t,{chef:true,look:aim+(1-aim)*check,
+      down:(1-check)*Math.min(2,(toolY-245)/40),nod:Math.sin(Math.PI*ease((u-5.87)/.56))});
+  }
   counters[q](0,300);
   if(left<215)hatch(a,q,g);
   if(right>190&&left<340&&!q){

@@ -169,7 +169,7 @@ export function live(a,q,t,left=0,right=640){
     const distance=((lead-q*640-300+1280)%2560+2560)%2560-1280;
     const wave=Math.max(0,Math.min(1,(distance+300)/192,(984-distance)/183));
     if(!q){
-      person(543,433,.89,'#eda63c',2,t,{free:1,look:Math.tanh(distance/190),down:-.4});
+      person(543,433,.89,'#eda63c',2,t,{free:1,look:wave*Math.tanh((distance-243)/190),down:-.4});
       const angle=.2+wave*(2.34+.22*sin(t*4.8));
       const wristRoll=wave*.37*sin(t*4.8-.8);
       const sx=557,sy=344+sin(t*3.3+2);
@@ -179,16 +179,31 @@ export function live(a,q,t,left=0,right=640){
         for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
         path('#bd734d',[3,0,8,5],3.6);
       });
-      person(491,435,.79,'#2f8c9e',0,t,'',true);
+      const gaze=Math.tanh((distance-190)/190);
+      person(491,435,.79,'#2f8c9e',0,t,{look:-gaze*wave,down:-1.4*wave,nod:.55*wave*Math.sin(t*1.4)},true);
     }else{
-      const focus=Math.max(0,Math.min(1,(distance+135)/110,(780-distance)/120));
-      person(428,435,1.04,'#aa4960',3,t+.6,{free:-1,look:-.95,down:1-focus});
-      const hx=396+22*focus,hy=359-54*focus;
+      // Train-relative exposure, then lower the camera to review.
+      const ramp=(lo,width)=>{
+        const v=Math.max(0,Math.min(1,(distance-lo)/width));
+        return v*v*(3-2*v);
+      };
+      const focus=ramp(-102,139)-ramp(524,139);
+      const review=ramp(537,137)-ramp(872,107);
+      const pan=focus*Math.tanh((distance-210)/196);
+      const shutter=Math.max(0,1-Math.abs(distance-130)/12);
+      const hx=410+14*focus+5*pan+14*review,hy=361-56*focus-24*review;
+      person(428,435,1.04,'#aa4960',3,t+.6,{free:'both',look:pan-.58*review,
+        down:2*review,squint:.7*shutter,nod:review});
       path('#493642',[425,323,hx-7,hy,hx+6,hy,434,324],1.8);
-      a.reach(411,331,hx,hy,22,'#aa4960','#f9bc93',-1);
-      box('#231e32',hx-12,hy-10,22,14,3);oval('#75b0d3',hx-7,hy-4,5);
+      for(const side of [-1,1]){
+        a.forward(428+side*16.64,331+1.56*sin((t+.6)*3.3+3),hx+side*10,hy+2,23,'#aa4960','#f9bc93');
+      }
+      box('#231e32',hx-13,hy-10,26,16,3);oval('#75b0d3',hx-3,hy-3,6);
+      oval('#2b4261',hx-3,hy-3,4);oval('#d4faff',hx-4,hy-5,1.6);
       box('#576672',hx-5,hy-13,9,4,1);
-      a.fingers(hx+5,hy,.08,'#f9bc93');
+      oval(shutter?'#ff653f':'#562f30',hx+7,hy-7,1.6);
+      for(const side of [-1,1])a.fingers(hx+side*11,hy+1,0,'#f9bc93',side);
+      path('#f9bc93',[hx+12,hy-1,hx+10,hy-10+2*shutter,hx+7,hy-11+2*shutter],3);
       box('#214b4e',466,393,33,39,5);
       for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}
       box('#3b2531',471,366,23,4);

@@ -253,11 +253,19 @@ export function startHackathon(canvas,motion,camera){
     const skin=['#e9a47c','#bb705b','#905446','#ffd1a2'][id%4];
     const hair=['#131127','#342032','#171832','#512b39'][id%4];
     const phase=id*3.72+t*(1.7+rnd(id)*.85);
-    const lean=2.4*sin(phase*.6),beat=submitted>=0?0:sin(phase*6);
-    const cheer=max(0,1-abs(submitted-.6)/.65,1-abs(t%42-37-rnd(id)*.8)/.68);
-    const worry=id%8===urgent&&failed(t%42);
-    const point=max(0,sin(phase*.58)-.72)*3.5;
-    const reach=max(cheer,point);
+    const s=t%42,delay=.08+.32*rnd(id+17);
+    const rise=v=>{v=min(1,max(0,v));return v*v*(3-2*v)};
+    const windowAt=(v,d)=>rise(v/.32)-rise((v-d)/.46);
+    // The error is shared, but teammates notice and react in succession.
+    const timeToReact=(s<15?s-2:s-26)-delay;
+    const stress=id%8===urgent?windowAt(timeToReact,s<15?1.4:1.84):0;
+    const worry=stress>.38;
+    const cheer=max(windowAt(submitted-delay,.61),windowAt(s-36.46-delay*2,.7));
+    const rest=rise(submitted/.49)*(1-rise((s-41.28)/.72));
+    const point=max(0,sin(phase*.58)-.72)*3.5*(1-rest)*(1-stress)*(1-cheer);
+    const lean=2.4*sin(phase*.6)-3*rest+2*stress;
+    const typing=(1-rest)*(1-cheer);
+    const beat=typing*sin(phase*6);
     stamp('body'+id,-29,-42,46,74,()=>{
       // Chair shell and hoodie.
       box(-11,3,5,26,ink);box(-22,27,32,3,ink);
@@ -277,7 +285,7 @@ export function startHackathon(canvas,motion,camera){
     });
     // Head, fringe and reflected light from the monitor.
     c.save();c.translate(lean+2,-43+sin(phase)*1.3);
-    c.rotate(.13+.08*sin(phase*.8)-.23*point-.32*cheer+(worry?.35:0));
+    c.rotate(.13+.08*sin(phase*.8)-.23*point-.32*cheer+stress*.35-.19*rest);
     stamp('head'+id,-22,-20,44,40,()=>{
       if(id%5===0)dot(-8,-11,6,6,hair);
       if(id%3===1)dot(-11,3,7,13,hair,.38);
@@ -315,14 +323,21 @@ export function startHackathon(canvas,motion,camera){
     c.restore();
     // Two arms type out of phase; one hand occasionally leaves the keys.
     for(let j=0;j<2;j++){
-      const hx=worry&&j?13+lean:28+5*j+2*sin(phase*3+j*2)-(j?11:27)*cheer;
-      const hy=worry&&j?-46:-4-(j?point*19*(1-cheer):0)-cheer*(j?56:65)+beat*(j?1.8:-1.8)*(1-reach);
-      const ex=9+lean+cheer*6,ey=-6-8*point-cheer*29;
+      const raised=j?stress:0;
+      const hx=26+4*j+1.45*sin(phase*3+j*2)*typing-12*rest;
+      const hy=-4-j*point*19+beat*(j?1.8:-1.8)*(1-point)-rest*2;
+      const wx=hx+(13+lean-hx)*raised+((j?20:-3)-hx)*cheer;
+      const wy=hy+(-45-hy)*raised+((j?-54:-60)-hy)*cheer;
+      // Reserve depth towards the keyboard; the projected elbow stays low.
+      const dx=wx+4-lean,dy=wy+24,d2=dx*dx+dy*dy;
+      const depth=min(256,max(0,44*44-d2));
+      const bend=Math.sqrt(max(0,484-(d2+depth)*.25)/((d2+depth)*(dx*dx+depth)||1));
+      const ex=wx-dx*.5-bend*dx*dy,ey=wy-dy*.5+bend*(dx*dx+depth);
       line(j?shirt:'#242546',9,-4+lean,-24,ex,ey);
-      line(skin,5,ex,ey,hx,hy);
-      line('#ffe5b8',1,ex,ey-2,hx,hy-2);
-      dot(hx,hy,4,2.8,skin);
-      if(j)line(skin,2,hx+1,hy-1,hx+5+4*point,hy+1-point*4);
+      line(skin,5,ex,ey,wx,wy);
+      line('#ffe5b8',1,ex,ey-2,wx,wy-2);
+      dot(wx,wy,4,2.8,skin);
+      if(j)line(skin,2,wx+1,wy-1,wx+3+6*point,wy+1-point*4);
     }
     c.restore();
   }

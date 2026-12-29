@@ -148,10 +148,11 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,l
     const across=ramp(8.15,.75)-ramp(13.94,.75);
     const middle=out-across,angle=-.84+.84*(out+across);
     const mx=178+23*(out+across),my=332+17*middle;
+    const glance=ramp(6.43,.52)-ramp(8.7,.71)+ramp(13.61,.44)-ramp(15.38,.6);
     const leftGrip=1-ramp(7.88,.27)+ramp(14.4,.27);
     const rightGrip=ramp(7.32,.36)-ramp(14.74,.3);
-    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.98,down:1.7*middle});
-    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.98,down:1.7*middle},true);
+    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.1+.9*glance,down:1.7*middle-.9*(1-glance),nod:Math.sin(Math.PI*ramp(8.44,.53))});
+    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.1+.9*glance,down:1.7*middle-.9*(1-glance),nod:Math.sin(Math.PI*ramp(7.02,.46))},true);
     for(const side of [-1,1]){
       const grip=side<0?leftGrip:rightGrip,dy=side*6*middle;
       const x=mx-dy*Math.sin(angle),y=my+dy*Math.cos(angle);
@@ -183,15 +184,21 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,fingers},q,t,l
     text('#ffe079','▶',456,row,17);
     box('#231933',178,331,282,12,4);box('#55deb2',202,331,104,3);
     const press=fade((u-9.64)/.46)-fade((u-10.26)/.39);
-    person(399,414,1.05,'#7f82de',3,t,{free:1,look:.95,down:-.7},true);
+    person(399,414,1.05,'#7f82de',3,t,{free:1,look:.95,down:-.7+2.45*press,nod:.55*press},true);
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
     reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',1);
     text('#ffedc0',select>.8?'已加入待唱':'選擇下一首',245,316,14);
   }else if(q===2){
-    person(199,405,.96,'#68bcdc',3,t+.3,'sit');
-    person(367,406,.92,'#fed265',2,t+.8,'sit',true);
-    person(489,413,1.05,'#4b94db',0,t+.4,'wave',true);
+    // Acknowledge the queue change on the opposite side of the same room.
+    const queued=fade((u-10.32)/.34)-fade((u-15.25)/.55);
+    const wave=fade((u-10.76)/.54)-fade((u-12.32)/.62);
+    const listen=fade((u-10.54)/.5)-fade((u-13.1)/.69);
+    const c=ctx();c.save();c.globalAlpha=queued;
+    box('#0f1538',213,236,214,32,7);text('#ffe285','已點播  •  橘子汽水',320,252,15);c.restore();
+    person(199,405,.96,'#68bcdc',3,t+.3,{seated:true,look:listen,down:-1.3*queued,nod:Math.sin(Math.PI*fade((u-12)/.55))});
+    person(367,406,.92,'#fed265',2,t+.8,{seated:true,look:1-2*listen,down:-.8*listen,nod:Math.sin(Math.PI*fade((u-11.6)/.66))},true);
+    person(489,413,1.05,'#4b94db',0,t+.4,{signal:wave,look:.3+.7*wave,down:-1.5*queued},true);
     oval('#322843',282,410,55,11);box('#302144',277,407,10,37);
     box('#db5b84',260,389,42,18,4);
     for(let j=0;j<8;j++)oval('#ffebae',265+j*4.5,389+3*Math.sin(j),5);

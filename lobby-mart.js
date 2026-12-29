@@ -56,6 +56,69 @@ export function back(a,q){
   box('#137f72',0,114,640,12);box('#f5eed8',0,126,640,36);box('#ff813b',0,162,640,7);
   text('#154c52',['日夜便利店    24 H','現 煮 咖 啡','關 東 煮','冷 藏 飲 品'][q],320,144,23);
 }
+const smooth=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+function coffee(a,t,u){
+  const {box,path,oval,text,person,forward,fingers,at,grad,ctx}=a;
+  const step=(start,d)=>smooth((u-start)/d);
+  const nod=(start,d)=>Math.sin(Math.PI*step(start,d));
+  const fill=step(1.16,2.65),pour=step(1.12,.16)-step(3.72,.16);
+  const push=step(4.55,1.8),accept=step(6.55,.63),lift=step(7.23,.65);
+  const sip=step(8.22,.58)-step(9.44,.58),exit=step(10.56,2.85);
+  const arrive=step(1.25,3.14),stride=278*(1-arrive+exit);
+  const guest=435+stride,bob=2.2*Math.sin(stride/28*Math.PI)**2;
+  const clerk=273+83*(push-step(7.49,2.03));
+  const fetch=step(.12,.78),release=step(6.38,.49);
+  // The cup is below the counter at the cycle boundary. It rests on
+  // the shelf throughout the change of grip, then follows the guest.
+  const turn=step(10.04,.7);
+  const x=244+139*push+26*lift+4*sip+40*turn+stride*lift;
+  const y=335-29*fetch-5*Math.sin(Math.PI*push)+21*lift-19*sip-bob*lift;
+  const tilt=.39*sip;
+  const barX=x-10,barY=y+1;
+  const ax=(1-release)*barX+release*(clerk-26);
+  const ay=(1-release)*barY+release*343-9*Math.sin(Math.PI*release);
+  const gx=guest-16,gy=322-bob;
+  const handX=(guest-26)*(1-accept)+(x+10*Math.cos(tilt))*accept;
+  const handY=(350-bob)*(1-accept)+(y+10*Math.sin(tilt))*accept-6*Math.sin(Math.PI*accept);
+  person(clerk,404,1,'#178775',2,t,{clerk:true,free:-1,look:push-release-.7*(1-push)+.95*release,down:1.7*(1-push),nod:nod(6.6,.58)});
+  box(grad(316,96,'#d8c7a7','#927456','#493735'),75,316,325,96,4);
+  for(let i=0;i<19;i++)box('#422b293d',86+17*i,328,3,80);
+  box('#2c3839',66,317,342,9,3);box('#eee5ce',66,317,342,3);
+  box('#13695a',132,344,214,42,5);text('#fff4c1','現磨拿鐵   $ 45',239,365,18);
+  box('#273946',110,211,149,106,5);box('#0e1d28',193,254,67,60);
+  box('#b5c5c8',111,242,157,14,3);box('#0c2230',133,219,107,19,3);
+  text('#9affdb',u<1?'READY':u<4?'BREW':u<7.25?'PICK UP':'READY',185,229,12);
+  for(let i=0;i<9;i++)box('#647681',122+i*6,269,3,26,1);
+  for(const x of [149,172,195])oval(x===172&&pour?'#f8b739':'#a7d7cb',x,248,4,4);
+  box('#6b777a',236,255,16,12,2);box('#bbcacf',220,314,48,3);
+  if(pour>0)path('#ae693e',[244,267,244+Math.sin(t*22)*.5,267+31*pour],3);
+  const c=ctx();c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
+  forward(clerk-16,304+1.5*Math.sin(3.3*t+2),ax,ay,23,'#178775','#bd734d');
+  c.restore();
+  // The customer's near hand meets the opposite side of the sleeve.
+  person(guest,422-bob,1,'#e5af53',0,t,{free:1,look:1-.65*sip,down:1.7*(arrive-lift),nod:nod(7.46,.51),
+    walk:stride,pace:smooth(stride/15),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
+  forward(gx,gy+1.5*Math.sin(3.3*t),handX,handY,23,'#e5af53','#edaa7d');
+  c.save();
+  if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
+  at(x,y,1,()=>{
+    c.rotate(tilt);
+    path('#fff7df',[-12,-11,12,-11,9,11,-9,11]);
+    box('#147962',-11,-5,22,12,1);oval('#ffd381',0,0,3.6,4.5,.45);
+    oval('#fdf8dd',0,-11,13,3.7);
+    oval(fill>.03?'#a25b32':'#bfb4a1',0,-11,10.5,2.5);
+    if(fill>.8)oval('#f8d9a1',0,-11,8,1.6);
+  });
+  if(ay<322)fingers(ax,ay,.12,'#bd734d');
+  c.restore();
+  fingers(handX,handY,tilt,'#edaa7d',-1);
+  if(fill>.2&&sip<.2)for(let i=0;i<3;i++){
+    const f=(t*.88+i/3)%1;
+    c.save();c.globalAlpha=(1-f)*fill*(1-Math.min(1,sip*5));
+    path('#fff8ed99',[x-6+6*i,y-14-f*20,x-4+6*i,y-20-f*20,x-6+6*i,y-25-f*20],1.4);
+    c.restore();
+  }
+}
 export function live(a,q,t,left=0,right=640){
   const {box,grad,text,path,oval,glow,person,ctx,at}=a;
   const u=t%14,v=u%7,open=Math.min(1,Math.max(0,(v-1.2)*1.7),Math.max(0,(5.3-v)*1.75));
@@ -156,6 +219,7 @@ export function live(a,q,t,left=0,right=640){
           arm(-16,-99,-25-5*swing,-58-3*swing*swing,22,true);
           palm(-25-5*swing,-58-3*swing*swing,-1,0,'#f6ad74');
           path('#986023',[0,-106,1,-52],2);
+          c.save();c.translate(0,4*sin(PI*ease((u-6.96)/.51)));
           oval('#f6ad74',0,-125,16,19);
           oval('#264154',0,-134,22,18);
           path('#72adbd',[-17,-143,-7,-149,4,-150,15,-146],2.5);
@@ -174,6 +238,7 @@ export function live(a,q,t,left=0,right=640){
             oval('#d4faffb8',-8+j*10-turn*10,-133+fall*9,.8,1.4);
           }
           path('#994632',[1-6*turn,-118,6-9*turn,-117,10-10*turn,-119],1.6);
+          c.restore();
           path('#e58f16',[-18,-112,1,-97,18,-112],4);
           box('#fff6c5',7,-87,12,3);
           for(let i=0;i<5;i++)oval('#ecfbffb3',-15+7*i,-141+i%3*5,1,2);
@@ -212,12 +277,15 @@ export function live(a,q,t,left=0,right=640){
     }
 
     // The next parcel is lifted from below the shelf, behind the fascia.
-    person(530,404,1,'#1c9182',3,t,{free:-1,look:-1,down:1.6*(1-release),clerk:true});
+    person(530,404,1,'#1c9182',3,t,{free:-1,look:-1,down:1.6*(1-release),nod:sin(PI*ease((u-6.61)/.55)),clerk:true});
     box('#e2e9ec',485,364,120,65,4);box('#167665',485,374,120,38);
     text('#fff9e2','取 貨',545,393,18);
     box('#243448',477,358,135,9,3);
     box('#344057',561,320,40,38,4);
-    box('#8efad0',565,325,32,19);text('#184355','OK',581,335,10);
+    const scanned=u>=5.05&&u<7.95;
+    box(scanned?'#8efad0':'#263747',565,325,32,19);
+    text(scanned?'#184355':'#e3f9f5',scanned?'OK':'···',581,335,10);
+    if(Math.abs(u-5.05)<.13)path('#ff3838',[563,332,501,339,522,341],1.5);
     function parcel(x,y,size){
       at(x,y,size,()=>{
         c.translate(-7,0);c.rotate(.09*swing*lower);c.translate(7,0);
@@ -252,26 +320,24 @@ export function live(a,q,t,left=0,right=640){
     box('#cf4243',591,379,48,47,6);
     for(let i=0;i<6;i++)box('#fa8b57',590,379+i*7,50,4,2);
     box('#20273b',276,169,88,24,3);text('#ffcc68','23 : 48',320,181,16);
-  }else if(q!==3){
-    person(275,392,.98,'#42a589',2,t,'point');
-    person(510,437,1.12,'#e5af53',0,t,'',true);
+  }else if(q===1){
+    coffee(a,t,u);
+  }else if(q===2){
+    const explain=smooth((u-2)/.7)-smooth((u-4.15)/.67);
+    person(275,392,.98,'#42a589',2,t,{point:explain,look:1,down:1.6*explain,clerk:true});
+    person(510,437,1.12,'#e5af53',0,t,{look:.94,down:1.7*explain,nod:sin(PI*smooth((u-4)/.75))},true);
     box(grad(309,108,'#fff2c6','#c8c5a2','#277c72'),61,309,385,107,7);
-    if(q===2){
-      for(let i=0;i<8;i++){
-        const x=110+i%4*75,y=312+Math.floor(i/4)*28;
-        box('#57575b',x,y,73,27);box('#9f5024',x+2,y+2,69,22);
-        for(let j=0;j<4;j++)oval(j%2?'#f4c064':'#fff3cb',x+12+j*16,y+13,8,7);
-      }
-      for(let i=0;i<9;i++)oval('#fffefa31',185+sin(i*5+t)*55,311-((i*.37+t*.5)%1)*82,8,13);
-    }else{
-      box('#243a4b',99,237,119,96,5);box('#121d2d',108,248,101,63);
-      box('#ffdb91',143,286,31,25,3);box('#9f5e31',155,261,4,25*((t*.6)%1));
-      box('#11192f',328,276,90,53,8);text('#65f6ba',u<11?'$ 45':'$ 85',373,301,19);
+    for(let i=0;i<8;i++){
+      const x=110+i%4*75,y=312+Math.floor(i/4)*28;
+      box('#57575b',x,y,73,27);box('#9f5024',x+2,y+2,69,22);
+      for(let j=0;j<4;j++)oval(j%2?'#f4c064':'#fff3cb',x+12+j*16,y+13,8,7);
     }
-    text('#fffadc',q===1?'現磨拿鐵':'熱呼呼 ‧ 每串 $15',241,389,20);
+    for(let i=0;i<9;i++)oval('#fffefa31',185+sin(i*5+t)*55,311-((i*.37+t*.5)%1)*82,8,13);
+    text('#fffadc','熱呼呼 ‧ 每串 $15',241,389,20);
   }else{
     for(let j=0;j<4;j++)glow('#80fffa30',137*j+94,242,68);
-    person(180,416,1.1,'#ffc551',1,t,'point');
-    person(427,414,1.17,'#ac719e',3,t,'',true);
+    const choose=smooth((u-6.12)/.62)-smooth((u-8.67)/.78);
+    person(180,416,1.1,'#ffc551',1,t,{point:choose,look:1,down:.7-choose});
+    person(427,414,1.17,'#ac719e',3,t,{look:1,down:1.3-2.1*choose,nod:sin(PI*smooth((u-8.1)/.82))},true);
   }
 }
