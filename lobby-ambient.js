@@ -50,7 +50,24 @@
         level.gain.setTargetAtTime(gain,ctx.currentTime,.055);
       }
     }
+    // Recompute only the remaining pass when the listener turns.
+    const vehicles=new Map();
+    function steer(node,{side,at,duration}){
+      const now=ctx.currentTime, end=at+duration;
+      if(now>=end)return;
+      const start=Math.max(at,now);
+      const pan=node.pan;
+      const angle=Math.asin(side);
+      const value=t=>Math.sin(angle*(1-2*(t-at)/duration)-bearing());
+      pan.cancelScheduledValues(now);
+      pan.setValueAtTime(value(start),start);
+      for(let i=1;i<=6;i++){
+        const t=start+(end-start)*i/6;
+        pan.linearRampToValueAtTime(value(t),t);
+      }
+    }
     function orient(){
+      for(const [node,path] of vehicles)steer(node,path);
       for(const [node,info] of emitters)position(node,info,false);
     }
     function place(node,side,source){
@@ -67,7 +84,7 @@
     releaseScene=()=>{
       document.removeEventListener('lobby-view',orient);
       document.removeEventListener('market-camera',orient);
-      emitters.clear();
+      emitters.clear();vehicles.clear();
     };
 
     // Share one noise buffer across resonators.
@@ -131,9 +148,10 @@
       if (pan && ctx.createStereoPanner) {
         const position = ctx.createStereoPanner();
         if(passing){
-          const start=pan*Math.cos(bearing());
-          position.pan.setValueAtTime(start,at);
-          position.pan.linearRampToValueAtTime(-start,at+duration);
+          const path={side:pan,at,duration};
+          vehicles.set(position,path);
+          steer(position,path);
+          (source.noise||source).addEventListener('ended',()=>vehicles.delete(position),{once:true});
         }
         gain.connect(position);
         const out=passing?position:place(position,pan,source.noise||source);
@@ -391,41 +409,6 @@
       document.addEventListener('pond-contact', pondListener);
     }
 
-    // Distant conversational walla: overlapping voiced syllables, no words.
-    const vowels = [[730,1090],[310,2110],[530,1840],[430,870],[360,1090]];
-    function chatter(at, pitch, pan) {
-      const voice = wave(pitch,'sawtooth');
-      const speaker=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();
-      const out=speaker.pan?place(speaker,pan,voice):speaker;
-      out.connect(foreground);
-      const filters = [0,1].map(i=>{
-        const filter=ctx.createBiquadFilter(), gain=ctx.createGain();
-        filter.type='bandpass';
-        filter.Q.value=5+i*2;
-        gain.gain.value=0;
-        voice.connect(filter).connect(gain).connect(speaker);
-        return {filter,gain};
-      });
-      let start=at;
-      const count=Math.floor(random(5,10));
-      for(let j=0;j<count;j++) {
-        const formants=vowels[Math.floor(random(0,vowels.length))];
-        const length=random(.095,.25);
-        const fundamental=pitch*random(.91,1.18);
-        voice.frequency.setValueAtTime(fundamental,start);
-        voice.frequency.linearRampToValueAtTime(fundamental*(j===count-1?.79:random(.92,1.12)),start+length);
-        filters.forEach(({filter,gain},i)=>{
-          filter.frequency.linearRampToValueAtTime(formants[i],start+.024);
-          gain.gain.setValueAtTime(0,start);
-          gain.gain.linearRampToValueAtTime(random(.14,.25),start+length*.29);
-          gain.gain.linearRampToValueAtTime(0,start+length);
-        });
-        start+=length+random(.005,.052);
-      }
-      voice.start(at);
-      voice.stop(start);
-    }
-
     function vegas() {
       atmosphere(182,720,.127,.135,1.08); // distant boulevard
       let passing = [];
@@ -543,8 +526,6 @@
         document.removeEventListener('court-rest',rest);
       };
       repeat(3.4,6.8,t=>{
-        chatter(t,random(235,305),-.42);
-        chatter(t+.68,random(211,254),.38);
         if(Math.random()<.6) birds(t+1.4,1560,.6);
       });
     }
@@ -598,7 +579,12 @@
         return level.gain;
       }
       const rumble=wash(175,.59,0),foam=wash(1030,.56,.83),shingle=wash(2450,.82,1.67);
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)');
       function tide(){
+        if(reduced.matches||document.body.classList.contains('arcade-still')){
+          for(const gain of [rumble,foam,shingle])gain.setTargetAtTime(0,ctx.currentTime,.09);
+          return;
+        }
         const {phase:p=.16,strength:s=1}=sceneCanvas?.swash||{};
         const run=Math.sin(Math.PI*Math.min(1,p/.62))**2;
         const drain=Math.sin(Math.PI*Math.max(0,(p-.31)/.69))**2;
@@ -607,10 +593,17 @@
         foam.setTargetAtTime(.018+.15*s*run+.079*drain,now,.09);
         shingle.setTargetAtTime(.058*s*drain,now,.14);
       }
+      const observer=new MutationObserver(tide);
+      observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+      reduced.addEventListener('change',tide);
       tide();
       document.addEventListener('coast-wash',tide);
       const release=releaseScene;
-      releaseScene=()=>{release();document.removeEventListener('coast-wash',tide)};
+      releaseScene=()=>{
+        release();observer.disconnect();
+        reduced.removeEventListener('change',tide);
+        document.removeEventListener('coast-wash',tide);
+      };
       repeat(10,19,t=>{
         const side=random(-.72,.65);
         for(const delay of [0,.41]){
