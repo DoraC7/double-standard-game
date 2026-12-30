@@ -446,10 +446,6 @@
       };
 
       repeat(3.8, 6.4, t => {
-        const side=Math.random()<.5 ? -.56 : .56;
-        chatter(t,random(105,142),side);
-        chatter(t+random(.52,1.3),random(174,223),side*.64);
-        chatter(t+random(1.3,2.1),random(120,173),-side);
         t+=random(.3,1.6);
         if (Math.random() < .45) {
           // Metallic tokens at the entrance, with inharmonic overtones.
