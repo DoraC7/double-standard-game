@@ -2441,12 +2441,12 @@ vec2 vegasWalker(float z,float side,float t){
 // A planted foot cancels the body's forward travel. In the second
 // half-cycle it catches up by one full stride with zero endpoint velocity.
 vec2 vegasStep(float t,float side,float seed,float leg){
-  float period=6.2831853/(4.1+.59*seed);
+  float period=6.2831853/(5.05+.85*seed);
   float u=fract(t/period+seed+(leg<0.?.5:0.));
-  float swing=max(0.,2.*u-1.);
-  float z=vegasSpeed(side)*period*(.25-u+smoothstep(0.,1.,swing));
+  float swing=max(0.,(u-.57)/.43);
+  float z=vegasSpeed(side)*period*(.285-u+smoothstep(0.,1.,swing));
   float lift=4.*swing*(1.-swing);
-  return vec2(z,lift*lift);
+  return vec2(z,lift*lift*(1.38-.76*swing));
 }
 vec2 vegasDropOff(float inner,float entrance,float index){
   return vec2(inner-.43-.34*index,entrance+.84-.61*index);
@@ -2475,15 +2475,19 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   vec2 p=vec2(dot(ray.xz*d-delta,right),eye.y+ray.y*d-.17)/scale;
   if(abs(p.x)>.59||p.y<-.17||p.y>1.46)return;
   float aa=clamp(d/uSize.y*1.08,.011,.05);
-  float phase=t*(4.1+.59*seed)+seed*6.2831853;
-  float stride=moving?cos(phase):0.;
+  float phase=t*(5.05+.85*seed)+seed*6.2831853;
+  float stride=moving?cos(phase-.17):0.;
   float rest=moving?0.:seed-.5;
   float facing=foot.x<0.?1.:-1.;
-  float bob=.024*stride*stride;
-  float lean=.027*stride+rest*.078;
+  float idle=sin(t*(.83+.38*seed)+seed*13.);
+  float bob=moving?.015*cos(2.*phase-.57):.005*idle;
+  float lean=moving?.018*sin(phase):rest*.078+.021*idle;
   vec2 hip=vec2(lean,.63-bob);
   vec2 neck=vec2(lean*.54-rest*.042,1.10-bob);
   vec2 projection=vec2(right.y,-normal.y*ray.y/max(.001,dot(ray.xz,normal)));
+  float profile=moving?abs(right.y):0.;
+  float breadth=1.-.78*profile;
+  float forward=right.y*facing;
   float frontHand=0.,bag=0.;
   float leg=0.,arm=0.,shoe=0.,hands=0.,sleeve=0.,crease=0.,forearm=0.;
   for(int i=0;i<2;i++){
@@ -2493,19 +2497,22 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     // height. Lift the returning shoe and bend that knee ahead of the hip.
     vec2 stepPose=moving?vegasStep(t,foot.x,seed,s):vec2(rest*s*.17,0.);
     float swing=stepPose.y;
-    vec2 ankle=vec2(s*(.068+abs(rest)*.044),.048+.102*swing)+projection*(stepPose.x/scale);
-    vec2 knee=mix(ankle,hip,.5)+vec2(s*.025,.016)+projection*(swing*facing*.119);
-    leg=max(leg,vegasLimb(p,hip+vec2(.05*s,0.),knee,.059,aa));
+    vec2 ankle=vec2(s*(.068*breadth+abs(rest)*.044),.048+.102*swing)+projection*(stepPose.x/scale);
+    float reach=stepPose.x/scale;
+    float rise=hip.y-.048-.102*swing;
+    float bend=moving?sqrt(max(.0004,.1024-.25*(rise*rise+reach*reach))):.02;
+    vec2 knee=mix(ankle,hip,.5)+vec2(s*.025*breadth,-bend*reach*facing/.63)+projection*(bend*facing*rise/.63);
+    leg=max(leg,vegasLimb(p,hip+vec2(.05*breadth*s,0.),knee,.059,aa));
     leg=max(leg,vegasLimb(p,knee,ankle,.043,aa));
-    crease=max(crease,vegasLimb(p,hip+vec2(.057*s,-.037),knee,.016,aa));
-    shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing,.033,aa));
-    vec2 elbow=hip+vec2(.174*s-stepZ*projection.x*.037,.229);
-    vec2 hand=hip+vec2(.183*s-stepZ*projection.x*.082,.061+.079*abs(stepZ));
+    crease=max(crease,vegasLimb(p,hip+vec2(.057*breadth*s,-.037),knee,.016,aa));
+    shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing-vec2(0.,.035*swing),.033,aa));
+    vec2 elbow=hip+vec2(.174*breadth*s-stepZ*projection.x*.091,.229);
+    vec2 hand=hip+vec2(.183*breadth*s-stepZ*projection.x*.175,.042+.061*stepZ*stepZ-.019*stride*s);
     if(!moving&&s*rest>0.){
       elbow.x+=s*.048;
-      hand=hip+vec2(.096*s,.254+rest*.08);
+      hand=hip+vec2(.096*s,.254+rest*.08+.011*idle);
     }
-    vec2 shoulder=neck+vec2(.113*s,-.074);
+    vec2 shoulder=neck+vec2(.113*breadth*s,-.074);
     sleeve=max(sleeve,vegasLimb(p,shoulder,mix(shoulder,elbow,.61),.062,aa));
     arm=max(arm,vegasLimb(p,shoulder,elbow,.046,aa));
     float lower=vegasLimb(p,elbow,hand,.039,aa);
@@ -2516,10 +2523,10 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     frontHand=max(frontHand,palm*nearArm);
     hands=max(hands,palm);
   }
-  float torso=vegasLimb(p,neck-vec2(0.,.125),hip+vec2(0.,.078),.149,aa);
+  float torso=vegasLimb(p,neck-vec2(0.,.125),hip+vec2(0.,.078),.149-.034*profile,aa);
   torso=max(torso,sleeve);
   torso*=smoothstep(.568-bob,.59-bob,p.y);
-  vec2 face=p-neck-vec2(.038*rest,.128);
+  vec2 face=p-neck-vec2(.038*rest+.03*forward*profile,.128);
   float head=1.-smoothstep(.098,.098+aa,length(face*vec2(1.09,.86)));
   float skin=vegasLimb(p,neck,neck+vec2(0.,.089),.056,aa);
   float hair=smoothstep(.012,.04,face.y+.49*abs(face.x)+.28*face.x);
@@ -2531,6 +2538,11 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   float light=exp(-abs(lampSpan(foot.y))*.65);
   float front=moving?smoothstep(-.27,.27,-normal.y*facing):1.;
   hair=mix(1.,hair,front);
+  if(moving){
+    hair=mix(hair,max(1.-smoothstep(-.028,.012,face.x*forward),
+      smoothstep(.041,.058,face.y)),profile);
+    head=max(head,profile*(1.-smoothstep(.014,.014+aa,length(face-vec2(.09*forward,-.012)))));
+  }
   float shape=max(hands,max(max(leg,arm),max(max(head,skin),max(torso,shoe))));
   vec3 fabric=mix(vec3(.065,.15,.25),vec3(.66,.156,.118),smoothstep(.24,.56,seed));
   fabric=mix(fabric,vec3(.66,.53,.38),smoothstep(.63,.82,seed));
@@ -2573,7 +2585,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   clothing=mix(clothing,seed>.34?skinTone*.93:fabric*.71,forearm);
   clothing=mix(clothing,skinTone,max(frontHand,max(hands*exposed,bare*.82)));
   vec3 portrait=mix(skinTone*(.76+.23*smoothstep(-.08,.04,face.y)),vec3(.047,.028,.038),hair);
-  if(front>.5){
+  if(front>.5||profile>.65){
     float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);
     float chin=smoothstep(.03,.09,-face.y)*head;
     portrait*=1.-.51*brow-.26*chin;
@@ -2581,7 +2593,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     if(aa<.019){
       float nose=vegasLine(face.x-.009,.006,aa)*vegasLine(face.y+.019,.012,aa);
       float mouth=vegasLine(face.y+.055-abs(face.x)*.12,.004,aa)*vegasLine(face.x,.024,aa);
-      float eye=vegasLine(abs(face.x)-.035,.009,aa)*vegasLine(face.y+.008,.005,aa);
+      float eye=vegasLine(abs(face.x-.041*forward*profile)-.035,.009,aa)*vegasLine(face.y+.008,.005,aa);
       float fringe=vegasLine(face.y-.051-.013*sin(face.x*55.+seed*5.),.008,aa)*hair;
       portrait+=vec3(.095,.062,.04)*(nose+fringe);
       portrait*=1.-(.59*eye+.38*mouth)*(1.-hair);
@@ -2840,7 +2852,7 @@ vec3 vegasStrip(vec2 uv){
           for(int i=0;i<2;i++){
             float s=i==0?-1.:1.;
             vec2 pose=vegasStep(t,p.x,walker.y,s);
-            vec2 shoe=(delta-vec2(s*.068*(.87+.18*walker.y),pose.x-sign(p.x)*.049))*vec2(13.,6.1);
+            vec2 shoe=(delta-vec2(s*.068*(1.-.78*abs(normalize(vec2(sign(p.x)*5.67,walker.x)-eye.xz).x))*(.87+.18*walker.y),pose.x-sign(p.x)*.049))*vec2(13.,6.1);
             shade+=.69*exp(-dot(shoe,shoe))*(1.-.87*pose.y);
           }
           c*=1.-min(.91,shade)*guestVisibility(walker.x);

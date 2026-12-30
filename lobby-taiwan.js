@@ -47,8 +47,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
-    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-2*Math.max(0,-cos(pace))**6:
-      run?2.6-3*cos(2*pace-2.25):dribble?-2+2*sin(pace):Math.abs(step);
+    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-3.5*Math.max(0,-cos(pace-.32))**6:
+      run?.35-1.95*cos(2*pace-2.26):dribble?-2+2*sin(pace):.65-.85*cos(2*pace-.5);
     const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
@@ -68,6 +68,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     if(skip&&cos(pace)<0)rope();
     for(const s of [-1,1]) {
+      let tilt=0;
       let stride=s*step, knee=stride*5+3, foot=stride*8+s*3;
       let fy=jump-5*Math.max(0,-cos(pace)*s);
       if(action==='walk'||(market && action!=='vendor')){
@@ -81,18 +82,49 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const phase=(pace/tau+(s<0?.5:0))%1;
         const u=Math.max(0,(phase-.36)/.64);
         foot=strideLength*(.18-phase+u*u*(3-2*u));
-        fy=jump-18*sin(PI*u)*(1.25-u);
+        fy=jump-14*sin(PI*u)**2*(1.65-1.3*u)-2.4*sin(PI*u);
+        tilt=.84*sin(PI*u)**2*(1.5-1.5*u);
         knee=foot*.48+3+9*sin(PI*u);
       }else if(skip){
-        foot=s*4;fy=Math.min(0,jump)-lift*2;knee=foot+3+lift*3-Math.min(0,jump);
+        foot=s*4;fy=Math.min(0,jump)-lift*2;knee=foot+2+lift*3-1.6*Math.min(0,jump);
       }else if(dribble){
         foot=s*9;fy=jump;knee=foot*.6+5-jump;
+      }
+      if(child&&(run||action==='walk')){
+        // Solve two equal leg segments from planted ankle to hip.
+        const hip=s*1.8,dx=foot-hip,dy=fy-3-waist;
+        const bend=Math.sqrt(Math.max(0,156.25/(dx*dx+dy*dy)-.25));
+        const kx=hip+dx*.5+dy*bend,ky=waist+dy*.5-dx*bend;
+        path(skin,4.6,hip,waist,kx,ky,foot,fy-3);
+        path('#233f6a',7,hip,waist,hip+.74*(kx-hip),waist+.74*(ky-waist));
+        path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+4*cos(tilt),fy-2+4*sin(tilt));
+        continue;
+      }
+      if(skip){
+        const mid=(waist+fy-3)*.5;
+        path(skin,5,s*3,waist,knee,mid,foot,fy-3);
+        path('#233f6a',7,s*3,waist,knee,mid-1);
+        path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
+        continue;
       }
       path(child?skin:'#21233c',5,s*3,waist,knee,waist*.48,foot,fy-3);
       path(child?'#233f6a':'#342a42',7,s*3,waist,knee,waist*.56);
       path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
     }
     const lean=run?4+i%3+sin(2*pace):dribble?5-2*sin(pace):skip?cos(pace):0;
+    function swingArm(s){
+      // Swing from the shoulder, with the forearm trailing the upper arm.
+      const sx=lean+s*3,sy=shoulder+2;
+      const swing=-s*cos(pace-.18);
+      const upper=(run?.83:.51)*swing-(run?.46:.12);
+      const lower=upper+(run?1.45:.38)+.16*s*sin(pace);
+      const ex=sx+10*sin(upper),ey=sy+10*cos(upper);
+      const hx=ex+10*sin(lower),hy=ey+10*cos(lower);
+      path(s<0?skin:'#b46d56',3.7,sx,sy,ex,ey,hx,hy);
+      path(cloth,6,sx,sy,sx+.56*(ex-sx),sy+.56*(ey-sy));
+      oval(hx,hy,2.5,2.2,skin);
+    }
+    if(child&&(run||action==='walk'))swingArm(-1);
     if(child&&run){
       const jersey=sprite('jersey'+i,72,72,()=>{
         c.scale(3,3);c.translate(12,44);shirt(0);
@@ -114,6 +146,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         path(cloth,6,sx,sy,sx+.6*(ex-sx),sy+.6*(ey-sy));
         oval(hx,hy,3.3,1.8,skin);
         path(skin,1.6,hx-2,hy,hx+3,hy+.55,hx+5,hy+1);
+        continue;
+      }
+      if(child&&(run||action==='walk')){
+        if(s===1)swingArm(s);
         continue;
       }
       const pump=s*cos(pace+.32);
@@ -295,7 +331,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const distance=scroll+surge,raw=i*gap+bias+distance;
       const x=raw-circuit*Math.round((raw-center)/circuit);
       if(Math.abs(x-center)>half+size*32)continue;
-      const k=size*(1+.065*sin(seed)),stride=run?68+9*cos(seed*1.7):36+4*cos(seed);
+      const k=size*(1+.065*sin(seed)),stride=run?62+5*cos(seed*1.7):36+4*cos(seed);
       const pace=((distance/(k*stride)+id*.618)%1+1)*tau;
       if(run&&y===405)contacts.push([id,floor(2*pace/tau),x]);
       if(run)person(x,y+2*sin(seed),k,id,pace,'run',1,stride);
@@ -616,7 +652,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const action=umbrella?'umbrella':'walk';
     // Nearest pedestrians need the exact stance phase: quantising it slides
     // the planted shoe and separates the hand from the moving umbrella shaft.
-    if((market&&!sphere)||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
+    if(!market||!sphere||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
     const id=i+(umbrella?101:0);
     let sheet=poses.get(id);
     const n=24,w=market?40:48,h=82;

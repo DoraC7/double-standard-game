@@ -912,7 +912,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=22')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=23')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -929,19 +929,19 @@
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=22'),flat?import('./lobby-ring.js?v=7'):null])
+    Promise.all([import('./lobby-taiwan.js?v=23'),flat?import('./lobby-ring.js?v=8'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=12'),import('./lobby-ring.js?v=7')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=12'),import('./lobby-ring.js?v=8')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=133', scriptURL))
+  fetch(new URL('lobby-world.frag?v=134', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
