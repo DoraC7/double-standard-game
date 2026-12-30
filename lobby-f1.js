@@ -86,11 +86,13 @@ export function route(t){
 // Leave room for the title over the bottom of the recommendation card.
 const framing=76;
 const red='#fa422e',lime='#bafd55';
-export function back({box,grad,oval,path,rand,text,glow,ctx},q){
+export function back({floorJoints,box,grad,oval,path,rand,text,glow,ctx},q){
   ctx().translate(0,-framing);
   const team=teams.find(v=>v.q===q);
-  box(grad(0,680,sky,'#497bb1','#ffc39b','#66748a','#2f3646',floor),0,0,640,680);
-  for(let i=0;i<28;i++)oval('#ffdec92b',rand()*640,100+rand()*110,30+rand()*68,6);
+  // The camera offset moves the old sky top above the panorama.
+  // Start the dusk gradient at the visible edge, even above the garages.
+  box(grad(framing,159,sky,'#355981','#7192af','#ffc39b'),0,framing,640,178);
+  for(let i=0;i<28;i++)oval('#ffdec92b',100+rand()*440,106+rand()*100,30+rand()*68,6);
   box('#1b2a40',0,194,640,112);
   for(let i=0;i<5;i++){
     box('#576273',0,203+13*i,640,3);
@@ -153,12 +155,16 @@ export function back({box,grad,oval,path,rand,text,glow,ctx},q){
     const x=j*48;
     path('#a0b3c215',[x,442,x+21,442,x+40,511,x-15,511]);
   }
-  for(let i=0;i<12;i++)path('#98b3d829',[i*54,449,i*87-180,678],2);
+  floorJoints('#98b3d829',2,12,449,680+framing);
   if(team){
-    box('#101c30',0,0,640,175);
+    const left=team.q===3?18:0,right=team.q===1?622:640;
+    box('#101c30',left,87,right-left,35);
+    box('#101c30',0,122,640,53);
+    box('#647c90',left,86,right-left,3);
     for(let i=0;i<8;i++){
-      path('#354555',[i*80,40,i*80+80,112,i*80,112,i*80+80,40],5);
-      box('#edefff',i*80+4,105,72,4);glow('#87deff66',i*80+38,106,47);
+      const x=left+i*(right-left)/8;
+      path('#354555',[x,114,x+36,91,x+72,114],4);
+      box('#edefff',x+4,105,68,4);glow('#87deff66',x+38,106,29);
     }
     box(team.color,0,122,640,6);box('#304357',0,167,640,6);
     text('#f4faff',team.num+'   /   '+team.name+'   RACING',320,149,25);

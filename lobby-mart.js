@@ -5,11 +5,13 @@ const goods=['#ff7433','#a3da63','#fad757','#f54e5a','#69c8da','#894f86'];
 export function back(a,q){
   const {box,grad,glow,oval,path,text,rand}=a;
   box(grad(0,680,sky,'#9faeb3','#d5decb','#648486',floor),0,0,640,680);
+  box('#435662',0,26,640,5);
+  box('#96aab4',0,30,640,1);
   for(let i=0;i<4;i++){
-    path('#b0cfcd',[i*160,0,i*160,110],2);
+    path('#b0cfcd',[i*160+80,31,i*160+80,92],2);
     box('#fffde8',i*160+12,92,136,9,3);glow('#fcffbd4d',i*160+80,90,82);
   }
-  for(let i=0;i<12;i++)path('#314a6044',[i*54,369,i*93-195,680],2);
+  a.floorJoints('#314a6044',2,12,369,680);
   for(let i=0;i<10;i++)box('#18324942',0,380+i*i*3,640,2);
   if(!q){
     box(grad(165,212,'#101a36','#294765','#49758e'),0,160,640,217);

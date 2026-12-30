@@ -26,7 +26,7 @@ export function back(a,q){
   const {box,grad,oval,rand,path,glow}=a;
   box(grad(0,332,sky,'#b67d94','#fc9c7b','#ffdb8d','#f4bb97'),0,0,640,332);
   box('#3c5360',0,332,640,348);
-  for(let i=0;i<72;i++)oval('#fff0df40',rand()*640,80+rand()*112,rand()*54,rand()*3);
+  for(let i=0;i<72;i++)oval('#fff0df40',54+rand()*532,80+rand()*112,rand()*54,rand()*3);
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
   if(!q){
     // Keep the lit cab and cars on small tiles; only the wheel pins rotate.
@@ -34,8 +34,12 @@ export function back(a,q){
       a.ctx().translate(106,122);
       trainBody(a,car);
     }));
-    const warm=grad(0,295,'#ffe4ce00','#ffe7be66','#ffaa547e');
-    box(warm,0,0,640,295);
+    // Warm only the sky around the sun, fading before both panel edges.
+    const warm=a.ctx().createRadialGradient(340,248,0,340,248,244);
+    warm.addColorStop(0,'#ffaa548f');
+    warm.addColorStop(.55,'#ffe7be52');
+    warm.addColorStop(1,'#ffe4ce00');
+    box(warm,0,0,640,332);
     glow('#ffdc7e95',365,204,179);
     horizon.moveTo(0,0);horizon.lineTo(640,0);
     for(let j=160;j>=0;j--){

@@ -34,7 +34,7 @@ const lobbyLaunch = (() => {
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
   const ring = './lobby-ring.js?v=6', taiwan = './lobby-taiwan.js?v=21';
-  const modules = world>=14 ? ['./lobby-stage.js?v=12','./lobby-'+scene+'.js?v='+({matrix:3,smangus:5,buffet:15,f1:12,mart:11,alishan:9,ktv:9}[scene])] : new Map([
+  const modules = world>=14 ? ['./lobby-stage.js?v=13','./lobby-'+scene+'.js?v='+({matrix:3,smangus:6,buffet:16,f1:13,mart:12,alishan:10,ktv:10}[scene])] : new Map([
     ['coast', ['./lobby-coast.js?v=10', taiwan]],
     ['hackathon', ['./lobby-hackathon.js?v=12', taiwan]],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],

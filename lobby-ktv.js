@@ -2,7 +2,7 @@ export const accent='#ffaddd',sky='#180f32',floor='#130e25',pad=10;
 export const cues=[[.5,.04,'beat'],[2,1.04,'bell'],[16,14,'clap']];
 const colors=['#ff569c','#39ebff','#ffce62','#bd86fa'];
 let table;
-export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
+export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
   if(!q){
     // One low table faces the main screen.
     table=layer(336,92,()=>{
@@ -32,8 +32,8 @@ export function back({box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
     const x=i*40;
     box('#140e2b88',x,90,36,280,5);
     box('#ff93cd2e',x+2,92,2,274);
-    path('#eb68ff26',[x,424,x*2-320,680],2);
   }
+  floorJoints('#eb68ff26',2,16,424,680);
   for(const y of [62,88,347,432]){
     box('#0d1233',0,y-5,640,12);box(y===88?'#ff5fbc':'#6268ff',0,y,640,3);
   }

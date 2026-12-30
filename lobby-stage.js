@@ -345,7 +345,16 @@ export function startStage(canvas,motion,poster,camera,scene){
     c=tile.getContext('2d');c.scale(resolution,resolution);paint();c=dest;
     return (x,y)=>c.drawImage(tile,x,y,w,h);
   }
-  const art={box,oval,path,glow,text,grad,at,rand,person,reach,forward,elbow,fingers,layer,ctx:()=>c};
+  // Each 90° sector shares a tangent with the next. The near edge
+  // spreads by less than 640/(2π), so neighbouring joints stay ordered.
+  function floorJoints(color,width,count,far,near){
+    const ink=grad(far,near-far,color,color,color,color.slice(0,7)+'00');
+    for(let i=0;i<count;i++){
+      const u=(i+.5)/count,x=u*640;
+      path(ink,[x,far,x-55*Math.sin(2*Math.PI*u),near],width);
+    }
+  }
+  const art={box,oval,path,glow,floorJoints,text,grad,at,rand,person,reach,forward,elbow,fingers,layer,ctx:()=>c};
   c.scale(d,d);c.translate(0,headroom);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
   scene.finish?.(art);

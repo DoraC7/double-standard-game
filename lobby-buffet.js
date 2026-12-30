@@ -109,8 +109,10 @@ export function back(a,q){
   box('#1c2632',176,131,288,68,8);
   text('#ffdaa1',['炙燒牛排','現流海鮮','甜點工房','握壽司'][q],320,155,26);
   text('#edaf6d',['FIRE   &   SALT','ON   ICE','PÂTISSERIE','SUSHI   BAR'][q],320,183,13);
+  box('#23152b',0,35,640,6);
   for(const x of [80,560]){
-    box('#28172d',x-2,0,4,155);path('#ca8150',[x-13,125,x+13,125,x+40,166,x-40,166]);
+    box('#6c4938',x-10,40,20,5);
+    box('#28172d',x-2,45,4,110);path('#ca8150',[x-13,125,x+13,125,x+40,166,x-40,166]);
     for(let i=-2;i<=2;i++)path('#ffe5aa80',[x+5*i,127,x+12*i,164],1.5);
     path('#ffc86621',[x-34,165,x+34,165,x+78,308,x-75,308]);
     oval('#fff4ca',x,165,40,6);glow('#ffb94999',x,176,94);
@@ -119,7 +121,7 @@ export function back(a,q){
   // Continuous tiled floor, visible between the kitchen and the banquette.
   box(grad(377,303,'#876450','#be9470','#573947',floor),0,377,640,303);
   for(const y of [379,400,430,470,525,602])path('#ffe2b64a',[0,y,640,y],1.5);
-  for(let i=0;i<=10;i++)path('#3e27394f',[i*64,377,i*100-180,680],1.4);
+  a.floorJoints('#3e27394f',1.4,10,377,680);
   path('#24162264',[0,420,318,420,345,435,0,435]);
   a.ctx().translate(-inset,0);
   box('#4b3031',52,206,145,106);box('#1c1a2a',62,214,125,98);

@@ -169,9 +169,17 @@ function grove(a){
     for(let i=0;i<22;i++)bush(a,rand()*178-89,-14+rand()*22,.08+rand()*.28,i%2);
   });
   for(let i=0;i<19;i++)bush(a,rand()*130+(i%2?461:32),344+rand()*56,.56+rand()*.4,i%2);
-  for(let i=0;i<11;i++){
-    const y=405+i*9+i*i*.83;
-    box('#53372a',0,y,640,10+i*1.5);box('#c09060',0,y,640,2);
+  // Keep both sides of the deck inside the clearing, not at the tile cuts.
+  const edge=y=>139-(y-405)*.42;
+  for(let i=0;i<13;i++){
+    const y=405+i*9+i*i*.83,end=y+9+(2*i+1)*.83;
+    const x=edge(y),z=edge(end);
+    path(i%2?'#53372a':'#694633',[x,y,640-x,y,640-z,end,z,end]);
+    path('#c09060',[x,y,640-x,y],2);
+    for(const side of [x+13,627-x])oval('#271e19',side,y+5,1.8,1.1);
+  }
+  for(const side of [-1,1]){
+    path('#886141',[320+side*181,405,320+side*275,629],6);
   }
   fence(a,399);
 }
@@ -245,9 +253,10 @@ export function back(a,q){
   },k<0);
   for(let i=0;i<25;i++){
     const x=rand()*640;
-    fern[i%3](x-60,429+rand()*67);
+    const y=429+rand()*67;
+    if(q!==1||Math.abs(x-320)>249)fern[i%3](x-60,y);
   }
-  box(grad(435,178,'#142f2900',floor),0,435,640,181);
+  box(grad(435,205,'#142f2900',floor),0,435,640,245);
   c.restore();
 }
 // Paint the crowns after the four backgrounds, without a panel clip.
@@ -277,6 +286,8 @@ export function finish(a){
   crown(962,-29,1.54,2);
   for(let q=0;q<=4;q++){
     const x=q*640,n=q%4;
+    // Bridge the foreground planting across each join, including the wrap.
+    for(let j=-2;j<=2;j++)fern[(n+j+3)%3](x+j*33-60,461+17*cos(j*3+n));
     crown(x,1,1.17+.2*sin(n*4),n);
     for(let j=0;j<7;j++){
       const side=j%2?1:-1;
@@ -380,6 +391,7 @@ export function live(a,q,t,left,right){
   c.globalAlpha=1;
   for(let i=0;i<6;i++){
     const x=76+i*96,y=500+sin(i)*12;
+    if(q===1&&i!==0&&i!==5)continue;
     if(x+70<left||x-70>right)continue;
     at(x,y,.99,()=>{c.rotate(.08*sin(2*t+i)+.04*sin(3*t));fern[i%3](-60,-93)});
   }
