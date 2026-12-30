@@ -60,7 +60,7 @@
     const x = u => left + u * width;
     const y = v => top + v * height;
     const grass = [];
-    const stripActors=ring.actorStrip('savanna');
+    const stripActors=ring.actorStrip('savanna',globalThis.paintHerd);
     function acacia(px, py, size, distant, preview) {
       const c = land;
       c.save();
@@ -268,7 +268,7 @@
       }
     }
 
-    let lifted = new Map(), dirty=false;
+    let panorama,lifted = new Map(), dirty=false;
     function draw(full=false,animated=false) {
       const partial=compact&&animated&&!dirty;
       dirty=false;
@@ -284,7 +284,10 @@
         c.rect(0,Math.floor(bandY-height*.56*scale),canvas.width,Math.ceil(1.12*height*scale)+2);
         c.clip();
       }
-      paint(()=>c.drawImage(cache,0,0,w+1,h));
+      if(view[2]===1&&panorama){
+        ring.copyPanorama(c,panorama,screenX*ratio-center*scale,
+          screenY*ratio-y(.5)*scale+view[1]*canvas.height*.16);
+      }else paint(()=>c.drawImage(cache,0,0,w+1,h));
       c.setTransform(scale,0,0,scale,screenX*ratio-center*scale,
         screenY*ratio-y(.5)*scale+view[1]*canvas.height*.16*view[2]);
       for(let q=1;q<4;q++){
@@ -361,6 +364,7 @@
           refining=false;
           settleGrass();
           if (!compact) prepareGrass();
+          panorama=ring.panorama(cache,w*ratio,h*ratio);
           draw(true);
           playback();
           return;
@@ -393,7 +397,7 @@
       cancelAnimationFrame(frame);
       bands.length=0;
       nextBand=0;
-      refining=true;
+      panorama=null;refining=true;
       landscape(true).next();
       settleGrass();
       draw();

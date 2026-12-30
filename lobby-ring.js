@@ -164,12 +164,26 @@ export function landmarks(c,school){
     }
     return buildings.get(q);
   }
-  return (q,x,y,scale,seconds)=>{
+  const fitted=new Map();
+  return (q,x,y,scale,seconds,fit=false)=>{
     time=seconds;
     c.save();c.translate(x,y);c.scale(scale,scale);
     if(school){
       flag(q);
-      c.drawImage(campusLayer(q),-200,-160,400,245);
+      const source=campusLayer(q);
+      if(fit){
+        const {a,e,f}=c.getTransform();
+        const width=Math.round(400*a),height=Math.round(245*a);
+        let tile=fitted.get(q);
+        if(!tile||tile.width!==width){
+          tile=document.createElement('canvas');
+          tile.width=width;tile.height=height;
+          tile.getContext('2d',{willReadFrequently:true}).drawImage(source,0,0,width,height);
+          fitted.set(q,tile);
+        }
+        c.resetTransform();
+        c.drawImage(tile,Math.round(e-200*a),Math.round(f-160*a));
+      }else c.drawImage(source,-200,-160,400,245);
     }else bush(q);
     c.restore();
   };
@@ -190,68 +204,119 @@ export function ringView(c,view,span,focusX,focusY,screenX,screenY,scale,paint){
   }
 }
 
+// A one-to-one panorama for the default zoom. Resample once on resize,
+// not on every camera step. Rounded endpoints share a pixel at the wrap.
+export function panorama(source,width,height){
+  const w=Math.round(width),h=Math.round(height);
+  if(w===source.width&&h===source.height)return source;
+  if(w*h>4800000||w>8192)return null;
+  const tile=document.createElement('canvas');
+  tile.width=w;tile.height=h;
+  tile.getContext('2d',{alpha:false,willReadFrequently:true}).drawImage(source,0,0,w,h);
+  return tile;
+}
+export function copyPanorama(c,tile,dx,dy){
+  c.resetTransform();
+  const w=tile.width;
+  let left=Math.round(dx)%w;
+  if(left>0)left-=w;
+  const y=Math.round(dy);
+  for(;left<c.canvas.width;left+=w)c.drawImage(tile,left,y);
+}
+
 // One transparent strip in flight. Keep the camera and all input on the
 // main thread; never stretch a stale strip to cover an uncovered edge.
-export function actorStrip(scene){
+export function actorStrip(scene,render){
   let worker, pending=false, latest, shown=-1, failed=false;
+  let lastRequest=-1, spare, previousCenter=0;
   function stop(){
     worker?.terminate();worker=null;
-    latest?.image.close();latest=null;
+    latest?.image.close?.();latest=null;
     pending=false;failed=true;
   }
   return (c,active,time,center,half,top,bottom,scale,layout)=>{
-    if(!active||failed||!globalThis.OffscreenCanvas||!globalThis.Worker)return;
+    if(!active||failed||!globalThis.OffscreenCanvas||!globalThis.Worker){
+      shown=time;
+      return;
+    }
     try{
       if(!worker){
         worker=new Worker(import.meta.url,{type:'module'});
         worker.onerror=stop;
         worker.onmessage=({data})=>{
-          latest?.image.close();
-          latest=data;pending=false;
+          pending=false;
+          if(data.time<shown){data.image.close();return}
+          latest?.image.close?.();
+          latest=data;
         };
       }
-      if(!pending){
-        const radius=Math.ceil(half+Math.min(half*.6,175));
-        const x=Math.floor(center-radius),y=Math.floor(top);
-        const w=Math.ceil(2*radius*scale)+2,h=Math.ceil((bottom-y)*scale)+2;
-        if(w*h>1800000)return;
-        pending=true;
+      const span=layout.w;
+      const radius=Math.ceil(half+Math.min(half*.4,130));
+      // Give the worker a small lead in the direction of a sweep.
+      const shift=center-previousCenter;
+      previousCenter=center;
+      const margin=Math.min(48,(radius-half)*.55);
+      const lead=scene==='school'&&Math.abs(shift)<span/2?Math.max(-margin,Math.min(margin,shift*1.5)):0;
+      const x=Math.floor(center-radius+lead),y=Math.floor(top);
+      const w=Math.ceil(2*radius*scale)+2,h=Math.ceil((bottom-y)*scale)+2;
+      if(w*h>1800000){shown=time;return}
+      let offset=latest?span*Math.round((center-latest.x-latest.w/(2*scale))/span):0;
+      const covered=latest&&latest.layout.key===layout.key&&latest.scale===scale&&
+        latest.x+offset<=center-half&&latest.x+offset+latest.w/scale>=center+half;
+      if(!pending&&(time!==lastRequest||!covered)){
+        lastRequest=time;pending=true;
         worker.postMessage({scene,time,x,y,w,h,scale,layout});
       }
-      if(latest&&latest.time>=shown&&time-latest.time<.095&&
-         latest.layout.key===layout.key&&latest.scale===scale&&
-         latest.x<=center-half&&latest.x+latest.w/scale>=center+half){
-        const {image,x,y,w,h}=latest;
-        c.drawImage(image,x,y,w/scale,h/scale);
-        shown=latest.time;
-        return latest;
+      // Bootstrap once rather than racing a slow worker on every repaint.
+      // Keep the camera live and the actor clock monotonic across the wrap.
+      if(!covered||latest.time<shown||time-latest.time>(scene==='school'?.125:.105)){
+        spare??=new OffscreenCanvas(w,h);
+        const pose=Math.max(shown,time-lastRequest<.05?lastRequest:time);
+        const contacts=paintStrip(spare,render,{w,h,scale,x,y,time:pose,layout});
+        latest?.image.close?.();
+        latest={image:spare,contacts,x,y,w,h,scale,time:pose,layout};
+        offset=0;
       }
+      // The strip is already at display density. Avoid a second filtering
+      // pass across the entire transparent layer while panning.
+      const {e,f}=c.getTransform();
+      c.save();c.resetTransform();
+      c.drawImage(latest.image,Math.round(e+(latest.x+offset)*scale),Math.round(f+latest.y*scale));
+      c.restore();
+      shown=latest.time;
+      if(!offset)return latest;
+      return {contacts:latest.contacts.map(([id,phase,px,r])=>[id,phase,px+offset,r])};
     }catch{stop()}
     shown=time;
   };
 }
 
+function paintStrip(canvas,render,{w,h,scale,x,y,time,layout}){
+  if(canvas.width!==w)canvas.width=w;
+  if(canvas.height!==h)canvas.height=h;
+  const c=canvas.getContext('2d',{willReadFrequently:true});
+  c.resetTransform();c.clearRect(0,0,w,h);
+  c.lineCap=c.lineJoin='round';
+  c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+  return render(c,time,x+w/scale/2,w/scale/2,layout);
+}
+
 if(typeof document==='undefined'){
   let render,canvas;
   self.onmessage=async({data})=>{
-    const {scene,time,x,y,w,h,scale,layout}=data;
+    const {scene,w,h}=data;
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=21');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=22');
         render=startTaiwan(null);
       }else{
         await import('./lobby-savanna-fauna.js?v=5');
-        await import('./lobby-savanna.js?v=11');
+        await import('./lobby-savanna.js?v=12');
         render=self.paintHerd;
       }
     }
-    if(canvas.width!==w)canvas.width=w;
-    if(canvas.height!==h)canvas.height=h;
-    const c=canvas.getContext('2d',{willReadFrequently:true});
-    c.lineCap=c.lineJoin='round';
-    c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
-    const contacts=render(c,time,x+w/scale/2,w/scale/2,layout);
+    const contacts=paintStrip(canvas,render,data);
     const image=canvas.transferToImageBitmap();
     self.postMessage({...data,contacts,image},[image]);
   };

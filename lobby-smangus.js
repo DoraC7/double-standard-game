@@ -183,6 +183,70 @@ function grove(a){
   }
   fence(a,399);
 }
+// Each sheet leaves a lip with lateral velocity. Vertical displacement
+// follows gravity; the wet rock, moving aeration and spray use the same jets.
+// x, lip, drift, impact, initial and final half-width, flight time
+const jets=[
+  [305,147,9,238,21,30,.79],
+  [329,149,19,242,4,8,.86],
+  [298,235,-28,382,9,17,1.02],
+  [317,238,1,385,19,32,1.07],
+  [343,241,22,381,4,8,1.01],
+  [288,237,-41,383,3,6,1.12]
+];
+const flowOrder=[0,0,1,2,3,3,4,5];
+const textureOrder=[0,0,0,1,2,2,3,3,3,4];
+function stream(j,u,lane){
+  const [x,y,dx,end,w,r]=j;
+  return [x+dx*u+lane*(w+(r-w)*u*u),y+(end-y)*u*(.16+.84*u)];
+}
+function torrents(a,t){
+  const {ctx,oval}=a,c=ctx();
+  // Streak length is time in flight, not a fixed number of pixels.
+  for(let pass=0;pass<3;pass++){
+    c.beginPath();
+    for(let i=0;i<56;i++){
+      const n=i+pass*56,j=jets[flowOrder[n%flowOrder.length]];
+      const u=(t/j[6]+n*.618034)%1;
+      const lane=.98*sin(n*3.71)+.065*sin(8*t+n);
+      const tail=Math.max(0,u-.022-.061*(.5+.5*sin(n*7)));
+      const [x,y]=stream(j,tail,lane),[b,h]=stream(j,u,lane);
+      c.moveTo(x,y);c.quadraticCurveTo((x+b)/2+sin(n+t*12)*.95,(y+h)/2,b,h);
+    }
+    c.lineCap='round';c.lineWidth=[4.2,2.3,1.1][pass];
+    c.strokeStyle=['#4e89994d','#e3ffffa1','#fffff7b9'][pass];c.stroke();
+  }
+  // A broken reflection carried out from the foot of the falls.
+  c.save();c.beginPath();
+  c.ellipse(302,390,83,41,0,0,PI*2);c.clip();
+  for(let i=0;i<38;i++){
+    const u=(i*.618+t*.19)%1,x=309+(69+u*57)*sin(i*37)+sin(i+t*4)*6;
+    c.globalAlpha=.42*sin(PI*u);
+    oval(i%4?'#cbffef':'#154c47',x,387+u*43,3+8*sin(i+t)**2,.6+u*.6);
+  }
+  for(let i=0;i<9;i++){
+    const u=(t*.46+i*.382)%1;
+    c.globalAlpha=(1-u)*.54;
+    c.beginPath();c.ellipse(308+10*cos(i*8),385,26+65*u,4+30*u*u,0,.14+i*.27,.66+i*.27);
+    c.strokeStyle='#d6fff6';c.lineWidth=1+u;c.stroke();
+  }
+  c.restore();
+  for(let i=0;i<jets.length;i++){
+    const [x,,dx,y,,w]=jets[i],cx=x+dx;
+    for(let k=0;k<12;k++){
+      const u=(t*(1.3+k%4*.38)+k*.618+i*.347)%1;
+      const side=sin(5*k+13*i),h=(k%3===1?1:.34)*Math.min(24,w);
+      c.globalAlpha=sin(PI*u)*.68;
+      oval('#ecfffb',cx+side*(w*.46+u*(w+7)),y-4*u*(1-u)*h+2*u,
+        k%3===1?.8:1+u*w*.14,k%3===1?1.1:1.4+u);
+    }
+  }
+  for(let i=0;i<3;i++){
+    c.globalAlpha=.25+.12*sin(2*t+i);
+    mist[i](127+18*sin(t*.66+i*2),320+5*cos(t+i*2));
+  }
+  c.globalAlpha=1;
+}
 function waterfall(a){
   const {grad,box,path,rand,oval}=a;
   box('#384845',0,126,640,254);
@@ -196,15 +260,41 @@ function waterfall(a){
   for(let i=0;i<19;i++)bush(a,i*36,122+rand()*29,.9,i%2);
   box(grad(380,164,'#8ad2b7','#237768','#154843',floor),0,380,640,213);
   for(let i=0;i<142;i++)oval('#baffde52',rand()*640,382+rand()*94,rand()*15,1);
-  for(let j=0;j<58;j++){
-    const points=[],k=rand()-.5;
-    for(let y=0;y<=224;y+=8){
-      const x=309+8*sin(y*.029)+k*(30+y*.28)+rand()*4;
-      points.push(x,161+y);
-    }
-    path(['#eefff98f','#86c6d7a0','#e4fdffc0','#a0d5e5ae'][j%4],points,rand()*4+1);
+  // Dark wet fracture underneath the two drops, a projecting shelf and
+  // a recessed source. Keep the foliage RNG independent of animation time.
+  path(grad(144,244,'#163630','#142d31','#1d4245','#143e3b'),
+    [272,139,350,145,374,207,394,226,381,257,405,334,390,381,222,381,233,321,253,284,241,246,273,212]);
+  for(let i=0;i<9;i++){
+    const x=i%2?360:234,y=165+i*20,dx=12*sin(i*31);
+    path('#344941',[x,y,x+38,y+dx,x+46,y+23,x+28,y+42,x-15,y+23]);
+    path('#83a17388',[x,y,x+38,y+dx,x+27,y+dx+6,x-6,y+4]);
   }
-  for(let i=0;i<27;i++)oval('#dcfffe64',256+rand()*116,381+rand()*9,rand()*23,rand()*8);
+  path('#283e36',[194,381,204,365,232,350,250,358,258,378,232,383]);
+  path('#6a8863',[204,365,232,350,250,358,222,360]);
+  path('#152927',[242,233,293,229,347,236,377,231,366,260,319,271,264,255]);
+  path('#718377',[238,236,290,228,333,234,367,229,381,236,343,246,294,239]);
+  path('#91c3bade',[281,236,311,229,355,235,348,244,323,241,299,238,285,240]);
+  path('#9ac3b5',[277,152,289,140,337,136,344,151]);
+  for(const j of jets){
+    const [x,y,dx,end,w,r]=j,points=[];
+    for(let i=0;i<=16;i++)points.push(...stream(j,i/16,-1));
+    for(let i=16;i>=0;i--)points.push(...stream(j,i/16,1));
+    path(grad(y,end-y,'#9eddd9ca','#5793999a','#b7ece5ae','#d8f9eead'),points);
+    oval('#d8fff383',x+dx,end,r+3,4);
+    a.glow('#d6fff693',x+dx,end,r+12);
+  }
+  for(let j=0;j<58;j++){
+    const points=[],k=rand()*2-1;
+    const jet=jets[textureOrder[j%textureOrder.length]];
+    for(let i=0;i<=28;i++){
+      const [x,y]=stream(jet,i/28,k);
+      points.push(x+(rand()-.5)*(1+i*.12),y);
+    }
+    path(['#f5fff859','#afd9e049','#d4f8f753','#59969a55'][j%4],points,rand()*3+.6);
+  }
+  path('#2e4239',[349,286,367,264,382,261,379,298,357,310]);
+  path('#709265',[349,286,365,262,383,259,376,269,362,273]);
+  for(let i=0;i<27;i++)oval('#dcfffe5a',242+rand()*135,381+rand()*9,rand()*21,rand()*7);
   for(let i=0;i<13;i++)bush(a,rand()*145+233,133,.48,i%2);
   for(let i=0;i<27;i++)bush(a,rand()*206+(i%2?418:0),359+rand()*55,.67+rand()*.4,i%2);
 }
@@ -362,25 +452,7 @@ export function live(a,q,t,left,right){
       oval('#fff9ae',135+(i*113)%381+12*sin(i+u*6),355-u*183,1.6);
     }
   }
-  if(q===2&&left<430&&right>205){
-    c.beginPath();
-    for(let i=0;i<39;i++){
-      const u=(t*(.8+(i%5)*.11)+i*.382)%1;
-      const f=(i*41%39)/39-.5;
-      const x=309+8*sin(219*u*u*.029)+f*(30+60*u*u),y=163+219*u*u;
-      c.moveTo(x,y);c.lineTo(x+f*2,y+2+u*14);
-    }
-    c.strokeStyle='#fffef1ac';c.lineWidth=1.8;c.stroke();
-    for(let i=0;i<20;i++){
-      const u=(t*1.2+i*.382)%1,f=(i*7%20)/20-.5;
-      oval('#e5fff5a0',317+101*f,381-12*sin(u*PI),2+u*5);
-    }
-    for(let i=0;i<4;i++){
-      const r=(t*.5+i*.25)%1;
-      c.globalAlpha=(1-r)*.59;
-      c.beginPath();c.ellipse(318,389,38+69*r,3+r*16,0,0,PI*2);c.strokeStyle='#d9ffed';c.lineWidth=1.6;c.stroke();
-    }
-  }
+  if(q===2&&left<520&&right>100)torrents(a,t);
   if(q===3&&left<332&&right>270){
     for(let i=0;i<9;i++){
       const r=(t*.44+i/9)%1;
