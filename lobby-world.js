@@ -563,13 +563,18 @@
     const landings = [[9.7,-14.6,2.8],[14.5,-19,8.9],[11.8,-28,16.2],
       [10.6,-17.6,20.4],[16,-25,29.8],[9.3,-15.2,36.1]];
     let lastPondTime = resumeAt;
+    // Position each short impact in the unturned worksite camera frame.
+    function pondAngle(x,z,t) {
+      const eye=5.6+.52*Math.sin(t*.19);
+      return Math.atan2(x-eye,6.2-z)-Math.atan2(3.90-eye,6.2+15);
+    }
     function drawLeap(t, still) {
       const clock = t % 43;
       const [x,z,at] = landings.find(point => clock < point[2]+2.5) || landings[landings.length-1];
       const age = clock-at;
       gl.uniform4f(leap, x, z, age, x < 12 ? 1 : -1);
       if (!still && age >= 0 && age < .14 && t-lastPondTime > age) {
-        const side = Math.sin(Math.atan2(x-5.6-.52*Math.sin(t*.19),6.2-z)+.08);
+        const side = {angle:pondAngle(x,z,t)};
         document.dispatchEvent(new CustomEvent('pond-leap',{detail:side}));
       }
       lastPondTime = t;
@@ -587,7 +592,10 @@
       const next = f >= .145 && f < .285 ? 'dig' : f >= .655 && f < .79 ? 'dump' : '';
       if (next === contact) return;
       contact = next;
-      document.dispatchEvent(new CustomEvent('pond-contact', {detail: next}));
+      // Mirror workPile(WorkYaws.x/y) in the shader.
+      const z=-10.8-(next==='dig'?1:-1)*3.44*Math.sin(.58);
+      const angle=pondAngle(.4+3.44*Math.cos(.58),z,elapsed);
+      document.dispatchEvent(new CustomEvent('pond-contact', {detail:next?{action:next,angle}:null}));
     }
     const traffic = world === 8 ? {
       positions: new Float32Array(24), braking: new Float32Array(24),
@@ -715,7 +723,41 @@
     }
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
+    // Measure passes on the same clock as the rendered road, never a wall timer.
     let lastPass = -10;
+    const passed=new Map();
+    function roadSound(t,still){
+      if(still)return;
+      function pass(id,z,dx,dz,speed,duration,hz){
+        // Trigger once as the car enters the approach band. The speed is
+        // signed: a Taipei taxi heads away while the bus heads towards us.
+        const distance=(dz-z)/speed;
+        if(distance<duration*.36-.16||distance>duration*.36||t-(passed.get(id)??-10)<duration)return;
+        if(world===8&&t-lastPass<2.4)return;
+        passed.set(id,t);lastPass=t;
+        const path={angleAt:dt=>{
+          const at=t+dt;
+          const eyeX=world===8?1.5+.44*Math.sin(at*.22):2.2;
+          const eyeZ=world===8?12:12+1.35*Math.sin(at*.19);
+          const heading=world===8?Math.atan2(-1-eyeX,eyeZ+35):Math.atan2(-3,51);
+          return Math.atan2(dx-eyeX,eyeZ-z-speed*dt)-heading;
+        }};
+        document.dispatchEvent(new CustomEvent('strip-pass',{detail:{path,duration,hz}}));
+      }
+      if(world===3){
+        const eye=12+1.35*Math.sin(t*.19);
+        const near=(z,period)=>z+period*Math.round((eye-z)/period);
+        pass('bus',near(2.5*t-13,32),-1.46,eye,2.5,3.6,86);
+        pass('taxi',near(-4.1*t-13,16),1.43,eye,-4.1,2.2,154);
+      }else if(traffic){
+        for(let i=0;i<24;i+=2){
+          // The inbound lanes have finished accelerating before reaching us.
+          const lane=i%4,wave=Math.floor(i/8);
+          const duration=50-.16*((wave+lane)%3)-stripReaction[lane]-.09*wave-(6.6+.24*lane)/2;
+          pass(i,traffic.positions[i],lane?-3.71:-1.31,12,136/(i%8<4?duration:54),3.2,88+i*1.4);
+        }
+      }
+    }
     function draw() {
       if (lost || document.hidden) return;
       const width = canvas.clientWidth;
@@ -746,20 +788,10 @@
       }
       if (traffic) {
         stripTraffic(elapsed, traffic.positions, traffic.braking);
-        // Only inbound lanes; z increases towards the camera at z=12.
-        if (!still && elapsed-lastPass > 2.4) {
-          for (let i=0; i<traffic.positions.length; i+=2) {
-            const z=traffic.positions[i];
-            if (z>3 && z<4.5) {
-              lastPass=elapsed;
-              document.dispatchEvent(new CustomEvent('strip-pass',{detail:i%4}));
-              break;
-            }
-          }
-        }
         gl.uniform4fv(traffic.cars, traffic.positions);
         gl.uniform4fv(traffic.brakes, traffic.braking);
       }
+      if(world===3||traffic)roadSound(elapsed,still);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if(edgeReady){
         if(glowReady)glow.render(edgeTexture,w,h);
@@ -858,10 +890,15 @@
       sampleStart = samples = stable = 0;
       if (!active()) {
         soundContact(0);
-        if (traffic) document.dispatchEvent(new Event('strip-rest'));
+        if (workPass) document.dispatchEvent(new Event('pond-rest'));
+        if (world===3||traffic) document.dispatchEvent(new Event('strip-rest'));
       }
-      if (active()) request = requestAnimationFrame(tick);
-      else draw();
+      if (active()) {
+        // A frozen frame is already on screen. Resume one animation step
+        // ahead instead of paying for that exact frame twice on a slow GPU.
+        if (body.classList.contains('world-rendered')) elapsed += frameInterval / 1000;
+        request = requestAnimationFrame(tick);
+      } else draw();
     }
     const listeners = new AbortController();
     const options = {signal:listeners.signal};
@@ -896,7 +933,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=8')
+    import('./lobby-paper.js?v=9')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -912,7 +949,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=24')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=25')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -929,19 +966,19 @@
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=24'),flat?import('./lobby-ring.js?v=9'):null])
+    Promise.all([import('./lobby-taiwan.js?v=25'),flat?import('./lobby-ring.js?v=10'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=12'),import('./lobby-ring.js?v=9')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=10')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=134', scriptURL))
+  fetch(new URL('lobby-world.frag?v=135', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

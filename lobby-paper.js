@@ -211,6 +211,9 @@ export function startPaper(canvas,motion,poster,row,view){
   row.append(button);
   document.querySelector('#lobby-world-name').textContent='台灣郊區 · 紙雕';
   document.querySelector('#world-dial').textContent='稻香郵路';
+  // Seconds, not a fraction of the paper fold: give each footfall its own beat.
+  const bridge=1.1, stepTime=.46, arrival=bridge+13*stepTime;
+  const delivery=arrival+1.35;
   let t=0,progress=0,started=false,frame,last=0,cx,cy,s;
   const still=()=>motion.matches||document.body.classList.contains('arcade-still');
   function title(){
@@ -282,7 +285,8 @@ export function startPaper(canvas,motion,poster,row,view){
     g.save();g.translate(wrap(-center-pan*40),0);
     cut('#ebc07d',-12,16,12,16,21,44,-21,44);
     cut('#e8b875',-22,101,22,101,147,460,5,1040,-218,1040,-42,460);
-    const f=ease(clamp(progress*3));
+    const elapsed=progress*delivery;
+    const f=ease(clamp(elapsed/bridge));
     for(const sign of [-1,1]){
       g.save();g.translate(0,73+sign*30);
       g.scale(1,-sign);
@@ -302,7 +306,7 @@ export function startPaper(canvas,motion,poster,row,view){
     rect(ink,17,-3,4,20);rect('#a42f24',10,-12,18,14);
     rect('#f07642',9,-13,20,3);rect(ink,12,-7,14,3);
     // One planted shoe per step; start and finish with feet together.
-    const walk=clamp((progress-1/3)/.53)*13;
+    const walk=clamp((elapsed-bridge)/(13*stepTime))*13;
     const step=Math.min(12,Math.floor(walk)),u=walk-step;
     const y=123-106*clamp((walk-.5)/12);
     const bob=1.2*sin(PI*u)**2,shift=1.25*sin(PI*walk);
@@ -316,8 +320,9 @@ export function startPaper(canvas,motion,poster,row,view){
       line(ink,x+shift,y-10-bob,x,footY-1,4);
       oval(ink,x,footY-1,3,1.8);rect('#ebcc91',x-2.5,footY,5,1);
     }
-    const reach=ease(clamp((progress-.865)/.075));
-    const post=ease(clamp((progress-.94)/.06));
+    const atDoor=elapsed-arrival;
+    const reach=ease(clamp(atDoor/.48))*(1-ease(clamp((atDoor-.90)/.45)));
+    const post=ease(clamp((atDoor-.48)/.42));
     const handX=shift+10+reach*8,handY=y-bob-10-reach*13;
     line('#195848',shift-7,y-bob-18,shift-10,y-9+shift,5);
     oval('#ffd198',shift-10,y-9+shift,2.5);
@@ -350,7 +355,7 @@ export function startPaper(canvas,motion,poster,row,view){
       const dt=last?Math.min(.1,(now-last)/1000):0;
       last=now;t+=dt;
       if(started&&progress<1){
-        progress=Math.min(1,progress+dt/3.4);
+        progress=Math.min(1,progress+dt/delivery);
         if(progress===1)title();
       }
       if(!canvas.outOfView)render();

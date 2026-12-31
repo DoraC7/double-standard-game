@@ -308,11 +308,11 @@ if(typeof document==='undefined'){
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=24');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=25');
         render=startTaiwan(null);
       }else{
         await import('./lobby-savanna-fauna.js?v=5');
-        await import('./lobby-savanna.js?v=12');
+        await import('./lobby-savanna.js?v=13');
         render=self.paintHerd;
       }
     }

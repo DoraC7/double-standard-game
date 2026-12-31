@@ -1,0 +1,94 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const source=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+
+test('草原四腳的接觸陰影留在地上，離地時變淡',()=>{
+  const env=vm.createContext({});
+  vm.runInContext(source('lobby-savanna-fauna.js'),env);
+  vm.runInContext(source('lobby-savanna.js'),env);
+  let x,dir,size,current,seen={},previous={};
+  const c={globalAlpha:1,save(){},restore(){this.globalAlpha=1},beginPath(){},fill(){},
+    translate(v){x=v;current=[]},scale(v){if(Math.abs(v)===1)dir=v;else size=v},
+    ellipse(u,y){if(this.fillStyle==='#2d151a')current.push([x+dir*size*u,this.globalAlpha])}};
+  env.drawSavannaAnimal=(_,species,t,pose)=>{
+    assert.equal(current.length,4);
+    pose.feet.forEach(({up},i)=>{
+      const key=species+i,[pos,alpha]=current[i];
+      if(up>.01){assert.ok(alpha<.78);seen[key]=true}
+      if(up<1e-8&&previous[key]!=null)assert.ok(Math.abs(pos-previous[key])<1e-6,key);
+      previous[key]=up<1e-8?pos:null;
+    });
+  };
+  for(let n=0;n<15*60;n++)
+    env.paintHerd(c,n/60,500,500,{width:1000,height:600,left:0,top:0,w:4000});
+  assert.equal(Object.keys(seen).length,20);
+});
+
+test('台北與 Vegas：聲源沿實際車道前進，靜止時不觸發',()=>{
+  const src=source('lobby-world.js');
+  const section=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
+  for(const world of [3,8]){
+    const heard=new Set();
+    const env=vm.createContext({world,traffic:world===8?{positions:new Float32Array(24),braking:new Float32Array(24)}:null,
+      CustomEvent:class{constructor(name,{detail}){this.detail=detail}},
+      document:{dispatchEvent({detail:{path,hz,duration}}){
+        assert.ok(!env.still);
+        heard.add(hz);
+        for(const dt of [0,duration*.36,duration*.75]){
+          const t=env.t+dt;
+          let expected;
+          if(world===3){
+            const bus=hz===86,period=bus?32:16;
+            const eye=12+1.35*Math.sin(.19*t);
+            const z=(bus?2.5:-4.1)*t-13;
+            const dz=eye-z-period*Math.round((eye-z)/period);
+            expected=Math.atan2((bus?-1.46:1.43)-2.2,dz)-Math.atan2(-3,51);
+          }else{
+            const i=Math.round((hz-88)/1.4),xs=1.5+.44*Math.sin(t*.22);
+            const z=new Float32Array(24);
+            env.stripTraffic(t,z,new Float32Array(24));
+            expected=Math.atan2((i%4?-3.71:-1.31)-xs,12-z[i])-Math.atan2(-1-xs,47);
+          }
+          assert.ok(Math.abs(Math.sin((path.angleAt(dt)-expected)/2))<.00001);
+        }
+      }}});
+    vm.runInContext(section('const stripReaction','// Only the Strip')+section('let lastPass = -10','function draw()'),env);
+    for(let i=0;i<60*60;i++){
+      env.t=i/60;
+      if(env.traffic)env.stripTraffic(env.t,env.traffic.positions,env.traffic.braking);
+      for(const still of [true,false]){env.still=still;env.roadSound(env.t,still)}
+    }
+    assert.ok(heard.size>=2);
+  }
+});
+
+test('工地：挖土、裝車和六處落水各自對準畫面，停下不重播',()=>{
+  const src=source('lobby-world.js');
+  const events=[];
+  const env=vm.createContext({resumeAt:0,leap:1,gl:{uniform4f(){}},
+    CustomEvent:class{constructor(name,{detail}){this.name=name;this.detail=detail}},
+    document:{dispatchEvent(e){if(e.detail)events.push({...e,t:env.elapsed})}}});
+  vm.runInContext(src.slice(src.indexOf('const landings ='),src.indexOf('const traffic = world === 8')),env);
+  for(let i=0;i<43*30;i++){
+    const t=env.elapsed=i/30;
+    env.drawLeap(t,false);
+    env.soundContact(env.loaderClock(t));
+  }
+  const hits=events.filter(e=>e.name==='pond-contact');
+  assert.deepEqual(hits.map(e=>e.detail.action),['dig','dump','dig','dump','dig','dump']);
+  const drops=events.filter(e=>e.name==='pond-leap');
+  assert.equal(drops.length,6);
+  const landings=vm.runInContext('landings',env);
+  for(const {detail,t} of events){
+    const eye=5.6+.52*Math.sin(t*.19);
+    const bearing=Math.atan2(3.9-eye,21.2);
+    const [x,z]=detail.action?[.4+3.44*Math.cos(.58),-10.8+3.44*Math.sin(detail.action==='dig'?-.58:.58)]
+      :landings.find(p=>Math.abs(p[2]-t)<.05);
+    assert.ok(Math.abs(Math.atan2(x-eye,6.2-z)-bearing-detail.angle)<1e-8);
+  }
+  env.drawLeap(45.81,true);env.drawLeap(45.82,false);
+  assert.equal(events.length,12);
+});

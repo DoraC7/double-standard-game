@@ -20,6 +20,11 @@
     ['lion', .256, .767, .305, 1]
   ];
 
+  // Sole centres in the four articulated outlines: near rear/front, then far.
+  const soles={
+    elephant:[-66,32,-41,18], rhino:[-66,36,-44,14], buffalo:[-66,36,-44,14],
+    lion:[-43,42,-23,18], leopard:[-43,42,-23,18]
+  };
   globalThis.paintHerd=function(c,time,center,half,{width,height,left,top,w,compact}){
     const x=u=>left+u*width, y=v=>top+v*height;
     const near=px=>px-w*Math.round((px-center)/w);
@@ -38,9 +43,16 @@
       c.translate(px+direction*scale*(pose.offset-16),y(v));
       c.scale(scale,scale);
       oval(c,(u-.53)*132,15,99,14,'#4e222769',(u-.53)*.4);
-      oval(c,0,2,82,9,'#4019227a');
-      oval(c,0,0,64,5,'#34171aaf');
+      const radius=pose.root*.14;
+      oval(c,0,2,42+pose.root*.5,8,'#40192265');
       c.scale(direction,1);
+      for(let i=0;i<4;i++){
+        const {dx,up}=pose.feet[i];
+        c.save();
+        c.globalAlpha*=.78/(1+up*.53);
+        oval(c,soles[species][i]+dx,i<2?0:-3,radius+up*.38,2+up*.16,'#2d151a');
+        c.restore();
+      }
       globalThis.drawSavannaAnimal(c,species,time,pose,compact);
       c.restore();
     }

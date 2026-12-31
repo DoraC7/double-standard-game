@@ -76,7 +76,21 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const u=Math.max(0,(phase-.56)/.44);
         foot=strideLength*(.28-phase+u*u*(3-2*u));
         fy=jump-5*sin(PI*u)**2;
-        knee=foot*.52+2+4*sin(PI*u)**2;
+        if(market){
+          // The sole stays down through stance. Solve the trouser leg from
+          // the moving hip and ankle; the heel clears before the toes.
+          const hip=s*1.35,dx=foot-hip,dy=fy-3-waist;
+          const bend=Math.sqrt(Math.max(0,15.4**2/(dx*dx+dy*dy)-.25));
+          const kx=hip+dx*.5+dy*bend,ky=waist+dy*.5-dx*bend;
+          const trouser=s<0?'#201c31':i%2?'#323047':'#33364d';
+          path(trouser,5.2,hip,waist,kx,ky,foot,fy-3);
+          path(trouser,6.6,hip,waist,hip+.8*(kx-hip),waist+.8*(ky-waist));
+          const toe=sin(PI*u)**2*cos(PI*u)*3;
+          const leather=['#493445','#ab7756','#806366','#43475a'][i%4];
+          path(leather,3.5,foot-1,fy-2,foot+3.8,fy-2+toe);
+          path(s<0?'#7f6666':'#d4a686',1.1,foot-2,fy-.6,foot+4.6,fy-.6+toe);
+          continue;
+        }
       }else if(run){
         // Plant for 36% of a stride, then fold the heel and drive the knee.
         const phase=(pace/tau+(s<0?.5:0))%1;
@@ -124,7 +138,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path(cloth,6,sx,sy,sx+.56*(ex-sx),sy+.56*(ey-sy));
       oval(hx,hy,2.5,2.2,skin);
     }
-    if(child&&(run||action==='walk'))swingArm(-1);
+    const walking=action==='walk'||action==='umbrella';
+    if(run||walking)swingArm(-1);
     if(child&&run){
       const jersey=sprite('jersey'+i,72,72,()=>{
         c.scale(3,3);c.translate(12,44);shirt(0);
@@ -148,19 +163,25 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         path(skin,1.6,hx-2,hy,hx+3,hy+.55,hx+5,hy+1);
         continue;
       }
-      if(child&&(run||action==='walk')){
-        if(s===1)swingArm(s);
+      if(run||walking){
+        if(s===1){
+          if(action==='umbrella'){
+            // Fixed grip, bent elbow below it. Draw the sleeve only to mid-arm.
+            path(skin,3.7,2,shoulder+2,4,-36,12,-39);
+            path(cloth,6,2,shoulder+2,3,-43);
+            oval(12,-39,2.45,2.05,skin);
+          }else swingArm(s);
+        }
         continue;
       }
       const pump=s*cos(pace+.32);
-      const grip=action==='umbrella'&&s===1;
-      const ex=grip?8:market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
-      const hx=grip?12:market?ex+3-pump*4:skip?15*s+2*cos(pace):ex+(run?8-3*pump:2);
-      const hy=grip?-39:market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):waist+(run?-9+6*pump:1);
+      const ex=market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
+      const hx=market?ex+3-pump*4:skip?15*s+2*cos(pace):ex+(run?8-3*pump:2);
+      const hy=market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):waist+(run?-9+6*pump:1);
       path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
       path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
       oval(hx,hy,2.45,2.05,skin);
-      if(grip||skip)path('#f9ca99',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
+      if(skip)path('#f9ca99',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
     }
     // Cache only rigid features. The ponytail, limbs, rope and ball retain
     // their continuous phase, including at full zoom.

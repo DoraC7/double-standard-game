@@ -183,7 +183,7 @@ export function live(a,q,t,left=0,right=640){
     c.save();c.clip(horizon);
     glow('#ffb14c80',365,y,115);oval('#ffea98',365,y,29);oval('#fff7ce',365,y,25);
     for(let j=0;j<6;j++){
-      const x=305+((j*99+t*1.8)%255);
+      const x=((j*99+t*1.8+305)%800)-80;
       oval('#ffcc9740',x,135+j*10,51+j*4,1.8+j*.4);
     }
     c.restore();
@@ -207,7 +207,9 @@ export function live(a,q,t,left=0,right=640){
   const lead=head(u)%2560;
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
-    for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+126){
+    for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+(j?106:232)){
+      // Keep trailing steam until even the oldest puff clears this panel:
+      // 48 behind the cab + 1/.65 s at <97 units/s + 12 drift + 20 radius.
       const axleY=railY-wheelRadius;
       vehicles[j](v-106,axleY-4-122);
       // Use unwrapped distance so the pins keep turning across the panorama seam.

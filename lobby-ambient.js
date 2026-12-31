@@ -278,18 +278,29 @@
 
     function taipei() {
       atmosphere(215,1060,.125,.14,-.73); // traffic and tyres on asphalt
-      let nextHorn = 0;
-      repeat(4, 8, t => {
-        if (t >= nextHorn) {
-          nextHorn = t + random(19, 32);
-          for (const hz of [405, 508])
-            for (const delay of [0,.23])
-              event(wave(hz,'triangle'), t+.95+delay, .21, .046, .036, hz*.98, -.2);
+      roadTraffic();
+    }
+
+    function roadTraffic(){
+      const cars=new Set();
+      function rest(){
+        for(const node of cars)node.stop();
+        cars.clear();
+      }
+      function pass({detail:{path,hz,duration}}){
+        if(document.hidden||ctx.state!=='running')return;
+        for(const node of motor(ctx.currentTime,hz,path,duration)){
+          cars.add(node);
+          node.addEventListener('ended',()=>cars.delete(node),{once:true});
         }
-        const side = Math.random() < .5 ? .82 : -.82;
-        motor(t,random(135,205),side,2.8);
-        if (Math.random()<.55) motor(t+1.6,random(85,110),-side,3.3);
-      });
+      }
+      document.addEventListener('strip-pass',pass);
+      document.addEventListener('strip-rest',rest);
+      releaseTraffic=()=>{
+        rest();
+        document.removeEventListener('strip-pass',pass);
+        document.removeEventListener('strip-rest',rest);
+      };
     }
 
     function countryside() {
@@ -349,17 +360,33 @@
     function worksite() {
       atmosphere(315,3360,.068,.23,-1.2,10); // reeds and crickets
       // Isolated plops and reeds; no surf-like continuous water.
+      const dropsInFlight=new Set();
+      function drop(...args){
+        const node=event(...args);
+        dropsInFlight.add(node);
+        node.addEventListener('ended',()=>dropsInFlight.delete(node),{once:true});
+      }
+      function settle(){
+        for(const node of dropsInFlight)node.stop();
+        dropsInFlight.clear();
+      }
       const splash = ({detail:side}) => {
         if (document.hidden || ctx.state !== 'running') return;
         const t = ctx.currentTime;
-        event(wave(365), t, .21, .13, .006, 760, side);
-        event(band(1450, .8), t+.018, .24, .19, .012, 380, side);
+        drop(wave(365), t, .21, .13, .006, 760, side);
+        drop(band(1450, .8), t+.018, .24, .19, .012, 380, side);
         for (const delay of [.13,.26])
-          event(wave(random(560,850)), t+delay, .1, .04, .004, 1150, side);
+          drop(wave(random(560,850)), t+delay, .1, .04, .004, 1150, side);
       };
       document.addEventListener('pond-leap',splash);
+      document.addEventListener('pond-rest',settle);
       const release = releaseScene;
-      releaseScene = () => { release(); document.removeEventListener('pond-leap',splash); };
+      releaseScene = () => {
+        settle();
+        release();
+        document.removeEventListener('pond-leap',splash);
+        document.removeEventListener('pond-rest',settle);
+      };
       let nextCall = 0;
       repeat(2.1, 6.8, t => {
         const shore = random(.18, .53);
@@ -398,14 +425,14 @@
         for (const grain of grains) grain.stop();
         grains = [];
         if (!detail || document.hidden || ctx.state !== 'running') return;
-        const dig = detail === 'dig';
+        const dig = detail.action === 'dig';
         const t = ctx.currentTime;
         const count = Math.floor(random(3, 7));
-        grains.push(event(band(random(190, 330), 1), t, .79, .26, dig ? .24 : .07, 120));
+        grains.push(event(band(random(190, 330), 1), t, .79, .26, dig ? .24 : .07, 120, detail));
         for (let i = 0; i < count; i++) {
           const delay = random(.02, .62);
           grains.push(event(band(random(280, 860), 1.4), t + delay, random(.1, .26),
-            random(.05, .16), dig ? .05 : .012, random(120, 270)));
+            random(.05, .16), dig ? .05 : .012, random(120, 270), detail));
         }
       };
       document.addEventListener('pond-contact', pondListener);
@@ -413,23 +440,7 @@
 
     function vegas() {
       atmosphere(182,720,.127,.135,1.08); // distant boulevard
-      let passing = [];
-      function rest() {
-        for (const source of passing) source.stop();
-        passing = [];
-      }
-      function pass({detail}) {
-        if (document.hidden || ctx.state !== 'running') return;
-        passing = motor(ctx.currentTime,random(82,123),detail ? .68 : -.52,2.25);
-      }
-      document.addEventListener('strip-pass', pass);
-      document.addEventListener('strip-rest', rest);
-      releaseTraffic = () => {
-        rest();
-        document.removeEventListener('strip-pass', pass);
-        document.removeEventListener('strip-rest', rest);
-      };
-
+      roadTraffic();
       repeat(3.8, 6.4, t => {
         t+=random(.3,1.6);
         if (Math.random() < .45) {

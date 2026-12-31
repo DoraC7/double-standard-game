@@ -32,6 +32,16 @@ uniform sampler2D uMoon;
 uniform bool uEarthReady;
 uniform bool uMoonReady;
 
+// Compressed orbital illustration: one turn of Earth in 166.7 seconds.
+// Use one longitude clock for daylight, the city atlas and cloud advection.
+const float earthRate=.006;
+vec3 lunarCenter(float t){
+  float a=t*earthRate*6.2831853/27.32;
+  vec3 start=vec3(15.,7.,-6.);
+  // Orthogonal axes of equal length put Earth at the centre of the orbit.
+  vec3 tangent=normalize(vec3(-6.,0.,-15.))*length(start);
+  return vec3(0.,0.,-31.)+start*cos(a)+tangent*sin(a);
+}
 vec2 globeUV(vec3 q,float spin){
   return vec2(fract(atan(q.z,q.x)/6.2831853+.25+spin), .5-asin(clamp(q.y,-1.,1.))/3.1415927);
 }
@@ -1492,9 +1502,9 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     return rock*(.79+.24*texture+.13*strata);
   }
   if(mode(1.)&&id>8.5){
-    vec3 moon=normalize(p-vec3(15.+sin(uTime*.2),7.,-37.));
+    vec3 moon=normalize(p-lunarCenter(uTime));
     if(mode(1.)&&uMoonReady){
-      vec2 uv=globeUV(moon,.12);
+      vec2 uv=globeUV(moon,.12+uTime*earthRate/27.32);
       vec3 albedo=texture2D(uMoon,uv).rgb;
       float h0=dot(albedo,vec3(.29,.57,.14));
       float h1=dot(texture2D(uMoon,uv+vec2(.0021,-.0016)).rgb,vec3(.29,.57,.14));
@@ -1505,7 +1515,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
   }
   if(mode(1.)&&id>7.5){
     vec3 q=normalize(p-vec3(0,0,-31));
-    float longitude=atan(q.z,q.x)+uTime*.045;
+    float longitude=atan(q.z,q.x)+uTime*earthRate*6.2831853;
     vec2 globe=vec2(longitude,asin(q.y));
     float land=fbm(globe*3.)+.13*noise(globe*19.);
     float coast=smoothstep(.49,.53,land);
@@ -1513,10 +1523,10 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     vec3 col=mix(vec3(.018,.088,.27),mix(vec3(.13,.31,.20),vec3(.42,.32,.18),smoothstep(.38,.67,fbm(globe*8.))),coast);
     col+=shore*vec3(.018,.15,.16);
     col=mix(col,vec3(.81,.86,.91),smoothstep(.84,.99,abs(q.y)+noise(globe*8.)*.12));
-    if(mode(1.)&&uEarthReady) col=texture2D(uEarth,globeUV(q,uTime*.006)).rgb;
+    if(mode(1.)&&uEarthReady) col=texture2D(uEarth,globeUV(q,uTime*earthRate)).rgb;
     // Rotate with the planet, then let clouds drift at different rates
     // by latitude. The shadow samples the same field, offset toward the sun.
-    float spin=-uTime*(.036+.005*(1.-q.y*q.y))+.07*sin(q.y*8.);
+    float spin=uTime*(earthRate*6.2831853+.0014*(1.-q.y*q.y))+.07*sin(q.y*8.);
     vec3 wind=q;
     wind.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*q.xz;
     float cloud=orbitalCloud(wind);
@@ -3556,7 +3566,7 @@ void main(){
     // The exact sphere intersection keeps the outer half of the anti-aliased rim.
     for(int j=0;j<2;j++){
       bool lunar=j==1;
-      vec3 center=lunar?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
+      vec3 center=lunar?lunarCenter(t):vec3(0.,0.,-31.);
       vec3 offset=center-origin;
       float along=dot(offset,ray);
       if(along<=0.)continue;
@@ -3756,7 +3766,7 @@ void main(){
     vec2 e=vec2(fish?.024:landmark?.021:ruralFine?.018:mode(3.)?.043:.062,0);
     vec3 n;
     if(mode(1.)){
-      vec3 center=id>8.5?vec3(15.+sin(t*.2),7.,-37.):vec3(0.,0.,-31.);
+      vec3 center=id>8.5?lunarCenter(t):vec3(0.,0.,-31.);
       n=normalize(p-center);
     }else{
       n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
@@ -3897,7 +3907,7 @@ void main(){
       if(id==1.||id==14.){
         float incidence=max(0.,dot(n,normalize(vec3(.33,.89,-.20))));
         float caustic=seabedCaustic(p,pixel)*incidence*sqrt(shade)*exp(-depth*.012);
-        col+=vec3(.25,.51,.43)*caustic;
+        col+=vec3(.15,.35,.34)*caustic;
       }
       // Water filters red preferentially as the distance to the object grows.
       col*=exp(-depth*vec3(.042,.014,.009))*vec3(.75,.98,1.);
@@ -3909,8 +3919,8 @@ void main(){
         float silver=smoothstep(.046,.34,mat.g);
         col+=silver*mat*vec3(.35,.49,.52)*(.51+.49*abs(n.z));
         // Moving surface light passes over the upper flank as well as the seabed.
-        float causticBand=sin(p.x*4.+p.z*6.+sin(p.z*7.-t*.92)+t*1.74);
-        col+=vec3(.07,.21,.22)*smoothstep(.74,1.,causticBand)*silver*smoothstep(-.25,.6,n.y);
+        float causticBand=seabedCaustic(p,pixel)*exp(-depth*.018);
+        col+=vec3(.07,.21,.22)*causticBand*silver*smoothstep(-.25,.6,n.y);
         flankLight*=silver;
         float fishRim=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
         float upperEdge=smoothstep(-.24,.75,n.y);
@@ -3948,7 +3958,7 @@ void main(){
       col+=vec3(.13,.049,.012)*exp(-abs(solar)*15.)*(.22+limb);
       if(uEarthReady && solar<.06){
         // Illustrative settlement clusters, not a satellite night map.
-        vec2 atlas=globeUV(n,t*.006);
+        vec2 atlas=globeUV(n,t*earthRate);
         vec3 base=texture2D(uEarth,atlas).rgb;
         float land=smoothstep(-.025,.055,max(base.r,base.g)-base.b);
         float clearSky=1.-smoothstep(.04,.37,mat.b-base.b);
@@ -3986,14 +3996,18 @@ void main(){
   // against the terrain, not just the altitude of the camera ray.
   if(mode(6.)&&abs(ray.z)>.2&&ray.y>-.25&&ray.y<.22){
     for(int row=0;row<2;row++){
+      // Break up the plantation-like line with pockets at varying depths.
+      // Vary depth along a continuous sheet, never per pixel or per frame.
       float z=ray.z<0.?-25.+float(row)*5.7:39.-float(row)*4.8;
+      float probe=origin.x+(z-origin.z)*ray.x/ray.z;
+      z+=1.55*sin(probe*.109+float(row)*4.3);
       float dist=(z-origin.z)/ray.z;
       if(id!=0.&&dist>depth+.4)continue;
       vec3 at=origin+dist*ray;
       float cell=floor(at.x/1.45);
-      float seed=hash(vec2(cell,z));
-      if(seed<.19||noise(vec2(cell*.23,z))<.37)continue;
-      float root=(cell+.37+.26*seed)*1.45;
+      float seed=hash(vec2(cell,float(row)+sign(z)*11.));
+      if(seed<.23||noise(vec2(cell*.16,float(row)+sign(z)*7.))<.41)continue;
+      float root=(cell+.32+.36*seed)*1.45;
       float base=ground(vec2(root,z));
       float h=1.35+seed*1.93;
       float y=(at.y-base+.22)/h;
