@@ -244,3 +244,38 @@ test('操場投籃：出手後前臂留在臉前，雙肘朝前且不反折',()=
     if(s.u>.85&&s.u<1.27)assert.ok(p.arm[4]-p.shoulder[0]>18);
   }
 });
+
+test('操場：球速連續離手，避開帽沿與框前緣，反彈頂點接回',()=>{
+  const src=source('lobby-taiwan.js'),env=vm.createContext({});
+  vm.runInContext(src.slice(0,src.indexOf('export function startTaiwan')),env);
+  const outcomes=new Set();
+  for(let n=0;n<12;n++){
+    let start=2.5;
+    while(start<6&&!env.basketball(start+.1,n).pose)start++;
+    const at=u=>env.basketball(start+1.42*u,n);
+    const shot=at(1),dt=.0001;
+    outcomes.add(shot.made);
+    for(const t of [.73,shot.catchTime,shot.end]){
+      const a=at(t-dt),b=at(t),c=at(t+dt);
+      for(const axis of ['x','y'])assert.ok(Math.abs(a[axis]+c[axis]-2*b[axis])/dt<1);
+    }
+    for(let i=0;i<shot.end*500;i++){
+      const u=i/500,s=at(u),p=env.shootingPose(start+1.42*u,s);
+      const capX=374+p.shoulder[0]+14*Math.cos(p.eyes)+15*Math.sin(p.eyes);
+      const capY=299+p.shoulder[1]+14*Math.sin(p.eyes)-15*Math.cos(p.eyes);
+      assert.ok(Math.hypot(capX-s.x,capY-s.y)>10.25);
+      if(u<1||(!shot.made&&u>1.6))assert.ok(Math.hypot(411-s.x,208-s.y)>10);
+      if(u>1.5&&u<shot.floorTime){
+        for(const [arm,angle] of [[p.arm,p.palm],[p.guide,p.farPalm]]){
+          const dx=373+arm[4]-s.x,dy=299+arm[5]-s.y;
+          for(const k of [0,3,6])assert.ok(Math.hypot(dx+k*Math.cos(angle),dy+k*Math.sin(angle))>10.5);
+        }
+      }
+      if(u>=shot.catchTime){
+        assert.equal(s.y,260);
+        assert.ok(Math.hypot(373+p.arm[4]-s.x,299+p.arm[5]-s.y)<12);
+      }
+    }
+  }
+  assert.equal(outcomes.size,2);
+});

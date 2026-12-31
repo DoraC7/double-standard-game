@@ -11,18 +11,28 @@ function basketball(cycle,seed){
     prepare:u<0?u:-1,pose:0,reach:0,look:0,net:0,made,spin:cycle*1.1};
   if(u<0||u>end)return normal;
   const ease=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
-  const release=.73, rim=made?1.38:1.45, floorTime=made?end-.5/1.42:2.25;
+  const release=.73, rim=made?1.38:1.45, floorTime=made?end-.5/1.42:2.45;
   const reach=ease((u-.24)/.49)*(1-ease((u-.92)/.6));
   const pose=ease(u/.25)*(1-ease((u-1.14)/.55));
   const look=ease(u/.5)*(1-ease((u-floorTime+.36)/.36));
-  const target=made?433:411, floorX=made?412:397;
+  const target=made?433:411, floorX=made?410.5:395.8;
+  // Bring the ball back toward the forehead so it clears the front rim.
+  const releaseX=home-8;
+  // Finish the push with the same velocity as the free-flight parabola.
+  // A short cubic correction leaves the start of the lift unchanged.
+  const flight=rim-release;
+  const push=Math.max(0,1+(u-release)/.16);
+  const lead=u<release?(u-release)*push*push:0;
+  const pushX=lead*(target-releaseX)/flight;
+  const pushY=lead*(-21/flight-250*flight);
+  const catchTime=floorTime+Math.sqrt(30/250);
   let x,y;
   if(u<release){
-    x=home-5*pose+2*reach;
-    y=260-10*pose-30*reach;
+    x=home-5*pose-3*reach+pushX;
+    y=260-10*pose-30*reach+pushY;
   }else if(u<rim){
     const a=(u-release)/(rim-release);
-    x=home-3+(target-home+3)*a;
+    x=releaseX+(target-releaseX)*a;
     y=220-21*a-250*(rim-release)**2*a*(1-a);
   }else if(u<floorTime){
     // Back iron redirects a make down through the net; front rim kicks it up.
@@ -30,13 +40,16 @@ function basketball(cycle,seed){
     x=target+(floorX-target)*a;
     y=199+91*a-250*(floorTime-rim)**2*a*(1-a);
   }else{
-    const a=(u-floorTime)/(end-floorTime);
-    x=floorX+(home-floorX)*a;
-    y=290-30*a-250*(end-floorTime)**2*a*(1-a);
+    // Both returns rise to the palm at the same gravity. A shorter
+    // rebound leaves a brief hold, not a second fall before the catch.
+    const a=Math.min(1,(u-floorTime)/(catchTime-floorTime));
+    x=floorX+(home-floorX)*a*(2-a);
+    y=260+30*(1-a)**2;
   }
-  const net=made&&u>=rim&&u<rim+.22?Math.sin(Math.PI*(u-rim)/.22):0;
+  const netTime=(u-rim-.04)/.28;
+  const net=made&&netTime>0&&netTime<1?Math.sin(Math.PI*netTime)**2:0;
   return {x,y,hit:Math.floor(start)+(u>=floorTime?Math.round(end*1.42):0),rim:group+(u>=rim?1:0),
-    u,end,floorTime,made,pose,reach,look,net,spin:cycle*1.1+Math.PI*2*ease((u-release)/(end-release))};
+    u,end,floorTime,catchTime,pushX,pushY,made,pose,reach,look,net,spin:cycle*1.1-Math.PI*2*ease((u-.42)/(catchTime-.42))};
 }
 
 // Midpoint of two equal links. Knees and elbows bend in opposite directions.
@@ -55,9 +68,11 @@ function shootingPose(cycle,shot){
   const gather=pose*(1-drive)*(1-release);
   const low=(1+Math.cos(2*Math.PI*cycle))*.5;
   const returning=u>1&&u<shot.end;
-  const dip=returning?ease((u-1.20)/.49)*(1-ease((u-floorTime)/(shot.end-floorTime))):low*(1-pose);
+  const tracking=returning?ease((u-floorTime)/(shot.catchTime-floorTime)):0;
+  const dip=returning?ease((u-1.20)/.49)*(1-tracking):low*(1-pose);
   const x=-3-2*dip-3*gather+4*drive,y=-28+3*dip+4*gather-3*drive;
-  const sx=x+7+3*dip-5*drive,sy=y-19+2*dip;
+  const clear=returning&&!shot.made?ease((u-1.63)/.38)*(1-tracking):0;
+  const sx=x+7+3*dip-9*drive-9*clear,sy=y-19+2*dip;
   function armAt(a,b,hx,hy){
     // Keep a slight bend even at full extension. The wrist follows the
     // shoulder back down rather than stretching past the reach of the arm.
@@ -70,12 +85,12 @@ function shootingPose(cycle,shot){
   const lift=pose*(1-ease((u-1.02)/.44));
   const cradle=pose*(1-ease((u-.84)/.55));
   const angle=-2.08-1.65*cradle-.28*reach;
-  const cx=29.9-5*pose+2*reach;
-  const cy=-39-10*pose-30*reach;
-  const tracking=returning?ease((u-floorTime)/(shot.end-floorTime)):1;
+  // Let the ball roll toward the fingertips during the final push.
+  const cx=29.9-5*pose-3*reach+.48*(shot.pushX??0);
+  const cy=-39-10*pose-30*reach+.48*(shot.pushY??0);
   // Lead the rebound instead of copying the abrupt floor collision.
   const drop=returning?15*ease((u-floorTime+.34)/.34)*(1-tracking):15*dip;
-  const wx=cx+11*Math.cos(angle)+1.2*follow+(shot.x-402.9)*(returning?tracking:0);
+  const wx=cx-19*clear+11*Math.cos(angle)+1.2*follow+(shot.x-402.9)*(returning?tracking:0);
   const wy=cy+11*Math.sin(angle)+drop-3*follow;
   // While touching the ball the hands lead. In free motion, interpolate
   // shoulder and elbow angles instead: a falling shoulder must not pull
@@ -93,8 +108,8 @@ function shootingPose(cycle,shot){
   // behind the torso: both upper arms have to read in profile.
   const gatherTime=shot.prepare??u;
   const help=ease((gatherTime+.10)/.36)*(1-ease((u-.72)/.52));
-  const elbowRest=1-ease((u-.05)/.21)*(1-ease((u-.71)/.40));
-  const handRest=1-ease((gatherTime+.1)/.35)*(1-ease((u-.79)/.49));
+  const elbowRest=1-ease((u-.05)/.21)*(1-ease((u-.70)/.38));
+  const handRest=1-ease((gatherTime+.1)/.35)*(1-ease((u-.74)/.54));
   const guide=swing(armAt(sx+5,sy+1,cx-.5,cy+9),elbowRest,1.47,1.21,handRest);
   function wrist([,,ex,ey,hx,hy],angle){
     const forearm=Math.atan2(hy-ey,hx-ex);
@@ -431,8 +446,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       oval(x,286,78,20,'#ea9560');
       box(x,176,5,116,'#264b5c');box(x-33,170,66,43,'#e8f3d8');
       box(x-30,173,60,37,'#87b3ae');box(x-14,187,28,22,'#fff9db');box(x-11,190,22,17,'#79a0a9');
-      for(let i=-3;i<=3;i++)path('#fff7ce',1,x+i*4,208,x+i*2,227,x-i*4,208);
-      oval(x,208,16,3,'#e54a2e');
+      // The near rim and mesh are drawn with the actors, in front of a make.
+      oval(x,208,16,3,'#b74025');
     }
     box(-2300,321,4600,122,ramp(321,443,'#cf6340','#eb8751','#ae463b'));
     for(let i=0;i<5;i++)box(-2300,322+7*i*i,4600,2,'#fff3ce');
@@ -645,10 +660,13 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.save();c.translate(373,299);
     palm(player.arm,'#edac75',player.palm,player.curl);
     c.restore();
-    if(net>0){
-      for(let i=-3;i<=3;i++)path('#fff7ce',1,427+i*4,208,427+i*2-net*2,227+4*net,427+(i+1)*4,208);
-      oval(427,209,16,1.7,'#e54a2e');
+    // One net deforms and settles instead of drawing a second one over it.
+    const bottom=227+4*net,center=427-3*net;
+    for(let i=-3;i<3;i++){
+      path('#fff7ce',1,427+i*4.5,209,center+(i+.5)*(3+net),bottom,427+(i+1)*4.5,209);
     }
+    path('#fff7ce',.85,center-7.5-2.5*net,bottom,center+7.5+2.5*net,bottom);
+    oval(427,209,16,1.7,'#e54a2e');
     contacts.push(['ball',hit,ballX],['rim',shot.rim,427]);
   }
 
