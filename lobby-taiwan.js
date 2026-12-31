@@ -1,3 +1,44 @@
+// Derive each possession from the scene clock. The worker and the main
+// thread receive the same seed, even after a pause, resize or camera cut.
+function basketball(cycle,seed){
+  const group=Math.floor(cycle/10);
+  const roll=n=>{const v=Math.sin(seed+group*173.31+n)*43758.5453;return v-Math.floor(v)};
+  const start=group*10+2.5+Math.floor(4*roll(1));
+  const made=roll(2)<.66;
+  const u=(cycle-start)/1.42, end=(made?3:4)/1.42;
+  const f=cycle%1, home=402.9;
+  const normal={x:home,y:290-120*f*(1-f),hit:Math.floor(cycle),rim:group+(u>end?1:0),
+    pose:0,reach:0,look:0,net:0,made,spin:cycle*1.1};
+  if(u<0||u>end)return normal;
+  const ease=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
+  const release=.73, rim=made?1.38:1.45, floorTime=made?end-.5/1.42:2.25;
+  const reach=ease((u-.24)/.49)*(1-ease((u-.92)/.6));
+  const pose=ease(u/.25)*(1-ease((u-1.14)/.55));
+  const look=ease(u/.5)*(1-ease((u-floorTime+.36)/.36));
+  const target=made?433:411, floorX=made?412:397;
+  let x,y;
+  if(u<release){
+    x=home-5*pose+2*reach;
+    y=260-10*pose-30*reach;
+  }else if(u<rim){
+    const a=(u-release)/(rim-release);
+    x=home-3+(target-home+3)*a;
+    y=220-21*a-250*(rim-release)**2*a*(1-a);
+  }else if(u<floorTime){
+    // Back iron redirects a make down through the net; front rim kicks it up.
+    const a=(u-rim)/(floorTime-rim);
+    x=target+(floorX-target)*a;
+    y=199+91*a-250*(floorTime-rim)**2*a*(1-a);
+  }else{
+    const a=(u-floorTime)/(end-floorTime);
+    x=floorX+(home-floorX)*a;
+    y=290-30*a-250*(end-floorTime)**2*a*(1-a);
+  }
+  const net=made&&u>=rim&&u<rim+.22?Math.sin(Math.PI*(u-rim)/.22):0;
+  return {x,y,hit:Math.floor(start)+(u>=floorTime?Math.round(end*1.42):0),rim:group+(u>=rim?1:0),
+    made,pose,reach,look,net,spin:cycle*1.1+Math.PI*2*ease((u-release)/(end-release))};
+}
+
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
 export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   // A worker only needs the actor painter, not the page or camera.
@@ -43,12 +84,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
-  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0,rest=0,load=0) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0,rest=0,load=0,shot=null) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
     const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-load:
-      run?.35-1.95*cos(2*pace-2.26):dribble?-2+2*sin(pace):.65-.85*cos(2*pace-.5);
+      run?.35-1.95*cos(2*pace-2.26):dribble?(-2+2*sin(pace))*(1-shot.pose)-3*shot.pose+3*shot.reach:.65-.85*cos(2*pace-.5);
     const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
@@ -131,7 +172,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path(child?'#233f6a':'#342a42',7,s*3,waist,knee,dribble?(waist+fy-3)*.5-1:waist*.56);
       path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
     }
-    const lean=run?4+i%3+sin(2*pace):dribble?5-2*sin(pace):skip?cos(pace):0;
+    const lean=run?4+i%3+sin(2*pace):dribble?(5-2*sin(pace))*(1-shot.pose)+3*shot.pose:skip?cos(pace):0;
     function swingArm(s){
       // Swing from the shoulder, with the forearm trailing the upper arm.
       const sx=lean+s*3,sy=shoulder+2;
@@ -155,12 +196,24 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }else shirt(lean);
     for(const s of [-1,1]) {
       if(action==='vendor'&&s===-1)continue;
+      if(dribble&&s===-1){
+        // Guide the side of the ball, then let the shooting hand follow through.
+        const guide=shot.pose*(1-shot.reach**3);
+        const hx=lean+1+guide*9,hy=waist+1-guide*(16+13*shot.reach);
+        const ex=lean-6+5*guide,ey=shoulder+10+2*guide;
+        path(skin,3.8,lean-5,shoulder+2,ex,ey,hx,hy);
+        path(cloth,5.6,lean-5,shoulder+2,ex,ey-2);
+        oval(hx,hy,2.3,2,skin);
+        continue;
+      }
       if(dribble&&s===1){
         // Follow the ball through contact. Below the fingertips it is
         // in free flight; a soft stop keeps the wrist from following it down.
         const contact=ballTop+jump-1.35;
         // Ease into the reach limit without ever putting fingers inside the ball.
-        const hx=23,hy=Math.min(contact,-29)-Math.max(0,5-Math.abs(contact+29))**2/20;
+        const hx=23-6*shot.pose+3*shot.reach;
+        const wrist=Math.min(contact,-29)-Math.max(0,5-Math.abs(contact+29))**2/20;
+        const hy=wrist*(1-shot.pose)+shot.pose*(-37-23*shot.reach);
         const sx=lean+5,sy=shoulder+2;
         const dx=hx-sx,dy=hy-sy;
         const bend=Math.sqrt(Math.max(0,144/(dx*dx+dy*dy)-.25));
@@ -199,7 +252,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         c.scale(3,3);head(16,24);
       });
       if(dribble){
-        c.save();c.translate(lean,shoulder);c.rotate(.26-.12*sin(pace));
+        c.save();c.translate(lean,shoulder);c.rotate((.26-.12*sin(pace))*(1-shot.look)-.49*shot.look);
         c.drawImage(face,-16,-24,32,32);c.restore();
       }else c.drawImage(face,lean-16,shoulder-24,32,32);
     }else head(lean,shoulder);
@@ -382,6 +435,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       else walker(x,y+i%3*4,k,id,pace,false,1,stride);
     }
   }
+  let shotSeed=canvas&&!market?Math.random()*1000:0;
   const stripActors=ring?.actorStrip('school',actors);
   let panorama;
   let dirty=false,contacts=[],previousContacts=new Map();
@@ -391,7 +445,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       next.set(id,phase);
       if(previousContacts.has(id)&&phase!==previousContacts.get(id)){
         const angle=(x-280)*tau/circuit;
-        document.dispatchEvent(new CustomEvent(id==='ball'?'court-bounce':'court-step',
+        document.dispatchEvent(new CustomEvent(id==='ball'?'court-bounce':id==='rim'?'court-rim':'court-step',
           {detail:{angle,rope:id==='rope'}}));
       }
     }
@@ -433,12 +487,13 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const x=near(280+q*circuit/4);
       if(Math.abs(x-center)<half+220)campus(q,x,229,.9,t,view[2]===1&&k<1.8);
     }
-    const strip=stripActors(c,frame,t,center,half,175,420,k,{key,w:circuit});
+    const strip=stripActors(c,frame,t,center,half,148,420,k,{key,w:circuit,shotSeed});
     const marks=strip?strip.contacts:actors(c,t,center,half);
     if(partial)c.restore();
     sounds(marks.filter(([,phase,x])=>Math.abs(x-center)<half));
   }
-  function actors(target,seconds,center,half){
+  function actors(target,seconds,center,half,layout){
+    if(layout)shotSeed=layout.shotSeed;
     const prev=c,clock=t;
     c=target;t=seconds;contacts=[];
     track(26,24,251,.45,0,false,center,half);
@@ -468,24 +523,27 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const rest=Math.max(0,Math.min(1,wait*2.8));
       person(98+i*45,295+i%2*8,.94,i+1,pace,'skip',1,72,0,rest*rest*(3-2*rest),load);
     }
-    const cycle=t*1.42+.21*sin(t*2.1);
-    const f=cycle%1;
-    const by=290-4*f*(1-f)*(30+4*cos(t*2.1));
-    const ballX=373+26*1.15;
-    const lift=(290-by)/34, squash=.15*Math.max(0,1-17*Math.min(f,1-f));
-    c.save();c.globalAlpha=1-.66*lift;
+    const cycle=t*1.42;
+    const shot=basketball(cycle,shotSeed);
+    const {x:ballX,y:by,hit,net}=shot;
+    const lift=Math.min(1,(290-by)/34), squash=.15*Math.max(0,1-(290-by)/6);
+    c.save();c.globalAlpha=1-.76*lift;
     oval(ballX+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
     c.save();c.translate(ballX,by+9*squash);c.scale(1+squash,1-squash);
     oval(0,0,9,9,'#ee742b');oval(-2,-2,6,6,'#ff9a48');
-    c.rotate(cycle*1.1);
+    c.rotate(shot.spin);
     path('#773619',1.15,-9,0,9,0);path('#773619',1.15,0,-9,0,9);
     for(const side of [-1,1]){
       c.beginPath();c.moveTo(side*4,-8);c.quadraticCurveTo(side*9,0,side*4,8);
       c.strokeStyle='#773619';c.lineWidth=1;c.stroke();
     }
     c.restore();
-    person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(by-9-299)/1.15);
-    contacts.push(['ball',floor(cycle),ballX]);
+    if(net>0){
+      for(let i=-3;i<=3;i++)path('#fff7ce',1,427+i*4,208,427+i*2-net*2,227+4*net,427+(i+1)*4,208);
+      oval(427,209,16,1.7,'#e54a2e');
+    }
+    person(373,299,1.15,6,cycle*tau-PI/2,'ball',1,72,(Math.max(260,by)-9-299)/1.15,0,0,shot);
+    contacts.push(['ball',hit,ballX],['rim',shot.rim,427]);
   }
 
   function lantern(x,y,r){
@@ -889,6 +947,27 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     sphere.upload(0,layer);
   }
+  // At minimum zoom a level camera sees at most 805 atlas pixels.
+  // Copy two adjacent half-windows, including guard pixels on both sides.
+  const windowTile=sphere&&surface();
+  if(windowTile){windowTile.width=512;windowTile.height=288}
+  const tileContext=windowTile&&windowTile.getContext('2d',{alpha:false});
+  const band=[240,528];
+  function uploadStreet(a){
+    if(!culled){sphere.update(strip);return}
+    const center=(Math.round(256+a*512)+2048)%2048;
+    for(const start of [center-512,center]){
+      const x=Math.max(0,Math.min(1536,start));
+      tileContext.drawImage(strip,-x,0);
+      sphere.update(windowTile,x);
+    }
+    // A window straddling the atlas seam also needs the opposite edge.
+    if(center<512||center>1536){
+      const x=center<512?1536:0;
+      tileContext.drawImage(strip,-x,0);
+      sphere.update(windowTile,x);
+    }
+  }
   let scale,ox,oy;
   function paint(animated=false){
     if(!market)return playground(animated);
@@ -896,18 +975,22 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.setTransform(scale,0,0,scale,ox,oy);
     if(sphere){
       const [a,b]=camera();
-      paintedAngle=a;culled=Math.abs(b)<.18;
+      paintedAngle=a;culled=b===0;dirty=false;
       oy=74-240;
       for(sector=0;sector<4;sector++){
         ox=sector*512-24;
         if(sector===3||!behind(ox+280,256))marketLife();
       }
-      sphere.update(strip);sphere.draw(animated);
+      uploadStreet(a);sphere.draw(animated,band);
     }else marketLife();
   }
+  // The panorama texture stays at full detail. Lower projection cost only
+  // when measured animation frames miss the 30 Hz target repeatedly.
+  let slowFrames=0, reduced=false;
+  const lockDetail=sphere&&new URLSearchParams(location.search).get('quality')==='high';
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight,b=poster.getBoundingClientRect();
-    const d=Math.min(devicePixelRatio,sphere?1.15:1.7,Math.sqrt(2200000/(w*h)));
+    const d=Math.min(devicePixelRatio,sphere?1.15:1.7,Math.sqrt((sphere&&reduced&&frame?420000:2200000)/(w*h)));
     const next=[w,h,b.left,b.top+scrollY,b.width,b.height,d].join();
     if(key===next||!w||!h)return;
     key=next;
@@ -942,8 +1025,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   if(market)document.addEventListener('market-camera',()=>{
     if(sphere){
       const [a,b]=camera();
-      if(culled && (Math.abs(a-paintedAngle)>.18 || Math.abs(b)>=.18))paint();
-      else sphere.draw();
+      if(frame)dirty=true;
+      else if(culled && (Math.abs(a-paintedAngle)>.18 || b!==0))paint();
+      else sphere.draw(false,band);
       return;
     }
     [yaw,pitch]=camera();
@@ -955,9 +1039,19 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   function tick(now){
     if(!last)last=due=now;
     if(now>=due-1){
-      t+=Math.min(90,now-last)/1000;last=now;due=Math.max(now,due+1000/(!market||sphere?30:24));
+      const dt=now-last;
+      t+=Math.min(90,dt)/1000;last=now;due=Math.max(now,due+1000/(!market||sphere?30:24));
+      if(sphere&&!lockDetail&&!reduced&&!canvas.outOfView){
+        slowFrames=Math.max(0,slowFrames+(dt>42?1:-1));
+        if(slowFrames>=9){reduced=true;resize()}
+      }
       if(!canvas.outOfView)paint(true);
-    }else if(dirty)paint();
+    }else if(dirty){
+      const [a,b]=camera();
+      if(sphere&&(!culled||(Math.abs(a-paintedAngle)<=.18&&b===0))){
+        dirty=false;sphere.draw(false,band);
+      }else paint();
+    }
     frame=requestAnimationFrame(tick);
   }
   function sync(){
@@ -966,6 +1060,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     if(dirty)paint();
     if(!document.hidden&&!motion.matches&&!document.body.classList.contains('arcade-still'))
       frame=requestAnimationFrame(tick);
+    if(reduced)resize();
   }
   document.body.classList.add('world-rendered');
   resize();sync();

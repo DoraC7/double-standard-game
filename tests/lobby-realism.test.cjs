@@ -137,3 +137,33 @@ test('全景：單次卡頓不降畫質，持續緩慢才降，穩定後回升�
   assert.equal(env.level()[1],0);
   assert.equal(env.level()[0],1);
 });
+
+test('操場投籃：隨機收球，主畫面與背景繪製共用球路，碰框和落地各自計時',()=>{
+  const src=source('lobby-taiwan.js');
+  const env=vm.createContext({});
+  vm.runInContext(src.slice(0,src.indexOf('export function startTaiwan')),env);
+  const starts=new Set(),outcomes=new Set();
+  for(let seed=0;seed<12;seed++){
+    const at=t=>env.basketball(t,seed);
+    let prev=at(0),rims=0;
+    for(let i=1;i<=2000;i++){
+      const t=i/100,p=at(t);
+      assert.ok(p.y<=290&&p.y>160);
+      assert.ok(Math.hypot(p.x-prev.x,p.y-prev.y)<2.6);
+      if(p.pose>0&&!prev.pose)starts.add(Math.floor(t%10));
+      if(p.rim!==prev.rim){
+        rims++;outcomes.add(p.made);
+        assert.equal(p.rim,prev.rim+1);
+        assert.ok(Math.abs(p.y-199)<2);
+        assert.ok(Math.abs(p.x-(p.made?433:411))<1);
+        assert.deepEqual(at(t),p);
+      }
+      if(p.hit!==prev.hit)assert.ok(p.y>287);
+      if(p.net>0)assert.ok(p.made);
+      prev=p;
+    }
+    assert.equal(rims,2);
+  }
+  assert.equal(outcomes.size,2);
+  assert.equal(starts.size,4);
+});

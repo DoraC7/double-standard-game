@@ -518,7 +518,10 @@
       courtHit = ({type,detail}) => {
         if (document.hidden || ctx.state!=='running') return;
         const t=ctx.currentTime;
-        if(type==='court-bounce'){
+        if(type==='court-rim'){
+          impact(wave(492),t,.22,.053,.003,434,detail);
+          impact(band(2400,1.6),t,.07,.085,.003,930,detail);
+        }else if(type==='court-bounce'){
           impact(wave(random(167,182),'triangle'),t,.18,.099,.006,78,detail);
           impact(band(890,1.3),t,.053,.136,.003,290,detail);
           impact(wave(337),t+.006,.09,.028,.009,263,detail);
@@ -530,6 +533,7 @@
         }
       };
       document.addEventListener('court-bounce',courtHit);
+      document.addEventListener('court-rim',courtHit);
       document.addEventListener('court-step',courtHit);
       document.addEventListener('court-rest',rest);
       const release=releaseScene;
@@ -790,6 +794,7 @@
     if(paperFold) document.removeEventListener('paper-fold',paperFold);
     paperFold=null;
     if(courtHit) document.removeEventListener('court-bounce',courtHit);
+    if(courtHit) document.removeEventListener('court-rim',courtHit);
     courtHit=null;
     releaseTraffic?.();
     releaseTraffic = null;
