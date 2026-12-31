@@ -211,3 +211,19 @@ test('操場球員：收球、出手和接球時手臂等長，膝蓋不反折',
     prev=p;
   }
 });
+
+test('操場球員：壓腕不折返，雙手扶球後分開，運球時副手避開球路',()=>{
+  const src=source('lobby-taiwan.js'),env=vm.createContext({});
+  vm.runInContext(src.slice(0,src.indexOf('export function startTaiwan')),env);
+  for(let i=0;i<6000;i++){
+    const t=i/200,s=env.basketball(t,0),p=env.shootingPose(t,s);
+    for(const [points,tilt] of [[p.arm,p.palm],[p.guide,p.farPalm]]){
+      const [,,ex,ey,x,y]=points;
+      assert.ok(Math.abs(tilt-Math.atan2(y-ey,x-ex))<=.701);
+      const distance=Math.hypot(373+x+6*Math.cos(tilt)-s.x,299+y+6*Math.sin(tilt)-s.y);
+      if(s.u>=.27&&s.u<=.73)assert.ok(distance<9);
+      if(!s.pose&&points===p.guide)assert.ok(distance>10.5);
+    }
+    if(s.u>.88&&s.u<1.02)assert.ok(p.guide[5]-p.arm[5]>9);
+  }
+});

@@ -65,16 +65,32 @@ function shootingPose(cycle,shot){
     const x=a+k*(hx-a),y=b+k*(hy-b);
     return [a,b,...joint(a,b,x,y,15,1),x,y];
   }
-  // Move the palm from above the dribble to behind and below the shot.
-  // After release the wrist folds forward while the elbow stays extended.
-  const turn=pose*Math.PI*.83;
-  const wx=29.9-5*pose+2*reach-10*Math.sin(turn)+3*follow;
-  const wy=-49+Math.min(15,Math.max(0,shot.y-260))*.4+9*dip-10*pose-30*reach+10*(1-Math.cos(turn))-2*follow;
-  const arm=armAt(sx-2,sy+1,wx-2,wy);
-  const help=pose*(1-ease((u-.64)/.38));
-  const guide=armAt(sx+4,sy+1,sx+13+help*6,sy+16-help*(17+16*reach));
+  // During the gather the wrist travels around the ball, from the
+  // dribbling side to the underside. Do not chase it after it leaves.
+  const lift=pose*(1-ease((u-1.02)/.44));
+  const cradle=pose*(1-ease((u-.84)/.55));
+  const angle=-2.08-1.65*cradle-.28*reach;
+  const cx=29.9-5*pose+2*reach;
+  const cy=-39-10*pose-30*reach;
+  const tracking=returning?ease((u-floorTime)/(shot.end-floorTime)):1;
+  const drop=Math.min(16,Math.max(0,shot.y-260))*(1-pose)*.72+4*dip;
+  const wx=cx+11*Math.cos(angle)+1.2*follow+(shot.x-402.9)*(returning?tracking:0);
+  const wy=cy+11*Math.sin(angle)+drop-3*follow;
+  const arm=armAt(sx-2,sy+1,wx,wy);
+  // The far hand cups the side, stays above the shoulder on release,
+  // then opens out in front of the chest rather than falling behind it.
+  const help=ease(u/.27)*(1-ease((u-.69)/.57));
+  const gx=sx+10,gy=sy+27;
+  const separate=13*help*(1-help);
+  const guide=armAt(sx+7,sy+1,gx+(cx-.5-gx)*help+separate,gy+(cy+9-gy)*help);
+  function wrist([,,ex,ey,hx,hy],angle){
+    const forearm=Math.atan2(hy-ey,hx-ex);
+    return forearm+Math.max(-.7,Math.min(.7,angle-forearm));
+  }
   return {hip:[x,y],shoulder:[sx,sy],heel:3*drive,arm,guide,
-    eyes:(.12+.16*dip)*(1-look)-.36*look,flick:1-3*pose+6*follow};
+    eyes:(.12+.16*dip)*(1-look)-.36*look,
+    palm:wrist(arm,.16-.66*lift+.49*follow),curl:.8+1.15*follow,
+    farPalm:wrist(guide,1.19-2.46*help)};
 }
 
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
@@ -512,7 +528,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     return contacts;
   }
   function shooter(cycle,shot){
-    const {hip,shoulder,heel,eyes,arm,guide,flick}=shootingPose(cycle,shot);
+    const pose=shootingPose(cycle,shot);
+    const {hip,shoulder,heel,eyes,arm,guide,farPalm}=pose;
     const [x,y]=hip,[sx,sy]=shoulder;
     const skin='#edac75',shade='#c47c50',navy='#233c66',cream='#fff5d8';
     c.save();c.translate(373,299);
@@ -531,14 +548,19 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path('#142946',4.4,ax-1,ay+.5,toe,-2.4);
       path('#ffe2a4',1.2,ax-2,ay+2.2,toe+1,-.65);
     }
-    function hand(points,color,tip){
+    function sleeve(points,color){
       const [a,b,ex,ey,hx,hy]=points;
-      path(color,4.4,a,b,ex,ey,hx,hy);
-      path(cream,7,a,b,a+.45*(ex-a),b+.45*(ey-b));
-      oval(hx,hy,2.4,2,color);
-      path(color,2.5,hx,hy,hx+3,hy+tip*.3,hx+5,hy+tip);
+      path('#934e35',5.3,a,b,ex,ey);
+      path(color,4.5,a,b,ex,ey);
+      // Taper the forearm continuously into a narrower wrist.
+      const nx=(hy-ey)/15,ny=(ex-hx)/15;
+      path(color,0,ex+nx*2.45,ey+ny*2.45,hx+nx*1.48,hy+ny*1.48,
+        hx-nx*1.48,hy-ny*1.48,ex-nx*2.45,ey-ny*2.45);
+      oval(ex,ey,2.45,2.45,color);
+      path(cream,7.4,a,b,a+.44*(ex-a),b+.44*(ey-b));
     }
-    hand(guide,shade,-1);
+    sleeve(guide,shade);
+    palm(guide,shade,farPalm,.65);
     path(cream,0,x-8,y+2,sx-7,sy-2,sx+5,sy-2,sx+8,sy+4,x+7,y+2);
     path('#e6c59f',2,x-6,y,sx-5,sy);
     path(navy,2,x-7,y,x+7,y);
@@ -551,7 +573,22 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     oval(0,-17,10,5.5,'#f79221');path('#ffb137',2.5,-7,-15,14,-15);
     path(cream,1,-3,-22,1,-19,1,-16);
     c.restore();
-    hand(arm,skin,flick);
+    sleeve(arm,skin);
+    c.restore();
+    return pose;
+  }
+
+  function palm(points,color,angle,curl){
+    const [,,,,hx,hy]=points;
+    c.save();c.translate(hx,hy);c.rotate(angle);
+    // Rounded heel, thumb and two overlapping groups of fingers.
+    oval(1.45,0,2.85,1.88,color);
+    path(color,1.55,1.4,-.4,3.3,-1.95,4.4,-1.85);
+    for(const d of [1,-1]){
+      c.beginPath();c.moveTo(2,d*.62);
+      c.quadraticCurveTo(4.9,d*.68,6.3-d*.42,curl+d*.57);
+      c.strokeStyle=color;c.lineWidth=1.7;c.stroke();
+    }
     c.restore();
   }
 
@@ -575,7 +612,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const cycle=t*1.42;
     const shot=basketball(cycle,shotSeed);
     const {x:ballX,y:by,hit,net}=shot;
-    shooter(cycle,shot);
+    const player=shooter(cycle,shot);
     const lift=Math.min(1,(290-by)/34), squash=.15*Math.max(0,1-(290-by)/6);
     c.save();c.globalAlpha=1-.76*lift;
     oval(ballX+4*lift,299,10+4*lift,2+lift,'#49213b99');c.restore();
@@ -587,6 +624,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       c.beginPath();c.moveTo(side*4,-8);c.quadraticCurveTo(side*9,0,side*4,8);
       c.strokeStyle='#773619';c.lineWidth=1;c.stroke();
     }
+    c.restore();
+    // The shooting palm is on the near side of the ball.
+    c.save();c.translate(373,299);
+    palm(player.arm,'#edac75',player.palm,player.curl);
     c.restore();
     if(net>0){
       for(let i=-3;i<=3;i++)path('#fff7ce',1,427+i*4,208,427+i*2-net*2,227+4*net,427+(i+1)*4,208);

@@ -308,7 +308,7 @@ if(typeof document==='undefined'){
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=29');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=30');
         render=startTaiwan(null);
       }else{
         await import('./lobby-savanna-fauna.js?v=5');
