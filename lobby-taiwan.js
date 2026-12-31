@@ -8,7 +8,7 @@ function basketball(cycle,seed){
   const u=(cycle-start)/1.42, end=(made?3:4)/1.42;
   const f=cycle%1, home=402.9;
   const normal={x:home,y:290-120*f*(1-f),hit:Math.floor(cycle),rim:group+(u>end?1:0),
-    pose:0,reach:0,look:0,net:0,made,spin:cycle*1.1};
+    prepare:u<0?u:-1,pose:0,reach:0,look:0,net:0,made,spin:cycle*1.1};
   if(u<0||u>end)return normal;
   const ease=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
   const release=.73, rim=made?1.38:1.45, floorTime=made?end-.5/1.42:2.25;
@@ -51,11 +51,11 @@ function shootingPose(cycle,shot){
   const ease=v=>{const f=Math.max(0,Math.min(1,v));return f*f*(3-2*f)};
   const release=ease((u-.70)/.14);
   const follow=release*(1-ease((u-1.02)/.45));
-  const drive=ease((u-.35)/.37)*(1-ease((u-.78)/.42));
-  const gather=pose*(1-drive);
+  const drive=ease((u-.35)/.37)*(1-ease((u-.90)/.52));
+  const gather=pose*(1-drive)*(1-release);
   const low=(1+Math.cos(2*Math.PI*cycle))*.5;
   const returning=u>1&&u<shot.end;
-  const dip=returning?ease((u-1.1)/.42)*(1-ease((u-floorTime)/(shot.end-floorTime))):low*(1-pose);
+  const dip=returning?ease((u-1.20)/.49)*(1-ease((u-floorTime)/(shot.end-floorTime))):low*(1-pose);
   const x=-3-2*dip-3*gather+4*drive,y=-28+3*dip+4*gather-3*drive;
   const sx=x+7+3*dip-5*drive,sy=y-19+2*dip;
   function armAt(a,b,hx,hy){
@@ -73,24 +73,37 @@ function shootingPose(cycle,shot){
   const cx=29.9-5*pose+2*reach;
   const cy=-39-10*pose-30*reach;
   const tracking=returning?ease((u-floorTime)/(shot.end-floorTime)):1;
-  const drop=Math.min(16,Math.max(0,shot.y-260))*(1-pose)*.72+4*dip;
+  // Lead the rebound instead of copying the abrupt floor collision.
+  const drop=returning?15*ease((u-floorTime+.34)/.34)*(1-tracking):15*dip;
   const wx=cx+11*Math.cos(angle)+1.2*follow+(shot.x-402.9)*(returning?tracking:0);
   const wy=cy+11*Math.sin(angle)+drop-3*follow;
-  const arm=armAt(sx-2,sy+1,wx,wy);
-  // The far hand cups the side, stays above the shoulder on release,
-  // then opens out in front of the chest rather than falling behind it.
-  const help=ease(u/.27)*(1-ease((u-.69)/.57));
-  const gx=sx+10,gy=sy+27;
-  const separate=13*help*(1-help);
-  const guide=armAt(sx+7,sy+1,gx+(cx-.5-gx)*help+separate,gy+(cy+9-gy)*help);
+  // While touching the ball the hands lead. In free motion, interpolate
+  // shoulder and elbow angles instead: a falling shoulder must not pull
+  // the arm backwards across the face to reach a fixed point in the air.
+  function swing([a,b,ex,ey,hx,hy],amount,upper,lower,forearm=amount){
+    const first=Math.atan2(ey-b,ex-a),second=Math.atan2(hy-ey,hx-ex);
+    const t=first+(upper-first)*amount,r=second+(lower-second)*forearm;
+    const x=a+15*Math.cos(t),y=b+15*Math.sin(t);
+    return [a,b,x,y,x+15*Math.cos(r),y+15*Math.sin(r)];
+  }
+  const hold=ease((u-.73)/.10)*(1-ease((u-1.37)/.32));
+  const lower=ease((u-1.02)/.55);
+  const arm=swing(armAt(sx-2,sy+1,wx,wy),hold,-.52+1.02*lower,-.92+.47*lower);
+  // The guide hand opens away from the ball first. Never tuck the elbow
+  // behind the torso: both upper arms have to read in profile.
+  const gatherTime=shot.prepare??u;
+  const help=ease((gatherTime+.10)/.36)*(1-ease((u-.72)/.52));
+  const elbowRest=1-ease((u-.05)/.21)*(1-ease((u-.71)/.40));
+  const handRest=1-ease((gatherTime+.1)/.35)*(1-ease((u-.79)/.49));
+  const guide=swing(armAt(sx+5,sy+1,cx-.5,cy+9),elbowRest,1.47,1.21,handRest);
   function wrist([,,ex,ey,hx,hy],angle){
     const forearm=Math.atan2(hy-ey,hx-ex);
     return forearm+Math.max(-.7,Math.min(.7,angle-forearm));
   }
   return {hip:[x,y],shoulder:[sx,sy],heel:3*drive,arm,guide,
-    eyes:(.12+.16*dip)*(1-look)-.36*look,
+    eyes:(.12+.16*dip)*(1-look)-.25*look,
     palm:wrist(arm,.16-.66*lift+.49*follow),curl:.8+1.15*follow,
-    farPalm:wrist(guide,1.19-2.46*help)};
+    farPalm:wrist(guide,1.32-2.5*help)};
 }
 
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
@@ -548,23 +561,25 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path('#142946',4.4,ax-1,ay+.5,toe,-2.4);
       path('#ffe2a4',1.2,ax-2,ay+2.2,toe+1,-.65);
     }
-    function sleeve(points,color){
+    function limb(points,color){
       const [a,b,ex,ey,hx,hy]=points;
-      path('#934e35',5.3,a,b,ex,ey);
-      path(color,4.5,a,b,ex,ey);
-      // Taper the forearm continuously into a narrower wrist.
       const nx=(hy-ey)/15,ny=(ex-hx)/15;
-      path(color,0,ex+nx*2.45,ey+ny*2.45,hx+nx*1.48,hy+ny*1.48,
-        hx-nx*1.48,hy-ny*1.48,ex-nx*2.45,ey-ny*2.45);
-      oval(ex,ey,2.45,2.45,color);
-      path(cream,7.4,a,b,a+.44*(ex-a),b+.44*(ey-b));
+      path('#854930',6.2,a,b,ex,ey);
+      path('#854930',4.1,ex,ey,hx,hy);
+      path(color,5.3,a,b,ex,ey);
+      path(color,0,ex+nx*2.65,ey+ny*2.65,hx+nx*1.5,hy+ny*1.5,
+        hx-nx*1.5,hy-ny*1.5,ex-nx*2.65,ey-ny*2.65);
+      oval(a,b,3.45,3.7,color);
+      oval(ex,ey,2.65,2.65,color);
     }
-    sleeve(guide,shade);
+    limb(guide,shade);
     palm(guide,shade,farPalm,.65);
-    path(cream,0,x-8,y+2,sx-7,sy-2,sx+5,sy-2,sx+8,sy+4,x+7,y+2);
-    path('#e6c59f',2,x-6,y,sx-5,sy);
-    path(navy,2,x-7,y,x+7,y);
-    path('#2c6990',2,sx+2,sy+6,sx+6,sy+6);
+    // A sleeveless jersey keeps the shoulder visible against the trunk.
+    path('#1c608c',0,x-8,y+2,sx-8,sy+1,sx-5,sy-2,sx+4,sy-2,sx+6,sy+5,x+6,y+2);
+    path('#16466b',3,x-6,y,sx-6,sy+3);
+    path('#ffc147',1.4,x-7,y,sx-7,sy+2);
+    path(cream,1.5,x-7,y,x+5,y);
+    path(cream,1.25,sx+1,sy+9,sx+4,sy+9,sx+1,sy+14);
     c.save();c.translate(sx+1,sy);c.rotate(eyes);
     path(skin,6,0,1,0,-6);
     oval(1,-11,8.5,9.3,skin);oval(-2,-14,8,6,'#34212a');oval(-5,-10,3,5,'#34212a');
@@ -573,7 +588,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     oval(0,-17,10,5.5,'#f79221');path('#ffb137',2.5,-7,-15,14,-15);
     path(cream,1,-3,-22,1,-19,1,-16);
     c.restore();
-    sleeve(arm,skin);
+    oval(arm[0],arm[1],4.5,4.85,cream);
+    limb(arm,skin);
     c.restore();
     return pose;
   }

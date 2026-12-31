@@ -227,3 +227,20 @@ test('操場球員：壓腕不折返，雙手扶球後分開，運球時副手�
     if(s.u>.88&&s.u<1.02)assert.ok(p.guide[5]-p.arm[5]>9);
   }
 });
+
+test('操場投籃：出手後前臂留在臉前，雙肘朝前且不反折',()=>{
+  const src=source('lobby-taiwan.js'),env=vm.createContext({});
+  vm.runInContext(src.slice(0,src.indexOf('export function startTaiwan')),env);
+  const prev={};
+  for(let i=0;i<2400;i++){
+    const t=i*1.42/60,s=env.basketball(t,0),p=env.shootingPose(t,s);
+    for(const k of ['arm','guide']){
+      const [x,y,ex,ey,hx,hy]=p[k];
+      const upper=Math.atan2(ey-y,ex-x),lower=Math.atan2(hy-ey,hx-ex);
+      assert.ok(ex>x&&upper>lower);
+      if(prev[k])assert.ok(Math.abs(lower-prev[k])<.22&&Math.abs(upper-prev[k+'Upper'])<.22);
+      prev[k]=lower;prev[k+'Upper']=upper;
+    }
+    if(s.u>.85&&s.u<1.27)assert.ok(p.arm[4]-p.shoulder[0]>18);
+  }
+});

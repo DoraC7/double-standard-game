@@ -970,7 +970,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=30')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=31')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -987,13 +987,13 @@
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=30'),flat?import('./lobby-ring.js?v=15'):null])
+    Promise.all([import('./lobby-taiwan.js?v=31'),flat?import('./lobby-ring.js?v=16'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=15')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=16')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
