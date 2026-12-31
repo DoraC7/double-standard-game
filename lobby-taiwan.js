@@ -43,16 +43,20 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
-  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0,rest=0) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,ballTop=0,rest=0,load=0) {
     const child=!market, run=action==='run', skip=action==='skip', dribble=action==='ball';
     const step=skip||dribble?0:sin(pace);
     const lift=Math.max(0,sin(pace));
-    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-3.5*Math.max(0,-cos(pace-.32))**6:
+    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*(9+i)-load:
       run?.35-1.95*cos(2*pace-2.26):dribble?-2+2*sin(pace):.65-.85*cos(2*pace-.5);
     const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
-    oval(0,0,market?16:21,3,market?'#130e22aa':'#45374755');
+    // Keep the shadow on the court. The airborne shoes lose contact,
+    // while the shadow spreads and softens beneath them.
+    if(skip){c.save();c.globalAlpha*=1-.56*lift}
+    oval(0,0,market?16:skip?13+4*lift:21,3,market?'#130e22aa':'#45374755');
+    if(skip)c.restore();
     c.translate(0,-jump);
     const waist=child?-24:-31, shoulder=waist-(child?16:21);
     function rope(){
@@ -100,9 +104,11 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         tilt=.84*sin(PI*u)**2*(1.5-1.5*u);
         knee=foot*.48+3+9*sin(PI*u);
       }else if(skip){
-        foot=s*4;fy=Math.min(0,jump)-lift*2;knee=foot+2+lift*3-1.6*Math.min(0,jump);
+        foot=s*4;fy=Math.min(0,jump)-lift*2;knee=s*(4+lift+load*.65);
       }else if(dribble){
-        foot=s*9;fy=jump;knee=foot*.6+5-jump;
+        foot=s<0?-8:11;fy=jump;
+        // The split stance keeps the rear knee over the instep.
+        knee=(s<0?-3:9)-jump*.75;
       }
       if(child&&(run||action==='walk')){
         // Solve two equal leg segments from planted ankle to hip.
@@ -121,8 +127,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
         continue;
       }
-      path(child?skin:'#21233c',5,s*3,waist,knee,waist*.48,foot,fy-3);
-      path(child?'#233f6a':'#342a42',7,s*3,waist,knee,waist*.56);
+      path(child?skin:'#21233c',5,s*3,waist,knee,dribble?(waist+fy-3)*.5:waist*.48,foot,fy-3);
+      path(child?'#233f6a':'#342a42',7,s*3,waist,knee,dribble?(waist+fy-3)*.5-1:waist*.56);
       path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
     }
     const lean=run?4+i%3+sin(2*pace):dribble?5-2*sin(pace):skip?cos(pace):0;
@@ -152,7 +158,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       if(dribble&&s===1){
         // Follow the ball through contact. Below the fingertips it is
         // in free flight; a soft stop keeps the wrist from following it down.
-        const hx=23,hy=Math.min(ballTop+jump-1.35,-29);
+        const contact=ballTop+jump-1.35;
+        // Ease into the reach limit without ever putting fingers inside the ball.
+        const hx=23,hy=Math.min(contact,-29)-Math.max(0,5-Math.abs(contact+29))**2/20;
         const sx=lean+5,sy=shoulder+2;
         const dx=hx-sx,dy=hy-sy;
         const bend=Math.sqrt(Math.max(0,144/(dx*dx+dy*dy)-.25));
@@ -190,7 +198,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const face=sprite('head'+i+action,96,96,()=>{
         c.scale(3,3);head(16,24);
       });
-      c.drawImage(face,lean-16,shoulder-24,32,32);
+      if(dribble){
+        c.save();c.translate(lean,shoulder);c.rotate(.26-.12*sin(pace));
+        c.drawImage(face,-16,-24,32,32);c.restore();
+      }else c.drawImage(face,lean-16,shoulder-24,32,32);
     }else head(lean,shoulder);
     if(skip&&cos(pace)>=0)rope();
     c.restore();
@@ -226,8 +237,20 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     function head(lean,shoulder){
       const cy=shoulder-8;
+      if(skip){
+        // Both handles face the camera, so keep the face over the chest.
+        oval(lean,cy-2,9,9,hair);
+        for(const s of [-1,1])oval(lean+s*7.1,cy+2,1.7,2,skin);
+        oval(lean,cy+1,7.3,8,skin);
+        oval(lean-3,cy-5,5.4,3.3,hair,-.42);
+        oval(lean+4,cy-5,4.6,3,hair,.48);
+        if(i===3)for(let j=-2;j<=2;j++)oval(lean+j*3.4,cy-8+j*j*.6,3,3.4,hair);
+        for(const s of [-1,1])oval(lean+s*3,cy+1.6,.95,1.35,'#302030');
+        path('#8e433d',1,lean-2,cy+5,lean,cy+5.7,lean+2,cy+5);
+        return;
+      }
       oval(lean,cy,8,9,skin);
-      oval(lean-2,cy-3,8.7,7.3,hair);
+      oval(lean-2,cy-5,8.7,5.6,hair,-.18);
       oval(lean-6,cy+1,3,5,hair);
       if(market&&i%4===1)oval(lean-10,cy+1,4,7,hair,.45*sin(pace));
       if(child&&i%3===0){
@@ -431,12 +454,19 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   function court(){
     for(let i=0;i<3;i++){
       const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
-      const beat=((t+i*2.7)*rate)%(turns+1.3+i*.54);
+      const period=turns+1.3+i*.54;
+      const beat=((t+i*2.7)*rate)%period;
       const angle=tau*Math.min(turns,beat);
-      if(i===0&&beat<turns)contacts.push(['rope',floor(beat+.75),98]);
-      const wait=Math.min(beat-turns,turns+1.3+i*.54-beat);
+      const pace=angle+.17*sin(angle);
+      if(i===0&&beat<turns)contacts.push(['rope',floor(pace/tau+.75),98]);
+      // Absorb the landing, then bend again just before each takeoff.
+      // At the end of a set, prepare only once the rest has nearly ended.
+      const until=beat<turns-1?1-beat%1:period-beat;
+      const prep=until<.27?2.5*sin(PI*until/.27)**2:0;
+      const load=prep+3.5*Math.max(0,-cos(pace-.32))**6;
+      const wait=Math.min(beat-turns,period-beat);
       const rest=Math.max(0,Math.min(1,wait*2.8));
-      person(98+i*45,295+i%2*8,.94,i+1,angle+.17*sin(angle),'skip',1,72,0,rest*rest*(3-2*rest));
+      person(98+i*45,295+i%2*8,.94,i+1,pace,'skip',1,72,0,rest*rest*(3-2*rest),load);
     }
     const cycle=t*1.42+.21*sin(t*2.1);
     const f=cycle%1;

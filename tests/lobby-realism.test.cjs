@@ -92,3 +92,48 @@ test('工地：挖土、裝車和六處落水各自對準畫面，停下不重�
   env.drawLeap(45.81,true);env.drawLeap(45.82,false);
   assert.equal(events.length,12);
 });
+
+test('操場：繩聲跟隨實際轉角，每組六次，休息與預蹲不多響',()=>{
+  const src=source('lobby-taiwan.js');
+  const env=vm.createContext({PI:Math.PI,tau:Math.PI*2,sin:Math.sin,cos:Math.cos,floor:Math.floor,
+    person(x,y,k,i,pace,action,dir,stride,ball,rest,load){
+      if(i===1)Object.assign(env,{pace,rest,load});
+    }});
+  vm.runInContext(src.slice(src.indexOf('function court(){'),src.indexOf('const cycle=t*1.42'))+'}',env);
+  let prev,hits=0,prepared=false;
+  for(let n=0;n<14600;n++){
+    env.contacts=[];
+    env.t=n/1000/1.38;
+    env.court();
+    const mark=env.contacts[0]?.[1];
+    if(mark!=null&&prev!=null&&mark!==prev){
+      assert.ok(Math.abs(Math.cos(env.pace))<.008&&Math.sin(env.pace)>0);
+      hits++;
+    }
+    if(env.rest===1)assert.equal(mark,undefined);
+    if(n===7170)prepared=env.load>2;
+    prev=mark;
+  }
+  assert.equal(hits,12);
+  assert.ok(prepared);
+});
+
+test('全景：單次卡頓不降畫質，持續緩慢才降，穩定後回升，高畫質鎖定',()=>{
+  const src=source('lobby-world.js');
+  const env=vm.createContext({canvas:{clientWidth:390,clientHeight:760},high:false,tiers:[960,1280,1600,1920]});
+  vm.runInContext(src.slice(src.indexOf('let tier ='),src.indexOf('const active = () => !lost'))+
+    'this.level=()=>[tier,compactTier]',env);
+  let now=1;
+  env.tune(now);
+  const run=(count,ms)=>{for(let i=0;i<count;i++)env.tune(now+=ms)};
+  run(1,2400);run(3,33);
+  assert.equal(env.level()[1],0);
+  run(4,500);
+  assert.equal(env.level()[1],-2);
+  run(330,33);
+  assert.equal(env.level()[1],0);
+  env.high=true;
+  run(8,500);
+  assert.equal(env.level()[1],0);
+  assert.equal(env.level()[0],1);
+});

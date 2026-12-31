@@ -706,20 +706,39 @@
     // Evaluate delivered frame cadence, never force a GPU readback in production.
     const tiers = [960, 1280, 1600, 1920];
     const high = new URLSearchParams(location.search).get('quality') === 'high';
-    let tier = 1, sampleStart = 0, samples = 0, stable = 0;
+    let tier = 1, compactTier = 0, sampleStart = 0, samples = 0, stable = 0;
+    let previousSample = 0, slowest = 0;
     const desktop = () => canvas.clientWidth >= 960 && canvas.clientHeight >= 540;
     function tune(now) {
-      if (high || !desktop()) return;
-      if (!sampleStart) { sampleStart = now; return; }
+      if (high) return;
+      if (!sampleStart) {
+        sampleStart = previousSample = now;
+        slowest = 0;
+        return;
+      }
+      slowest = Math.max(slowest, now - previousSample);
+      previousSample = now;
       samples++;
       const span = now - sampleStart;
-      if (span < 1800) return;
-      const ms = span / samples;
+      // Ignore isolated shader compilation and texture upload stalls.
+      if (span < 1800 || samples < 4) return;
+      const ms = (span - slowest) / (samples - 1);
       stable = ms < 36 ? stable + 1 : 0;
-      if (ms > 45 && tier > 0) tier--;
-      else if (stable >= 2 && tier < tiers.length - 1) { tier++; stable = 0; }
+      // Only trade detail below the normal floor for sustained missed frames.
+      // Keep separate levels so rotating a phone never changes desktop quality.
+      const wide = desktop();
+      let level = wide ? tier : compactTier;
+      if (ms > 180) level = -2;
+      else if (ms > 75 && level > -2) level--;
+      else if (ms > 45 && level > 0) level--;
+      else if (stable >= 3 && level < (wide ? tiers.length - 1 : 0)) {
+        level++;
+        stable = 0;
+      }
+      if (wide) tier = level;
+      else compactTier = level;
       sampleStart = now;
-      samples = 0;
+      slowest = samples = 0;
     }
     const active = () => !lost && !document.hidden && !motion.matches && !body.classList.contains('arcade-still');
 
@@ -768,10 +787,12 @@
       const still = !active();
       const maxWidth = still ? 1120 : detailWorld ? 960 : 800;
       const maxHeight = portrait ? (still ? 1100 : 900) : still ? 660 : detailWorld ? 580 : 480;
-      const limit = still ? 2560 : high ? 1920 : tiers[tier];
-      const scale = desktop()
+      const limit = still ? 2560 : high ? 1920 : tiers[Math.max(0,tier)];
+      const level = still || high ? 0 : desktop() ? tier : compactTier;
+      const density = level === -2 ? .55 : level === -1 ? .78 : 1;
+      const scale = density * (desktop()
         ? Math.min(window.devicePixelRatio || 1, limit / width, limit * .625 / height)
-        : Math.min(1, maxWidth / width, maxHeight / height);
+        : Math.min(1, maxWidth / width, maxHeight / height));
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
       if(renderWidth!==w||renderHeight!==h)resize(w,h);
@@ -949,7 +970,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=25')])
+    Promise.all([import('./lobby-coast.js?v=10'), import('./lobby-taiwan.js?v=26')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -966,13 +987,13 @@
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=25'),flat?import('./lobby-ring.js?v=10'):null])
+    Promise.all([import('./lobby-taiwan.js?v=26'),flat?import('./lobby-ring.js?v=11'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=10')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=5'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=11')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
