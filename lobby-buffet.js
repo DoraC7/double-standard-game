@@ -304,7 +304,8 @@ function guest(a,q,g){
     const foot=455-(moving?9*Math.sin(Math.PI*phase):0);
     const ground=20*(toe-10*k-416)/105;
     path('#222038',[x+9*k,391+bob,mix(x+9*k,toe,.52)+face*(4+(455-foot)*.56)+sit*17,423+depth,toe,foot+ground],15);
-    path('#e5dad2',[toe-4*face,foot+ground,toe+11*face,foot+ground],7);
+    const center=toe+3.5*face,half=4.5+3*face*face;
+    path('#e5dad2',[center-half,foot+ground,center+half,foot+ground],7);
   }
   const near=face>0?0:1;
   const far=g.hands[1-near],j=g.hands[near];
@@ -329,11 +330,17 @@ function guest(a,q,g){
       oval(hair,-face*2,291+bob,22,15);
       oval(hair,-face*15,304+bob,8*Math.abs(face),16);
       path('#ffffff35',[-14,288+bob,-6,283+bob,3,282+bob],2.4);
-      const ear=-face*9;
-      oval(skin,ear,310+bob,4,5);
-      oval('#ac434552',ear,310+bob,2.1,2.8);
-      if(q%2===0)oval('#fff3af',ear,315+bob,1.6,2.1);
-      for(const side of [-1,1])if(face*side>-.55){
+      const ctx=a.ctx();
+      for(const side of [-1,1]){
+        const ear=face*4+side*(19-6*face*face);
+        ctx.save();ctx.globalAlpha*=1-ease(side*face/.55);
+        oval(skin,ear,310+bob,4,5);
+        oval('#ac434552',ear,310+bob,2.1,2.8);
+        if(q%2===0)oval('#fff3af',ear,315+bob,1.6,2.1);
+        ctx.restore();
+      }
+      for(const side of [-1,1]){
+        ctx.save();ctx.globalAlpha*=ease((face*side+.75)/.4);
         const ex=face*9+6*side,ey=307+bob+2*g.glance;
         path(hair,[ex-3.7,ey-5,ex,ey-6-g.chew,ex+3,ey-5],1.5);
         oval('#cc554b48',ex-1,ey+5,4,1.9);
@@ -343,6 +350,7 @@ function guest(a,q,g){
           box('#4fa9c43a',ex-5,ey-3,10,7,2);
           path('#423042',[ex-5,ey-3,ex+5,ey-3,ex+4,ey+4,ex-4,ey+4,ex-5,ey-3],1.2);
         }
+        ctx.restore();
       }
       oval(skin,face*22,312+bob,4,3);
       const lip=318+bob+g.jaw;

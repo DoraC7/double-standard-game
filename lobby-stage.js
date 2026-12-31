@@ -372,8 +372,11 @@ export function startStage(canvas,motion,poster,camera,scene){
     c.setTransform(k,0,0,k,cx-x*k,y);
     // A single blit across adjacent panels avoids hairline cracks.
     for(let j=Math.floor(start/4);j<=Math.floor(end/4);j++){
-      const left=Math.round(cx+(j*2560-x)*k),right=Math.round(cx+((j+1)*2560-x)*k);
+      // Keep the background registered to the actors at fractional yaw.
+      // Only the shared clip edge snaps to a physical pixel.
+      const left=cx+(j*2560-x)*k,right=cx+((j+1)*2560-x)*k;
       c.save();c.setTransform(1,0,0,1,0,0);
+      c.beginPath();c.rect(Math.round(left),0,Math.round(right)-Math.round(left),h);c.clip();
       c.drawImage(map,left,y-headroom*k,right-left,(680+headroom)*k);c.restore();
     }
     for(let i=start-1;i<=end+1;i++){
