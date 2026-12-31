@@ -187,3 +187,27 @@ test('夜市平視：每行連續覆蓋，最寬視角跨接縫仍在圖集內',
     }
   }
 });
+
+test('操場球員：收球、出手和接球時手臂等長，膝蓋不反折',()=>{
+  const src=source('lobby-taiwan.js');
+  const env=vm.createContext({});
+  vm.runInContext(src.slice(0,src.indexOf('export function startTaiwan')),env);
+  let prev;
+  for(let i=0;i<=6000;i++){
+    const t=i/200,shot=env.basketball(t,0),p=env.shootingPose(t,shot);
+    for(const key of ['arm','guide']){
+      const [x,y,ex,ey,hx,hy]=p[key];
+      assert.ok(Math.abs(Math.hypot(ex-x,ey-y)-15)<1e-6);
+      assert.ok(Math.abs(Math.hypot(hx-ex,hy-ey)-15)<1e-6);
+      if(prev)assert.ok(p[key].every((v,j)=>Math.abs(v-prev[key][j])<1.5));
+    }
+    for(const back of [true,false]){
+      const [x,y]=p.hip,ax=back?-11+p.heel:11,ay=back?-3-p.heel:-3;
+      const hx=x+(back?-2:2);
+      const [kx,ky]=env.joint(hx,y,ax,ay,15.5,-1);
+      assert.ok(kx>(hx+ax)/2&&ky>y&&ky<ay);
+      assert.ok(Math.abs(Math.hypot(kx-ax,ky-ay)-15.5)<1e-6);
+    }
+    prev=p;
+  }
+});
