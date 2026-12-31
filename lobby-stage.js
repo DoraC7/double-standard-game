@@ -176,13 +176,14 @@ export function startStage(canvas,motion,poster,camera,scene){
       const pulse=.5+.5*Math.cos(4*Math.PI*t);
       if(pose.walk!==undefined){
         // One stride per 56 local units; a planted shoe stays still.
-        oval('#110f245e',0,0,32,5);
+        oval('#110f245e',0,pose.bob||0,32,5);
         for(const k of [-1,1]){
           const phase=(pose.walk/56+(k<0?.5:0)+.25)%1;
+          const ground=pose.bob||0;
           const flight=pose.pace*Math.max(0,Math.sin(2*Math.PI*(phase-.5)));
-          const foot=k*10+pose.pace*pose.direction*(phase<.5?14-56*phase:14*Math.cos(2*Math.PI*(phase-1)));
-          path('#242337',[k*8,-62,foot*.52+flight*8,-31-flight*5,foot,-5-8*flight],14);
-          path('#fff0dd',[foot-5,-4-8*flight,foot+7,-4-8*flight],7);
+          const foot=k*10+pose.direction*(phase<.5?14-56*phase:14*Math.cos(2*Math.PI*(phase-1)));
+          path('#242337',[k*8,-62,foot*.52+flight*8,-31-flight*5,foot,ground-5-8*flight],14);
+          path('#fff0dd',[foot-5,ground-4-8*flight,foot+7,ground-4-8*flight],7);
         }
       }else costume((sit?'seated':'standing')+id,72,82,-36,-74,()=>{
         oval('#110f245e',0,0,32,5);

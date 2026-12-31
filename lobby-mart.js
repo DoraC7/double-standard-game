@@ -67,7 +67,7 @@ function coffee(a,t,u){
   const push=step(4.55,1.8),accept=step(6.55,.63),lift=step(7.23,.65);
   const hurry=Math.floor(t/14)%3===1;
   const sip=hurry?0:step(8.22,.66)-step(9.36,.6),exit=step(10.56,2.85);
-  const arrive=step(1.25,3.14),stride=278*(1-arrive+exit);
+  const arrive=step(1.25,3.14),stride=280*(1-arrive+exit);
   const guest=435+stride,bob=2.2*Math.sin(stride/28*Math.PI)**2;
   const clerk=273+83*(push-step(7.49,2.03));
   const fetch=step(.12,.78),release=step(6.38,.49);
@@ -100,7 +100,7 @@ function coffee(a,t,u){
   c.restore();
   // The customer's near hand meets the opposite side of the sleeve.
   person(guest,422-bob,1,'#e5af53',0,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
-    walk:stride,pace:smooth(stride/15),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
+    walk:stride,bob,pace:smooth(stride/14)*smooth((280-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
   forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,'#e5af53','#edaa7d',1.5);
   c.save();
   if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
