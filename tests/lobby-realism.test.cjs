@@ -167,3 +167,23 @@ test('操場投籃：隨機收球，主畫面與背景繪製共用球路，碰�
   assert.equal(outcomes.size,2);
   assert.equal(starts.size,4);
 });
+
+test('夜市平視：每行連續覆蓋，最寬視角跨接縫仍在圖集內',()=>{
+  const src=source('lobby-taiwan.js');
+  const env=vm.createContext({tau:2*Math.PI});
+  vm.runInContext(src.slice(src.indexOf('function streetLens('),src.indexOf('function present(changed)')),env);
+  for(const [w,h] of [[390,844],[844,390],[1265,720],[1920,1080]]){
+    for(const z of [.75,1,1.5,2]){
+      const {span,rows}=env.streetLens(w,h,z);
+      assert.ok(span<816);
+      let next=0,vEnd=rows[0][2];
+      for(const [y,dy,v,dv] of rows){
+        assert.equal(y,next);
+        assert.ok(Math.abs(v-vEnd)<1e-8);
+        assert.ok(v>=0&&v+dv<=1024&&dv>0);
+        next=y+dy;vEnd=v+dv;
+      }
+      assert.equal(next,h);
+    }
+  }
+});

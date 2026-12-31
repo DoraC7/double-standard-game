@@ -45,7 +45,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   const surface=()=>canvas?document.createElement('canvas'):new OffscreenCanvas(1,1);
   const poster=canvas&&document.querySelector('.feature-poster');
   const layer=canvas&&surface();
-  const sphere=market&&marketSphere(canvas,camera);
+  const projection=market&&surface();
+  const sphere=market&&marketSphere(projection,camera);
+  const screen=sphere&&canvas.getContext('2d',{alpha:false});
   if(sphere)ready();
   let sector=0, paintedAngle=0, culled=false;
   function behind(x,margin){
@@ -946,27 +948,62 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       night();c.restore();
     }
     sphere.upload(0,layer);
+    bakeStreet();
   }
-  // At minimum zoom a level camera sees at most 805 atlas pixels.
-  // Copy two adjacent half-windows, including guard pixels on both sides.
-  const windowTile=sphere&&surface();
-  if(windowTile){windowTile.width=512;windowTile.height=288}
-  const tileContext=windowTile&&windowTile.getContext('2d',{alpha:false});
-  const band=[240,528];
-  function uploadStreet(a){
-    if(!culled){sphere.update(strip);return}
-    const center=(Math.round(256+a*512)+2048)%2048;
-    for(const start of [center-512,center]){
-      const x=Math.max(0,Math.min(1536,start));
-      tileContext.drawImage(strip,-x,0);
-      sphere.update(windowTile,x);
+  // At zero pitch this lens is linear in longitude. Bake the two caps
+  // once, then reuse the same row mapping for every frame and horizontal pan.
+  // Extra columns on the right give the sampler a continuous view across 0°.
+  const atlas=sphere&&surface();
+  const belt=atlas&&atlas.getContext('2d',{alpha:false});
+  let lens, lastYaw;
+  function bakeStreet(){
+    atlas.width=2048+816;atlas.height=1024;
+    projection.width=2048;projection.height=1024;
+    sphere.draw(false,null,true);
+    belt.drawImage(projection,0,0);
+    belt.drawImage(projection,2048,0);
+    lens=null;
+  }
+  function streetLens(w,h,z){
+    const u=Math.min(1,Math.max(0,(w/h-.62)/.7));
+    const portrait=1-u*u*(3-2*u),mid=h/2-.26*portrait*w;
+    const focal=w*z/(1.85-.12*portrait);
+    const row=y=>512+332.8*Math.atan((y-mid)/focal);
+    const rows=[];
+    // Piecewise-linear latitude; share exact integer scanline boundaries.
+    const step=Math.max(2,Math.floor(focal/45));
+    for(let y=0;y<h;y+=step){
+      const end=Math.min(h,y+step);
+      rows.push([y,end-y,row(y),row(end)-row(y)]);
     }
-    // A window straddling the atlas seam also needs the opposite edge.
-    if(center<512||center>1536){
-      const x=center<512?1536:0;
-      tileContext.drawImage(strip,-x,0);
-      sphere.update(windowTile,x);
+    return {w,h,z,rows,span:2048*w/(tau*focal)};
+  }
+  function present(changed){
+    const [a,b,z]=camera(),{width:w,height:h}=canvas;
+    if(b!==0){
+      if(projection.width!==w||projection.height!==h){
+        projection.width=w;projection.height=h;
+      }
+      if(changed)sphere.update(strip);
+      sphere.draw();
+      screen.drawImage(projection,0,0);
+      lastYaw=null;
+      return;
     }
+    if(!lens||lens.w!==w||lens.h!==h||lens.z!==z){
+      lens=streetLens(w,h,z);lastYaw=null;
+    }
+    const {span,rows}=lens;
+    const x=(256+512*a-span/2+2048)%2048;
+    if(changed||lastYaw===null){
+      belt.drawImage(strip,0,432);
+      belt.drawImage(strip,2048,432);
+    }
+    for(const [y,dy,v,dv] of rows){
+      if(a===lastYaw&&(v+dv<431||v>721))continue;
+      screen.drawImage(atlas,x,v,span,dv,0,y,w,dy);
+    }
+    lastYaw=a;
   }
   let scale,ox,oy;
   function paint(animated=false){
@@ -981,7 +1018,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         ox=sector*512-24;
         if(sector===3||!behind(ox+280,256))marketLife();
       }
-      uploadStreet(a);sphere.draw(animated,band);
+      present(true);
     }else marketLife();
   }
   // The panorama texture stays at full detail. Lower projection cost only
@@ -996,6 +1033,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     key=next;
     if(sphere){
       canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+      lastYaw=null;
       if(!strip.width||strip.width!==2048)buildSphere();
       paint();return;
     }
@@ -1019,15 +1057,15 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   }
   if(!canvas)return actors;
   if(sphere){
-    canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
-    canvas.addEventListener('webglcontextrestored',()=>{sphere.init();buildSphere();paint();});
+    projection.addEventListener('webglcontextlost',e=>e.preventDefault());
+    projection.addEventListener('webglcontextrestored',()=>{sphere.init();buildSphere();paint();});
   }
   if(market)document.addEventListener('market-camera',()=>{
     if(sphere){
       const [a,b]=camera();
       if(frame)dirty=true;
       else if(culled && (Math.abs(a-paintedAngle)>.18 || b!==0))paint();
-      else sphere.draw(false,band);
+      else present(false);
       return;
     }
     [yaw,pitch]=camera();
@@ -1040,7 +1078,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     if(!last)last=due=now;
     if(now>=due-1){
       const dt=now-last;
-      t+=Math.min(90,dt)/1000;last=now;due=Math.max(now,due+1000/(!market||sphere?30:24));
+      const hz=sphere&&camera()[1]===0?60:!market||sphere?30:24;
+      t+=Math.min(90,dt)/1000;last=now;due=Math.max(now,due+1000/hz);
       if(sphere&&!lockDetail&&!reduced&&!canvas.outOfView){
         slowFrames=Math.max(0,slowFrames+(dt>42?1:-1));
         if(slowFrames>=9){reduced=true;resize()}
@@ -1049,7 +1088,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }else if(dirty){
       const [a,b]=camera();
       if(sphere&&(!culled||(Math.abs(a-paintedAngle)<=.18&&b===0))){
-        dirty=false;sphere.draw(false,band);
+        dirty=false;present(false);
       }else paint();
     }
     frame=requestAnimationFrame(tick);
@@ -1077,7 +1116,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
 export function marketSphere(canvas,camera){
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)return null;
-  let program,view,size,framing,previous,beltOnly;
+  let program,view,size,framing,previous,beltOnly,unroll;
   function init(){
     previous=null;program=gl.createProgram();
     function attach(type,src){
@@ -1092,7 +1131,7 @@ export function marketSphere(canvas,camera){
       uniform vec2 size;
       uniform vec3 view;
       uniform float framing;
-      uniform bool beltOnly;
+      uniform bool beltOnly,unroll;
       uniform sampler2D belt,caps;
       void main(){
         // Cylindrical lens: keep the horizontal field independent of phone height.
@@ -1101,6 +1140,10 @@ export function marketSphere(canvas,camera){
         q.y-=(portrait*.26+framing)*(1.-abs(view.y)/1.5707963);
         q*=mix(1.85,1.73,portrait)/view.z;
         float a=view.x,b=view.y;
+        if(unroll){
+          a=0.; b=0.;
+          q=vec2((gl_FragCoord.x/size.x-.125)*6.2831853,tan((gl_FragCoord.y-512.)/332.8));
+        }
         // With a level camera the moving strip lies wholly below the cap blend.
         if(beltOnly && abs(q.y)<.8){
           vec2 uv=vec2(fract(.125+(a+q.x)/6.2831853),.5-atan(q.y)*.52);
@@ -1125,6 +1168,7 @@ export function marketSphere(canvas,camera){
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+    unroll=gl.getUniformLocation(program,'unroll');
     beltOnly=gl.getUniformLocation(program,'beltOnly');
     framing=gl.getUniformLocation(program,'framing');
     view=gl.getUniformLocation(program,'view');size=gl.getUniformLocation(program,'size');
@@ -1141,7 +1185,7 @@ export function marketSphere(canvas,camera){
     gl.activeTexture(gl.TEXTURE0+i);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
-  function draw(animated=false,band=null){
+  function draw(animated=false,band=null,bake=false){
     const [a,b,z,shift=0]=camera();
     const w=canvas.width,h=canvas.height;
     const key=[a,b,z,w,h,shift].join();
@@ -1158,6 +1202,7 @@ export function marketSphere(canvas,camera){
       gl.enable(gl.SCISSOR_TEST);gl.scissor(0,lo,w,hi-lo);
     }
     gl.viewport(0,0,canvas.width,canvas.height);
+    gl.uniform1i(unroll,bake?1:0);
     gl.uniform1i(beltOnly,b===0&&band?1:0);
     gl.uniform1f(framing,shift);
     gl.uniform2f(size,canvas.width,canvas.height);
