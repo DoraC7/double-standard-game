@@ -341,6 +341,8 @@ export function startPaper(canvas,motion,poster,row,view){
     canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
     cx=(r.left+r.width/2)*d;cy=(r.top+scrollY+r.height*.44)*d;
     s=Math.max(Math.min(r.width/480,r.height/310)*d,cx/690,(canvas.width-cx)/690,cy/480,(canvas.height-cy)/755);
+    // Preserve the bridge and the starting shoes on short landscape screens.
+    cy=Math.min(cy,canvas.height-136*s);
     render();
   }
   function tick(now){

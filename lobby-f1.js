@@ -575,6 +575,16 @@ export function field(t,team){
     lift:ease((u-.9)/.13)-ease((u-2.41)/.23),
     rim:compounds[set],fresh:compounds[1-set]};
 }
+// Follow the actual car, including its braking and acceleration curves.
+export function source(name,time,sourceX){
+  // Identify the scheduled event, not whichever car happens to be nearest.
+  const index=cues.findIndex(([period,at,event,x])=>
+    x===sourceX&&event===name&&((time-at)%period+period)%period<.121);
+  if(index<0)return;
+  const team=teams[Math.floor(index/(cues.length/teams.length))];
+  const angleAt=dt=>(field(time+dt,team).x-320)*2*Math.PI/lap;
+  return {angle:angleAt(0),angleAt};
+}
 let frameTime=-1,drivers;
 export function live(a,q,t,left,right){
   a.ctx().translate(0,-framing);

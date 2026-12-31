@@ -412,7 +412,7 @@ export function startStage(canvas,motion,poster,camera,scene){
           const px=cx+(delta-2560*Math.round(delta/2560))*scale*zoom;
           if(px<0||px>w)continue;
         }
-        const source=scene.source?.(name,time) ??
+        const source=scene.source?.(name,time,sourceX) ??
           (sourceX===undefined ? undefined : {angle:(sourceX-320)*Math.PI/1280});
         document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name,time,source}}));
       }

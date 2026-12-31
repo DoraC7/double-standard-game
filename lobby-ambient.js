@@ -57,8 +57,10 @@
       if(now>=end)return;
       const start=Math.max(at,now);
       const pan=node.pan;
-      const angle=Math.asin(side);
-      const value=t=>Math.sin(angle*(1-2*(t-at)/duration)-bearing());
+      const path=typeof side==='number'
+        ? dt=>Math.asin(side)*(1-2*dt/duration)
+        : side.angleAt;
+      const value=t=>Math.sin(path(t-at)-bearing());
       pan.cancelScheduledValues(now);
       pan.setValueAtTime(value(start),start);
       for(let i=1;i<=6;i++){
@@ -636,6 +638,9 @@
       function cue({detail:{name,time,source}}){
         const t=ctx.currentTime+.01;
         const local=offset=>({angle:(source?.angle??0)+offset});
+        const sweep=side=>source?.angleAt?source:{
+          angleAt:dt=>(source?.angle??0)+Math.asin(side)*(1-2*dt/2.85)
+        };
         switch(name){
           case 'beat': {
             const beat=Math.floor(time*2), n=beat%8, chord=chords[Math.floor(beat/8)%4];
@@ -695,11 +700,11 @@
             send(wave(1440),t+.26,.72,.047,.012,383,local(0));
             break;
           case 'probe':
-            send(wave(178,'triangle'),t,2.88,.08,.74,92,-.89,true);
-            send(band(710,2),t,2.8,.16,.86,235,-.89,true);
+            send(wave(178,'triangle'),t,2.88,.08,.74,92,sweep(-.89),true);
+            send(band(710,2),t,2.8,.16,.86,235,sweep(-.89),true);
             break;
           case 'brake':
-            for(const h of [230,460,690])send(wave(h,'triangle'),t,.74,.095,.09,h*.45,-.68,true);
+            for(const h of [230,460,690])send(wave(h,'triangle'),t,.74,.095,.09,h*.45,sweep(-.68),true);
             break;
           case 'air':
             for(let i=0;i<7;i++)send(band(2100,2),t+i*.037,.058,.22,.004,640,local(i%2?.27:-.27));
@@ -707,14 +712,14 @@
           case 'launch':
             for(const k of [1,2,4]){
               const rpm=wave(124*k,'triangle');
-              send(rpm,t,2.25,.124,.58,302*k,-.81,true);
+              send(rpm,t,2.25,.124,.58,302*k,sweep(-.81),true);
               rpm.frequency.exponentialRampToValueAtTime(387*k,t+.85);
               rpm.frequency.exponentialRampToValueAtTime(279*k,t+.92);
               rpm.frequency.exponentialRampToValueAtTime(466*k,t+1.53);
             }
             break;
           case 'pass':
-            for(const src of motor(t,402,-.92,1.1)){
+            for(const src of motor(t,402,sweep(-.92),1.1)){
               live.add(src);src.addEventListener('ended',()=>live.delete(src),{once:true});
             }
             break;
@@ -750,7 +755,7 @@
             send(wave(990),t,.34,.049,.01,990,local(0));
             send(wave(742),t+.23,.57,.044,.01,742,local(0));
             break;
-          case 'scan':send(wave(1720),t,.101,.035,.003,1720,.85);break;
+          case 'scan':send(wave(1720),t,.101,.035,.003,1720,source||.85);break;
         }
       }
       function hush(){for(const src of live)src.stop();live.clear()}

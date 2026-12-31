@@ -1,6 +1,11 @@
 export const sky='#142538',floor='#294452',accent='#b7ffcd',pad=0;
 export const cues=[[2,.05,'rain'],[14,1.2,'door'],[14,8.2,'door'],[14,6.5,'ding'],[14,5.05,'scan']];
 const {sin,cos,PI}=Math;
+// The coffee counter is one panel to the right of the till.
+export function source(name){
+  const x={scan:581,ding:640+383,door:320}[name];
+  if(x!==undefined)return {angle:(x-320)*PI/1280};
+}
 const goods=['#ff7433','#a3da63','#fad757','#f54e5a','#69c8da','#894f86'];
 export function back(a,q){
   const {box,grad,glow,oval,path,text,rand}=a;

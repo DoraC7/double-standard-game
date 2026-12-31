@@ -876,6 +876,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.setTransform(scale,0,0,scale,ox,oy);seed=517;
     if(market){[yaw,pitch]=camera();night();}else{
       scale=Math.max(scale,Math.max(ox,canvas.width-ox)/970,canvas.height/2000);
+      // Keep the front track on screen even when the poster extends below the fold.
+      oy=Math.min(oy,canvas.height-196*scale);
       c.setTransform(1,0,0,1,origin,220);school();
       panorama=ring.panorama(layer,circuit*scale,1060*scale);
     }
