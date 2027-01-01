@@ -397,11 +397,13 @@ export function startStage(canvas,motion,poster,camera,scene){
     }
     for(let i=start-1;i<=end+1;i++){
       if(i*640>x+(w-cx)/k+scene.pad||(i+1)*640<x-cx/k-scene.pad)continue;
+      const sector=(i%4+4)%4;
       at(i*640,0,1,()=>{
-        c.beginPath();c.rect(0,0,640,680);c.clip();
+        // An actor may continue behind the next sector's foreground.
+        c.beginPath();c.rect(0,0,640+(scene.rightOverlap?.[sector]??0),680);c.clip();
         visibleLeft=x-cx/k-i*640;
         visibleRight=x+(w-cx)/k-i*640;
-        scene.live(art,(i%4+4)%4,time,visibleLeft,visibleRight);
+        scene.live(art,sector,time,visibleLeft,visibleRight);
       });
     }
     dirty=false;

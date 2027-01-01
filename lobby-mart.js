@@ -1,4 +1,6 @@
-export const sky='#142538',floor='#294452',accent='#b7ffcd',pad=0;
+export const sky='#142538',floor='#294452',accent='#b7ffcd',pad=156;
+// Let the whole order cross into the next sector, behind its endcap.
+export const rightOverlap=[0,pad,pad,0];
 // Schedule once per page, never during drawing: both sides of a panel join,
 // the sound cues and a paused camera all see the same visit.
 const pick=n=>Math.floor(Math.random()*n);
@@ -83,6 +85,7 @@ export function back(a,q){
   }else{
     box('#253854',0,170,640,197);
     for(let i=0;i<5;i++){
+      if(q>=2&&i===0)continue;
       box('#bbdfe3',13+i*125,173,116,185,4);
       box('#27475b',18+i*125,178,106,174);
       for(let j=0;j<4;j++){
@@ -112,10 +115,65 @@ export function back(a,q){
       path('#e3ffff2a',[20+i*125,180,76+i*125,180,21+i*125,341]);
     }
   }
+  if(q>=2){
+    // Recessed seating aisle. Its floor continues through the gap, not
+    // behind a transparent cut in the refrigerator doors.
+    box(grad(172,162,'#533f37','#efc789','#ad7d57'),0,173,82,162);
+    for(let x=0;x<74;x+=8)box('#5c38263d',x,205,1,107);
+    box('#ffe5ac',12,212,40,4,2);glow('#ffdb8a77',32,216,42);
+    box('#365a53',0,177,65,24,2);
+    text('#fff2ca','座位區',32,190,13);
+    box('#975b35',1,273,57,7);
+    for(const x of [6,46])box('#71432e',x,280,5,36);
+    for(const x of [15,34]){
+      box('#325458',x,286,15,5,2);box('#34494b',x+6,290,3,26);
+    }
+    path('#c6bbaa',[0,316,83,316,80,370,0,370]);
+    for(let i=0;i<4;i++)box('#513e3638',0,319+i*i*4,76,1);
+    path('#64574855',[6,316,3,369],1);
+    path('#64574855',[41,316,62,369],1);
+  }
   box('#137f72',0,114,640,12);box('#f5eed8',0,126,640,36);box('#ff813b',0,162,640,7);
   text('#154c52',['日夜便利店    24 H','現 煮 咖 啡','關 東 煮','冷 藏 飲 品'][q],320,144,23);
 }
 const smooth=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+// Both directions use the same bend into the passage. By the time the
+// order changes, even the trailing heel and the leading bowl are behind stock.
+export function counterWalk(origin,progress){
+  const x=mix(origin,742,progress);
+  const depth=smooth((x-557)/165);
+  return {x,floor:422-75*depth,size:1-.22*depth};
+}
+function onRoute(a,walk,paint){
+  const c=a.ctx();
+  c.save();
+  c.translate(walk.x,walk.floor);c.scale(walk.size,walk.size);c.translate(-walk.x,-422);
+  paint();c.restore();
+}
+function endcap(a,q){
+  const {box,oval,path,text}=a;
+  oval('#0e26354f',102,371,48,4);
+  box('#193345',60,173,81,198,2);
+  box('#b2c8c6',60,173,6,192);
+  box('#e6eadc',66,174,73,184);
+  box('#186958',68,177,69,20);
+  text('#fff5de',q===2?'人氣零食':'冰涼飲品',103,187,12);
+  for(let row=0;row<4;row++){
+    const y=199+row*39;
+    box('#2b4654',68,y,69,33);
+    for(let j=0;j<4;j++){
+      const x=71+16*j,col=goods[(row*2+(j>>1)+q)%6];
+      if(q===3){
+        box('#f2ddad',x+4,y+4,6,6,1);box(col,x,y+9,13,23,3);
+      }else{
+        path(col,[x,y+6,x+13,y+6,x+12,y+24,x+13,y+32,x,y+32,x+1,y+15]);
+        box('#ffffff73',x,y+7,13,2);
+      }
+      box('#fff2ce',x+1,y+15,11,9,2);box(col,x+3,y+18,7,3);
+    }
+    box('#ffb948',73,y+33,17,5);box('#ffb948',105,y+33,17,5);
+  }
+}
 function coffee(a,t,{u,id,hurry}){
   const {box,path,oval,text,person,forward,fingers,at,grad,ctx}=a;
   const step=(start,d)=>smooth((u-start)/d);
@@ -123,8 +181,9 @@ function coffee(a,t,{u,id,hurry}){
   const fill=step(1.16,2.65),pour=step(1.12,.16)-step(3.72,.16);
   const push=step(4.55,1.8),accept=step(6.55,.63),lift=step(7.23,.65);
   const shirt=coats[id],skin=skins[id];
-  const sip=hurry?0:step(8.22,.66)-step(9.36,.6),exit=step(10.56,2.85);
-  const arrive=step(1.25,3.14),stride=280*(1-arrive+exit);
+  const sip=hurry?0:step(8.22,.66)-step(9.36,.6),exit=travel((u-10.56)/3.48);
+  const arrive=travel((u-.91)/3.48);
+  const walk=counterWalk(435,1-arrive+exit),stride=walk.x-435;
   const guest=435+stride,bob=2.2*Math.sin(stride/28*Math.PI)**2;
   const clerk=273+83*(push-step(7.49,2.03));
   const fetch=step(.12,.78),release=step(6.38,.49);
@@ -156,36 +215,42 @@ function coffee(a,t,{u,id,hurry}){
   forward(clerk-16,304+.63*Math.sin(t*1.58+5.2+.3*Math.sin(t*.57)),ax,ay,23,'#178775','#bd734d',-1.4);
   c.restore();
   // The customer's near hand meets the opposite side of the sleeve.
-  person(guest,422-bob,1,shirt,id,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
-    walk:stride,bob,pace:smooth(stride/14)*smooth((280-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
-  forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,shirt,skin,1.5);
-  c.save();
-  if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
-  at(x,y,1,()=>{
-    c.rotate(tilt);
-    path('#fff7df',[-12,-11,12,-11,9,11,-9,11]);
-    box('#147962',-11,-5,22,12,1);oval('#ffd381',0,0,3.6,4.5,.45);
-    oval('#fdf8dd',0,-11,13,3.7);
-    oval(fill>.03?'#a25b32':'#bfb4a1',0,-11,10.5,2.5);
-    if(fill>.8)oval('#f8d9a1',0,-11,8,1.6);
+  onRoute(a,walk,()=>{
+    person(guest,422-bob,1,shirt,id,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
+      walk:stride,bob,pace:smooth(stride/14)*smooth((307-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
+    forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,shirt,skin,1.5);
+    if(accept<1)at(handX,handY,1,()=>{
+      c.rotate(1.32*accept);
+      for(let i=-1;i<=1;i++)path(skin,[i*2.5,1,i*2.5-1,(8-Math.abs(i))*(1-accept)],2.6);
+      path(skin,[3,-1,6,3],2.6);
+    });
   });
-  if(ay<322){
-    c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
-    fingers(ax,ay,.12,'#bd734d');c.restore();
-  }
-  c.restore();
-  if(accept<1)at(handX,handY,1,()=>{
-    c.rotate(1.32*accept);
-    for(let i=-1;i<=1;i++)path(skin,[i*2.5,1,i*2.5-1,(8-Math.abs(i))*(1-accept)],2.6);
-    path(skin,[3,-1,6,3],2.6);
-  });
-  if(accept>.82)fingers(handX,handY,tilt,skin,-1);
-  if(fill>.2&&sip<.2)for(let i=0;i<3;i++){
-    const f=(t*.88+i/3)%1;
-    c.save();c.globalAlpha=(1-f)*fill*(1-Math.min(1,sip*5));
-    path('#fff8ed99',[x-6+6*i,y-14-f*20,x-4+6*i,y-20-f*20,x-6+6*i,y-25-f*20],1.4);
+  // The cup stays at the machine while the customer approaches.
+  const cup=()=>{
+    c.save();
+    if(u<4){c.beginPath();c.rect(145,188,154,129);c.clip()}
+    at(x,y,1,()=>{
+      c.rotate(tilt);
+      path('#fff7df',[-12,-11,12,-11,9,11,-9,11]);
+      box('#147962',-11,-5,22,12,1);oval('#ffd381',0,0,3.6,4.5,.45);
+      oval('#fdf8dd',0,-11,13,3.7);
+      oval(fill>.03?'#a25b32':'#bfb4a1',0,-11,10.5,2.5);
+      if(fill>.8)oval('#f8d9a1',0,-11,8,1.6);
+    });
+    if(ay<322){
+      c.save();c.beginPath();c.rect(105,170,460,147);c.clip();
+      fingers(ax,ay,.12,'#bd734d');c.restore();
+    }
     c.restore();
-  }
+    if(accept>.82)fingers(handX,handY,tilt,skin,-1);
+    if(fill>.2&&sip<.2)for(let i=0;i<3;i++){
+      const f=(t*.88+i/3)%1;
+      c.save();c.globalAlpha=(1-f)*fill*(1-Math.min(1,sip*5));
+      path('#fff8ed99',[x-6+6*i,y-14-f*20,x-4+6*i,y-20-f*20,x-6+6*i,y-25-f*20],1.4);
+      c.restore();
+    }
+  };
+  if(lift)onRoute(a,walk,cup);else cup();
 }
 // Linear walking speed with short acceleration and braking ramps.
 function travel(v){
@@ -409,7 +474,8 @@ function oden(a,t){
   const {u,id,second}=current(meals,t+3.1);
   const step=(s,d)=>smooth((u-s)/d);
   const arrive=travel(u/3.2),leave=travel((u-10.5)/3.2);
-  const stride=252*(1-arrive+leave),bob=2*sin(stride*PI/28)**2;
+  const walk=counterWalk(445,1-arrive+leave),stride=walk.x-445;
+  const bob=2*sin(stride*PI/28)**2;
   const turn=step(9.75,.85),accept=step(7.7,.68),lift=step(8.52,.78);
   const x=445+stride,shirt=jackets[id],skin=skins[id];
   const clerk=314+27*(step(3.6,1.4)-step(7.45,1.2));
@@ -439,24 +505,30 @@ function oden(a,t){
   const gap=7-4*(step(4.08,.22)-step(5.66,.25));
   for(const k of [-1,1])path('#d7e1e5',[gripX,gripY-4,gripX+4*k,gripY+5,tx+gap*k,ty],2.6);
   fingers(wx,wy,.3,skins[0]);
-  person(x,422-bob,1,shirt,id,t,{walk:stride,pace:smooth(stride/13),direction:-1,turn,bob,look:.92,down:1.5*(arrive-lift),free:1,lean:0,
-    nod:sin(PI*step(3.22,.72))+.75*sin(PI*step(9.1,.58))},true);
   const hx=mix(x-23,bx+12*(1-2*turn),accept),hy=mix(364-bob,by,accept);
-  forward(x-16+32*turn,322-bob,hx,hy,23,shirt,skin);
-  for(let i=0;i<3;i++)box('#faf0da',362,339+i*4,32,3,1);
-  at(bx,by,1,()=>{
-    path('#ffdfa0',[-17,-4,17,-4,11,13,-11,13]);
-    oval('#fffeea',0,-4,18,6);oval('#b8652a',0,-4,15,4);
-    box('#b7382a',-12,4,24,4);
+  onRoute(a,walk,()=>{
+    person(x,422-bob,1,shirt,id,t,{walk:stride,pace:smooth(stride/13)*smooth((297-stride)/13),direction:-1,turn,bob,look:.92,down:1.5*(arrive-lift),free:1,lean:0,
+      nod:sin(PI*step(3.22,.72))+.75*sin(PI*step(9.1,.58))},true);
+    forward(x-16+32*turn,322-bob,hx,hy,23,shirt,skin);
   });
-  if(u<5.7)oval(second?'#edac53':'#fff6cd',mix(foodX,tx,dip),mix(324,ty,take>0?1:0),7,6);
-  else oval(second?'#edac53':'#fff6cd',bx,by-5,7,5);
-  fingers(hx,hy,0,skin,-1);
+  for(let i=0;i<3;i++)box('#faf0da',362,339+i*4,32,3,1);
+  const bowl=()=>{
+    at(bx,by,1,()=>{
+      path('#ffdfa0',[-17,-4,17,-4,11,13,-11,13]);
+      oval('#fffeea',0,-4,18,6);oval('#b8652a',0,-4,15,4);
+      box('#b7382a',-12,4,24,4);
+    });
+    if(u<5.7)oval(second?'#edac53':'#fff6cd',mix(foodX,tx,dip),mix(324,ty,take>0?1:0),7,6);
+    else oval(second?'#edac53':'#fff6cd',bx,by-5,7,5);
+  };
+  if(lift)onRoute(a,walk,bowl);else bowl();
+  onRoute(a,walk,()=>fingers(hx,hy,0,skin,-1));
 }
 export function live(a,q,t,left=0,right=640){
   const {box,grad,text,path,oval,glow,person,ctx,at}=a;
   const v=visit(t),{open,scan}=v;
   const u=v.rider?Math.min(14,v.phase):0;
+  if(q>=2&&left<152)endcap(a,q);
   if(!q){
     const gust=sin(t*1.35);
     const c=ctx();c.save();c.beginPath();c.rect(0,169,640,206);c.clip();

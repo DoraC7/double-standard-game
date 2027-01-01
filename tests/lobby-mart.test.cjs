@@ -67,3 +67,19 @@ test('進出店的顧客和外送員：支撐腳不滑動、步幅有上限，�
   }
   assert.equal(crossing.size,cues.filter(c=>c[2]==='door').length);
 });
+
+test('端碗和拿咖啡的顧客穿過 640 分區線，連餐點都在轉角貨架後才換人',async()=>{
+  const {counterWalk,rightOverlap,pad}=await import('../lobby-mart.js');
+  for(const [q,origin] of [[1,435],[2,445]]){
+    const cross=counterWalk(origin,(640-origin)/(742-origin));
+    assert.equal(cross.x,640);
+    assert.ok(cross.size<1&&cross.floor<422);
+    const end=counterWalk(origin,1);
+    // The solid part of the endcap spans x=60..141 and y=173..371.
+    assert.ok(end.x-33*end.size>640+60);
+    assert.ok(end.x+46*end.size<640+141);
+    assert.ok(end.floor-158*end.size>173&&end.floor+6*end.size<371);
+    assert.ok(640+rightOverlap[q]>=end.x+46*end.size);
+    assert.ok(pad>=rightOverlap[q]);
+  }
+});
