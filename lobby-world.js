@@ -959,7 +959,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=10')
+    import('./lobby-paper.js?v=11')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;

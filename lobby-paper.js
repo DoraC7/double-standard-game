@@ -148,6 +148,8 @@ export function startPaper(canvas,motion,poster,row,view){
   const rice=print(loop,80,()=>{
     for(let i=0;i<800;i++){
       const x=rand()*(loop-20)-loop/2+10,h=10+rand()*54;
+      // At y=201 the road runs from -28 to 57. Keep roots off the verge.
+      if(x>-32&&x<61)continue;
       cut('#526b2b',x-2,0,x+6,-h,x+2,0,x-10,-h*.68);
       line('#faaf30',x+6,-h,x+12,-h+8,3);
       line('#ffdf75',x+6,-h,x+10,-h+3,2);
@@ -243,7 +245,8 @@ export function startPaper(canvas,motion,poster,row,view){
         if(dx+extent < -half)continue;
         g.save();g.translate(dx,y);
         if(shade)oval('#442c2957',w*.06,1,w*.48*scale,5*scale*fold);
-        g.scale(scale,scale);g.transform(1,0,.32*(1-fold),fold,0,0);
+        g.scale(scale,scale);const sway=card===rice?.06*sin(t*1.8)*fold:0;
+        g.transform(1,0,.32*(1-fold)+sway,fold,0,0);
         if(shade){
           g.shadowColor='#48243770';g.shadowOffsetX=4*s*fold;g.shadowOffsetY=3*s*fold;g.shadowBlur=5*s;
         }
@@ -348,7 +351,7 @@ export function startPaper(canvas,motion,poster,row,view){
     for(const x of [-967,-222,267,941]){
       draw(pole,x,132,58,1,rise(1.37),true);
     }
-    draw(rice,sin(t*1.8)*3,201,65,1,rise(1.47));
+    draw(rice,0,201,40,1,rise(1.47));
   }
   function resize(){
     const r=poster.getBoundingClientRect(),w=canvas.clientWidth,h=canvas.clientHeight;

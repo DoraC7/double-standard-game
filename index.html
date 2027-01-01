@@ -39,7 +39,7 @@ const lobbyLaunch = (() => {
     ['hackathon', ['./lobby-hackathon.js?v=13', './lobby-taiwan.js?v=33']],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
     ['countryside', new URLSearchParams(location.search).get('style') === 'classic'
-      ? [] : ['./lobby-paper.js?v=10']],
+      ? [] : ['./lobby-paper.js?v=11']],
     ['savanna', ['./lobby-savanna-fauna.js?v=6', './lobby-savanna.js?v=13', ring]]
   ]).get(scene) || [];
   for (const href of modules) {
@@ -109,7 +109,7 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=25">
-<script src="lobby-world.js?v=202" defer></script>
+<script src="lobby-world.js?v=203" defer></script>
 <script src="lobby-ambient.js?v=31" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
