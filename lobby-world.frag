@@ -5,6 +5,7 @@ uniform sampler2D uPalm;
 uniform vec4 uCars[6];
 uniform vec4 uBrakes[6];
 uniform vec2 uSize;
+uniform vec3 uLens; // virtual viewport offset in pixels, optical zoom
 uniform float uTime;
 uniform float uView;
 uniform float uPitch;
@@ -1142,17 +1143,22 @@ vec3 atmosphere(vec3 ray){
   if(mode(0.)){
     // Uneven fans converge at a light source above the camera. Sample
     // angular noise rather than repeating equally spaced radial stripes.
-    float fan=(ray.x+.36)/max(.24,1.04-ray.y);
+    // A hard lower bound bent every shaft at the same elevation.
+    // Soften the projection and give way to surface ripples overhead.
+    float elevationGap=1.04-ray.y;
+    float fan=(ray.x+.36)/sqrt(elevationGap*elevationGap+.0484);
     float drift=uTime*.18;
     float beams=noise(vec2(fan*11.+drift,drift))*.66
                +noise(vec2(fan*46.+.38*sin(ray.y*17.+fan*8.+drift)-drift,drift*.63))*.34;
     float opening=exp(-3.8*abs(ray.x+.34)-2.*abs(ray.y-.56));
     vec3 water=mix(vec3(.004,.058,.112),vec3(.033,.34,.42),smoothstep(-.14,.46,ray.y));
     water+=vec3(.15,.45,.46)*opening;
-    water+=vec3(.109,.29,.26)*smoothstep(-.09,.32,ray.y)*smoothstep(.18,.98,beams);
+    water+=vec3(.109,.29,.26)*smoothstep(-.09,.32,ray.y)*smoothstep(.18,.98,beams)
+             *(1.-.94*smoothstep(.46,.92,ray.y));
     if(ray.y>.12){
       vec2 waves=ray.xz/(ray.y+.07)*vec2(4.,12.);
       waves.x+=.48*sin(waves.y*.67+uTime*.6);
+      waves.y+=.62*sin(waves.x*2.1-drift)+.21*cos(waves.x*5.+drift*2.);
       float swell=noise(waves+drift)+.43*noise(waves*2.7-drift);
       water+=smoothstep(.12,.47,ray.y)*(swell-.53)*vec3(.17,.36,.32);
     }
@@ -3447,12 +3453,12 @@ vec3 vegasStrip(vec2 uv){
 
 void main(){
   if(mode(8.)){
-    vec2 vegasUV=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+    vec2 vegasUV=(gl_FragCoord.xy+uLens.xy-uSize*.5)/uSize.y;
     // In portrait the poster caption sits near mid-screen. Shift the lens
     // instead of pitching the camera so the hotel verticals stay upright.
     if(uSize.x<uSize.y){
-      float headroom=mix(157.,120.,smoothstep(320.,380.,uSize.x));
-      vegasUV.y-=clamp(.34-headroom/uSize.y,0.,.24);
+      float headroom=mix(157.,120.,smoothstep(320.,380.,uSize.x/uLens.z));
+      vegasUV.y-=clamp(.34-headroom*uLens.z/uSize.y,0.,.24);
     }else vegasUV.x-=.17*smoothstep(1.,1.45,uSize.x/uSize.y);
     vegasUV*=max(1.,.85*uSize.y/uSize.x);
 
@@ -3462,7 +3468,7 @@ void main(){
 
   if(mode(7.)){prepareEarthWork();prepareWorkMachine();prepareWorkTruck();}
   // Keep a useful horizontal field of view on narrow portrait screens.
-  vec2 uv=(gl_FragCoord.xy-uSize*.5)/uSize.y;
+  vec2 uv=(gl_FragCoord.xy+uLens.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
 
   if(mode(1.)){

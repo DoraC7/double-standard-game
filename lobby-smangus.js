@@ -352,7 +352,7 @@ export function back(a,q){
 // Paint the crowns after the four backgrounds, without a panel clip.
 // Duplicate only the tree straddling the wrap, with identical geometry.
 export function finish(a){
-  const {at,path}=a;
+  const {at,path,oval,rand,ctx,box,grad}=a;
   function crown(x,y,size,phase){
     at(x,y,size,()=>{
       path('#493729',[-6,37,-8,0,-17,-37,-7,-28,3,-63,6,-24,31,-40,10,-9,7,31,1,44]);
@@ -384,6 +384,31 @@ export function finish(a){
       bush(a,x+side*(8+9*sin(n+j)),73+j*25,.7+.18*cos(j+n),j%3===0?1:0);
     }
   }
+  // Paint the understory once across all four panels. Wrap the same frond
+  // at both ends so the shadow and leaves meet when turning through north.
+  for(let i=0;i<115;i++){
+    const x=rand()*2560,y=525+rand()*105,size=.45+rand()*.72;
+    const tile=fern[i%3],angle=rand()*.7-.35;
+    for(const dx of [x,x<1280?x+2560:x-2560]){
+      if(dx< -112||dx>2672)continue;
+      at(dx,y,size,()=>{
+        oval('#091f20a0',0,3,51,8);
+        if(i%3){
+          ctx().globalAlpha=.25+.48*(635-y)/110;
+          ctx().rotate(angle);tile(-60,-92);
+        }else{
+          path('#263e36',[-32,0,-21,-16,4,-25,27,-18,38,0,12,6]);
+          path('#4e6646',[-32,0,-21,-16,4,-25,27,-18,6,-14]);
+          path('#869553',[-21,-16,4,-25,14,-22,2,-21]);
+        }
+      });
+    }
+  }
+  for(let i=0;i<340;i++){
+    const x=10+rand()*2540,y=512+rand()*147;
+    oval(i%4?'#55714096':'#be8b45a6',x,y,2+rand()*6,1+rand()*1.5,rand()*1.6-.8);
+  }
+  box(grad(529,148,'#142f2900',floor),0,529,2560,151);
 }
 function bulbul(a,u){
   const {at,oval,path,ctx}=a,c=ctx();

@@ -376,7 +376,12 @@ export function startStage(canvas,motion,poster,camera,scene){
   let w,h,cx,cy,scale,raf=0,last=0,due=0,time=0,dirty=false;
   function draw(){
     const [yaw,pitch,z]=camera(),k=scale*z,x=320+yaw*640;
-    const y=cy-300*k+pitch*295*k;
+    // Keep the lens on the illustration, not a screenful of flat padding.
+    // Taller viewports still get a small tilt; zooming in unlocks more travel.
+    const up=300+headroom-cy/k;
+    const down=380-(h-cy)/k;
+    const travel=Math.min(295,Math.max(54,(pitch>0?up:down)+42));
+    const y=cy-300*k+pitch*travel*k;
     c.setTransform(1,0,0,1,0,0);
     box(scene.sky,0,0,w,h);box(scene.floor,0,Math.max(0,y+665*k),w,h);
     const start=Math.floor((x-cx/k)/640),end=Math.floor((x+(w-cx)/k)/640);

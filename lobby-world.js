@@ -107,9 +107,9 @@
     zoom=approach(zoom,targetZoom,blend);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
-    canvas.style.transform=flat||paper||world>=12||spherical||zoom===1?'':'scale('+zoom+')';
+    canvas.style.transform=world!==11||spherical||zoom===1?'':'scale('+zoom+')';
     if(world===11 && (previousZoom!==zoom || previous!==angle || previousTilt!==tilt)) document.dispatchEvent(new Event('market-camera'));
-    if(world!==11 && (previous!==angle || previousTilt!==tilt || ((flat||paper||world>=12) && previousZoom!==zoom)))document.dispatchEvent(new Event('lobby-view'));
+    if(world!==11 && (previous!==angle || previousTilt!==tilt || previousZoom!==zoom))document.dispatchEvent(new Event('lobby-view'));
     if(angle!==targetAngle||tilt!==targetTilt||zoom!==targetZoom)viewFrame=requestAnimationFrame(shiftView);
   }
   function aim(x,y,z=targetZoom) {
@@ -560,6 +560,7 @@
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const size = gl.getUniformLocation(program, 'uSize');
     const pitch = gl.getUniformLocation(program, 'uPitch');
+    const lens = gl.getUniformLocation(program, 'uLens');
     const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
     const workPass = world === 7 && gl.getUniformLocation(program, 'uWorkPass');
@@ -803,7 +804,16 @@
       if(renderWidth!==w||renderHeight!==h)resize(w,h);
       gl.useProgram(program);
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
-      gl.uniform2f(size, w, h);
+      // Trace a smaller field of view at the same framebuffer resolution.
+      // The point inside the poster stays fixed even on an off-centre layout.
+      let fx=0,fy=0;
+      if (zoom!==1) {
+        const r=poster.getBoundingClientRect();
+        fx=Math.min(1,Math.max(0,(r.left+r.width*.5)/width));
+        fy=1-Math.min(1,Math.max(0,(r.top+scrollY+r.height*.46)/height));
+      }
+      gl.uniform3f(lens,fx*w*(zoom-1),fy*h*(zoom-1),zoom);
+      gl.uniform2f(size, w*zoom, h*zoom);
       gl.uniform1f(view, bearing());
       gl.uniform1f(pitch, tilt);
       gl.uniform1f(time, elapsed);
@@ -1004,7 +1014,7 @@
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=137', scriptURL))
+  fetch(new URL('lobby-world.frag?v=138', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();
