@@ -23,9 +23,10 @@ const visits=schedule(18,i=>{
   const rider=[2,6,11,15].includes(i),browse=[1,5,8,13,17].includes(i);
   const wait=.55+Math.random()*(browse?5:2.4),pace=.93+Math.random()*.19;
   const depart=browse?16.3:20.4;
-  const end=rider?14:depart+3.6+wait;
-  return {rider,browse,id:(i+firstGuest)%4,slot:pick(3),wait,pace,depart,
-    entry:rider?1.96:1.8,exitDoor:rider?10.05:depart-1.5+wait,
+  const extra=rider?1.9:1.6;
+  const end=rider?17.7:depart+4.85+wait+extra;
+  return {rider,browse,id:(i+firstGuest)%4,slot:pick(3),wait,pace,depart,extra,
+    entry:rider?3.55:3.7,exitDoor:extra+(rider?10.05:depart-1.5+wait),
     duration:end*pace+1.5+Math.random()*5};
 });
 const traffic=schedule(9,()=>({color:pick(4),speed:135+pick(85),duration:7+Math.random()*6}));
@@ -42,7 +43,7 @@ for(const v of visits.slots){
   const cue=(at,name)=>cues.push([visits.period,v.start+at*v.pace,name]);
   cue(v.entry,'door');
   cue(v.exitDoor,'door');
-  if(!v.browse)cue(v.rider?5.05:16.8+v.wait,'scan');
+  if(!v.browse)cue(v.extra+(v.rider?5.05:16.8+v.wait),'scan');
 }
 for(const o of orders.slots)cues.push([orders.period,o.start+6.5*o.pace,'ding']);
 
@@ -186,28 +187,6 @@ function coffee(a,t,{u,id,hurry}){
     c.restore();
   }
 }
-// Path stations are shared by both feet, the hips and the door threshold.
-// More, shorter steps in the distance; the final two close up at the till.
-function station(step){
-  const n=Math.min(19,Math.max(0,step));
-  const f=Math.min(n/14,1),outside=f*(.76+.24*f),inside=Math.max(0,(n-14)/5);
-  const depth=.52*outside+.48*inside;
-  return {atTill:n===19,x:-60+380*outside+105.6*inside,
-    y:329+91*depth,scale:.58+.48*depth};
-}
-function boot(step,side){
-  const n=Math.min(18,Math.floor(step)),phase=step-n;
-  const swings=(n%2===0?1:-1)===side;
-  const anchor=i=>station(i<=0?0:i>=18?19:i+.5);
-  const from=anchor(swings?n-1:n),to=anchor(n+1);
-  const u=swings?smooth((phase-.06)/.88):0;
-  const lift=4*u*(1-u);
-  const scale=from.scale+(to.scale-from.scale)*u;
-  const x=from.x+(to.x-from.x)*u;
-  const y=from.y+(to.y-from.y)*u;
-  const offset=p=>side*p.scale*(p.atTill?10:3);
-  return {x:x+offset(from)+(offset(to)-offset(from))*u,y:y+scale*(side*2-lift*9),scale,lift};
-}
 // Linear walking speed with short acceleration and braking ramps.
 function travel(v){
   const p=Math.max(0,Math.min(1,v)),a=.12;
@@ -215,25 +194,114 @@ function travel(v){
   if(p>1-a)return 1-(1-p)**2/(2*a*(1-a));
   return (p-a/2)/(1-a);
 }
+// Street, threshold and aisle are a single walk. Ease only at the stops;
+// keep some forward velocity at the door while changing depth.
+function through(p,entering,street=false){
+  const t=Math.min(1,Math.max(0,p));
+  const r=entering?t:1-t;
+  // No stop offscreen. Indoors, brake over the last step only.
+  const ramp=r<.18?r*r/.36:r-.09;
+  const d=street?r+.4*r**4*(1-r):ramp/.91+.5*r**6*(1-r);
+  return entering?d:1-d;
+}
+function route(v,p){
+  const {rider,browse,depart,shelf}=v;
+  const stop=shelf+49;
+  let x,y;
+  if(rider){
+    const street=through(p/2.8,true,true),inward=through((p-2.8)/1.65,false);
+    const leave=through((p-9.45)/1.65,true),out=through((p-11.1)/2.8,false,true);
+    x=-60+380*street+105.6*(inward-leave)-380*out;
+    y=329+47*(street-out)+44*(inward-leave);
+  }else{
+    const street=through(p/3.25,true,true),inward=through((p-3.25)/4.85,false);
+    const out=through((p-depart)/3.6,false,true);
+    const back=browse?through((p-10.9)/5.4,true):travel((p-10.9)/5.45);
+    const leave=browse?0:through((p-18.3)/2.1,true);
+    x=710-390*street+(stop-320)*inward+((browse?320:438)-stop)*back-118*leave+(browse?390:-394)*out;
+    y=337+39*(street-out)+42*(smooth((p-3.25)/1.6)-smooth((p-depart+1.65)/1.65));
+  }
+  return {x,y,scale:rider?.58+.48*(y-329)/91:.65+.35*(y-337)/81};
+}
 export function visit(t){
-  const info=current(visits,t),{u,wait,rider,slot,browse,depart}=info;
-  const phase=u-Math.min(wait,Math.max(0,u-10));
-  // Subtract the same absolute onset used by the audio scheduler.
+  const info=current(visits,t),{u,wait,rider,slot,browse,depart,extra}=info;
+  const entry=rider?2.8:3.25,exit=rider?11.1:depart;
+  // Extra pavement time accounts for the shorter projected stride outside.
+  const atDoor=entry+extra,atExit=exit+extra+(rider?0:wait);
+  const normal=u<atDoor?u*entry/atDoor:u-extra;
+  const phase=u>atExit?exit+(u-atExit)*(rider?2.8/4.7:3.6/4.85):
+    rider?normal:normal-Math.min(wait,Math.max(0,normal-10));
   const since=at=>(t%visits.period-(info.start+at*info.pace))/info.pace;
   const gate=(at,until)=>smooth(since(at)/.64)-smooth(since(until)/.73);
-  const open=gate(info.entry,rider?3.65:4.12)+gate(info.exitDoor,rider?11.73:depart+1.3+wait);
-  const scan=rider?u-5.05:browse?-100:phase-16.8;
-  const doorIn=travel(u/3.25),doorOut=travel((phase-depart)/3.6);
-  const aisle=travel((phase-3.25)/4.85),till=travel((phase-10.9)/5.45);
-  const exit=browse?travel((phase-15.25)/1.05):travel((phase-18.3)/2.1);
+  const open=gate(info.entry,atDoor+1.02)+gate(info.exitDoor,atExit+1.32);
+  const scan=rider?phase-5.05:browse?-100:phase-16.8;
   const shelf=438+17*slot-640;
-  const stop=shelf+49;
-  const x=710-390*doorIn+(stop-320)*aisle+
-    (browse?(320-stop)*travel((phase-10.9)/5.4)+390*doorOut:
-      (438-stop)*till-118*exit-394*doorOut);
-  const y=337+39*doorIn+42*travel((phase-3.25)/.98)-42*exit-39*doorOut;
-  const outside=phase<3.25||phase>depart;
-  return {...info,phase,open,scan,shelf,x,y,outside};
+  const pos=route({...info,shelf},phase);
+  return {...info,phase,open,scan,shelf,...pos,outside:phase<entry||phase>exit};
+}
+
+// Sample each sole at its stance point in world coordinates, not relative
+// to the moving hips. On the return trip the swing still runs heel to toe.
+export function gait(v){
+  const {rider,browse,phase:p,x,y,scale:s}=v;
+  // [start, door, end, steps to door, remaining steps]
+  const [start,door,end,before,after]=rider?
+    (p<8?[0,2.8,4.45,12,4]:[9.45,11.1,13.9,4,12]):
+    p<10.7?[0,3.25,8.1,12,12]:
+    browse?[10.9,16.3,19.9,13,12]:
+    p<18?[10.9,16.35,16.35,14,0]:[18.3,20.4,24,5,12];
+  const count=before+after;
+  const n=Math.max(0,Math.min(count,p<=door||!after?
+    (p-start)*before/(door-start):before+(p-door)*after/(end-door)));
+  const i=Math.min(count-1,Math.floor(n)),f=n-i;
+  const anchor=j=>{
+    let at=j+.5;
+    if(j<=0)at=start===0?.5:0;
+    if(j>=count-1)at=start===0||!after?count:count-.5;
+    const pos=route(v,at<=before?mix(start,door,at/before):mix(door,end,(at-before)/after));
+    const standing=at===0||at===count;
+    return {...pos,width:standing?9:2};
+  };
+  const pace=smooth(n/1.55)*smooth((count-n)/1.55);
+  const feet=[-1,1].map(k=>{
+    const free=(i%2?-1:1)===k;
+    const a=anchor(free?i-1:i),b=free?anchor(i+1):a;
+    // Lift before advancing; settle vertically after reaching the mark.
+    const step=free?smooth((f-.02)/.96):0;
+    const lift=free?sin(PI*f):0;
+    const size=mix(a.scale,b.scale,step);
+    const offset=point=>k*point.scale*point.width;
+    const wx=mix(a.x+offset(a),b.x+offset(b),step);
+    const wy=mix(a.y,b.y,step)+k*size*1.7;
+    return {k,wx,wy,lift,step,dx:(wx-x)/s,dy:(wy-y)/s-lift*10,size:size/s};
+  });
+  const swing=cos(PI*n)*pace;
+  // Transfer weight onto the lead leg; sink slightly on the step down.
+  const drop=Math.max(0,...feet.map(f=>f.dy-3))* .46;
+  return {feet,swing,pace,bob:pace*(1.6*cos(2*PI*n)+.8+drop)};
+}
+function legs(a,m,side,coat){
+  const {oval,path,ctx,at}=a;
+  oval('#18223449',0,0,30,4.6);
+  for(const {k,dx,dy,lift,step,size} of m.feet){
+    const hip=k*(9-6*m.pace),top=-57+m.bob;
+    const roll=side*lift*(.9-1.32*step);
+    const ankle=dy-7*size;
+    const knee=(hip+dx)*.5+side*(2.5+lift*11+Math.max(0,m.bob));
+    const ky=(top+ankle)*.5-2*lift;
+    const shade=k<0?'#222738':'#333b54';
+    if(lift<.8)oval('rgba(21,29,46,'+(.27*(1-lift))+')',dx,dy+10*lift,11,2.1);
+    path(shade,[hip,top,knee,ky],14);
+    path(shade,[knee,ky,dx,ankle],11.5);
+    path('#66769665',[hip+3,top,knee+3,ky-2],1.8);
+    at(dx,dy,size,()=>{
+      ctx().rotate(roll);
+      const toe=side*5,sole=coat?'#8796a6':'#fffbee';
+      path(coat?'#20293d':'#d8c4ae',[-6,-7,6,-7,toe+8,-3,toe-8,-3],5);
+      path(sole,[toe-8,-1,toe+8,-1],2.1);
+      path(sole,[toe-1,-6,toe+3,-5],1.4);
+    });
+  }
 }
 function can(a,x,y,color,angle=0){
   a.at(x,y,1,()=>{
@@ -243,38 +311,65 @@ function can(a,x,y,color,angle=0){
     a.box('#ffffff67',-5,-8,1.6,16);
   });
 }
+// Project the collar, zip and shoulders into a three-quarter view. The
+// shoulder above the advancing foot falls behind the other shoulder.
+function posture(m,side){
+  const width=19-5*m.pace;
+  const lean=side*(1+4*m.pace);
+  const shoulder=side*(13-18*m.pace+3*m.swing)+9*(1-side*side);
+  return {width,lean,shoulder};
+}
 function shopper(a,q,t,v){
-  const {id,phase:p,x,y,outside,slot,shelf}=v;
+  const {id,phase:p,x,y,slot,scale}=v;
   const dx=x+(q?640:0);
   if(v.rider||dx< -75||dx>715)return;
   const step=(at,d)=>smooth((p-at)/d);
-  const turn=v.browse?step(10.56,.48):step(10.03,.89)-step(17.71,.77);
-  const scale=.65+.35*(y-337)/81;
-  const dist=x-shelf-49;
-  // Align a neutral stance with both stops, without changing gait mid-step.
-  const span=438-shelf-49;
-  const walk=dist+smooth(dist/span)*(28*Math.round(span/28)-span);
-  const angle=walk*PI/28,pace=Math.min(1,Math.abs(dist)/14,v.browse?1:Math.abs(x-438)/14);
-  const bob=2.4*sin(angle)**2*pace;
+  const turn=v.browse?step(10.5,.5):step(10.03,.79)-step(17.67,.68);
+  const side=2*turn-1,m=gait(v);
+  const {width:w,lean,shoulder}=posture(m,side);
   const put=v.browse?step(10,.46):0;
   const take=step(8.27,.72)-(v.browse?step(10.46,.44):0);
   const read=step(9.02,.6)-put,pay=v.browse?0:step(16.26,.52)-step(17.35,.45);
   const hold=read-(v.browse?0:step(10.13,.68)),carry=read-hold;
-  const reach=take-read;
-  const down=1.3*hold+1.7*pay-.8*reach;
-  const lean=3*(pay-reach);
-  const shirt=guests[id],skin=skins[id],side=2*turn-1;
-  const armY=y-(100+bob)*scale,swing=7*cos(angle)*pace;
-  // The trailing arm passes behind the torso as the shopper turns.
-  a.forward(dx+scale*(lean-16*side),armY,dx-scale*(24*side+swing),y-(60+bob)*scale,23*scale,shirt,skin);
-  a.person(dx,y-bob*scale,scale,shirt,id,t,{look:1,yaw:.91,turn:1-turn,free:'both',walk,bob,pace,direction:1,down,lean,nod:sin(PI*step(17.5,.5))});
-  const hand=dx+scale*(23*side+swing*(1-take)-26*reach-3*hold+carry*side*4+10*pay);
-  const hy=y+scale*(-60-bob-32*hold-68*reach-13*carry-9*pay);
-  a.forward(dx+(16*side+lean)*scale,armY,hand,hy,24*scale,shirt,skin);
-  if(holding(v)){
-    a.at(hand,hy,scale,()=>can(a,0,0,goods[(5+slot*3)%6],-.28*hold+.09*sin(angle)*carry));
-    a.fingers(hand,hy,0,skin);
-  }
+  const reach=take-read,down=1.3*hold+1.7*pay-.8*reach;
+  const tilt=lean+3*(pay-reach),bob=m.bob+.45*sin(1.7*t+id)*(1-take);
+  const shirt=guests[id],skin=skins[id],hair=['#291b31','#191a26','#553039'][id%3];
+  const {path,box,at,ctx,oval}=a;
+  at(dx,y,scale,()=>{
+    legs(a,m,side,false);
+    at(0,bob,1,()=>{
+      const swing=m.swing*side;
+      const farX=tilt-shoulder;
+      a.forward(farX,-100,farX-18*swing+side*(16*m.pace-12)-10*(1-side*side),-59-6*swing*swing,24,shirt,skin,-2*side);
+      const seam=side*(1+9*m.pace)+swing*2;
+      path(shirt,[-w,-53,-w+tilt,-101,tilt-7,-109,tilt+7,-109,w+tilt,-101,w,-53]);
+      path('#221c3b36',[-side*w,-54,tilt-side*w,-100,tilt-side*6,-105,seam-3*side,-57]);
+      path('#ffffff3c',[-w+3,-59,w-2,-58],2);
+      path('#30274577',[tilt+seam,-101,seam,-55],1.7);
+      box(skin,tilt-6,-117,13,13,4);
+      path('#f7efe4',[tilt-8,-107,tilt+seam,-100,tilt+9,-107],2);
+      const nod=sin(PI*step(17.5,.5));
+      at(tilt+side*2.8,-128+nod*2,.94,()=>{
+        ctx().rotate(side*(.074*down+.12*nod+.025*m.pace));
+        a.face(id,skin,hair,false,t,{look:side,down},false,0,side*(.73+.24*m.pace));
+      });
+      const nearX=tilt+shoulder;
+      const wrist=nearX+17*swing+side*(8-3*m.pace);
+      const grip=side*(26+11*pay)+3*swing+17*(1-side*side);
+      const hx=mix(mix(mix(wrist,-49,reach),-27,hold),grip,carry);
+      const hy=-59-6*swing*swing*(1-take)-33*hold-69*reach-14*carry-9*pay;
+      a.forward(nearX,-100,hx,hy,24,shirt,skin,-2.2*side);
+      if(take<1){
+        const curl=1-take;
+        path(skin,[hx,hy,hx+side*2*curl,hy+5*curl],6);
+        path('#78362b4d',[hx+2*side,hy,hx+3*side,hy+2*curl],1.2);
+      }
+      if(holding(v)){
+        can(a,hx,hy,goods[(5+slot*3)%6],-.28*hold+.075*swing*carry);
+        a.fingers(hx,hy,0,skin);
+      }
+    });
+  });
 }
 function holding(v){
   return !v.rider&&v.phase>=8.99&&(!v.browse||v.phase<10.46);
@@ -361,7 +456,7 @@ function oden(a,t){
 export function live(a,q,t,left=0,right=640){
   const {box,grad,text,path,oval,glow,person,ctx,at}=a;
   const v=visit(t),{open,scan}=v;
-  const u=v.rider?Math.min(14,v.u):0;
+  const u=v.rider?Math.min(14,v.phase):0;
   if(!q){
     const gust=sin(t*1.35);
     const c=ctx();c.save();c.beginPath();c.rect(0,169,640,206);c.clip();
@@ -386,22 +481,23 @@ export function live(a,q,t,left=0,right=640){
       const r=(i*.13+t*1.8)%1;
       oval('rgba(181,225,242,'+(.37*(1-r))+')',i*51+20,344+sin(i*5)*18,r*12,r*1.6);
     }
-    // Arrive from the pavement, shelter inside, then retrace the route.
-    const travel=Math.min(u,13.9-u);
-    const step=Math.max(0,Math.min(19,travel<2.8?travel*14/2.8:14+(travel-2.8)*5/1.65));
-    const {x:rx,y:ry,scale}=station(step);
-    const stride=step*PI,inside=step>14;
+    const {x:rx,y:ry,scale}=v,inside=!v.outside;
     const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
     // Two distinct grip points on one rigid handle. Neither hand changes
     // sides during the turn: the free arm swings opposite the walking leg.
-    const turn=ease((u-7.55)/.85),load=ease((u-2.7)/1.3);
+    const turn=ease((u-7.75)/1.25),load=ease((u-2.7)/1.3);
     const offer=ease((u-5.1)/1.03),reach=ease((u-5.54)/.66);
     const close=ease((u-6.2)/.17),release=ease((u-6.4)/.16);
     const withdraw=ease((u-6.56)/.82),lower=ease((u-6.66)/.86);
-    const bob=1.85*cos(stride*2)+.36*sin(t*1.66);
-    const swing=sin(stride);
-    const handX=mix(rx+scale*(29-5*turn+3*swing),465,reach*(1-lower))+2*sin(PI*reach);
-    const handY=mix(ry+scale*(-57+bob-2*swing*swing),331,reach*(1-lower))-5*sin(PI*reach);
+    const motion=v.rider?gait(v):null;
+    const side=1-2*turn;
+    const bob=motion?motion.bob+.36*sin(t*1.66):0;
+    const swing=motion?motion.swing*side:0;
+    const {width,lean,shoulder}=motion?posture(motion,side):{};
+    const restX=motion?lean+shoulder+side*7+15*swing:0;
+    const loadedX=side*23+4*swing+12*(1-side*side);
+    const handX=mix(rx+scale*mix(restX,loadedX,lower),465,reach*(1-lower))+2*sin(PI*reach);
+    const handY=mix(ry+scale*(-57+bob-4*swing*swing-5*sin(PI*turn)),331,reach*(1-lower))-5*sin(PI*reach);
     const present=510-31*offer-14*sin(PI*load);
     const bx=u<6.2?present-7:handX+7*scale/1.06;
     const by=u<6.2?324+29*(1-load)+7*offer-13*sin(PI*offer):handY;
@@ -411,7 +507,7 @@ export function live(a,q,t,left=0,right=640){
     // Bend down and out; forearm foreshortening lets the wrist pass
     // beneath a shoulder without flipping the elbow across the chest.
     function arm(x,y,wx,wy,length,coat){
-      const [ex,ey]=a.elbow(x,y,wx,wy,length,coat?Math.sign(x)*.26:.68);
+      const [ex,ey]=a.elbow(x,y,wx,wy,length,coat?-1.45*side:.68);
       if(!coat)return a.sleeveTo(x,y,ex,ey,wx,wy,'#1c9182','#f9bc93');
       const sleeve='#ffca22';
       path('#ca811c',[x,y,ex,ey],13);
@@ -443,26 +539,21 @@ export function live(a,q,t,left=0,right=640){
     function rider(){
       if(!v.rider||rx+72<left||rx-56>right)return;
       at(rx,ry,scale,()=>{
-        oval('#152b4166',0,0,38,6);
-        for(const k of [-1,1]){
-          const shoe=boot(step,k);
-          const dx=(shoe.x-rx)/scale,dy=(shoe.y-ry)/scale;
-          const facing=1-2*turn, size=shoe.scale/scale;
-          path('#29334d',[8*k,-50,(dx+8*k)*.5+facing*(3+shoe.lift*6),dy*.5-27,dx,dy-6],12);
-          oval('#182938',dx,dy-4*size,11*size,5*size);
-          path('#455266',[dx-7*size,dy,dx+7*size,dy],1.6*size);
-        }
+        legs(a,motion,side,true);
         at(0,bob,1,()=>{
-          path('#ffbc18',[-20,-114,17,-114,36,-32,-30,-33]);
-          path('#ffc92f',[-16,-99,3-6*turn,-106,16,-99],12);
-          path('#e49427',[-16,-109,-2,-36,-29,-33]);
-          path('#fff8ba',[-29,-46,31,-46],5);
-          arm(-16,-99,-25-5*swing,-58-3*swing*swing,22,true);
-          palm(-25-5*swing,-58-3*swing*swing,-1,0,'#f6ad74');
-          path('#986023',[0,-106,1,-52],2);
+          const far=lean-shoulder,wx=far-17*swing+side*(14*motion.pace-10)-9*(1-side*side),wy=-58-4*swing*swing;
+          arm(far,-99,wx,wy,24,true);
+          palm(wx,wy,-1,0,'#f6ad74');
+          const hem=width+6,zip=side*motion.pace*11+2*swing;
+          path('#ffbc18',[lean-width,-104,lean-7,-113,lean+7,-113,lean+width,-104,hem,-43,-hem,-43]);
+          path('#e49427',[lean-side*width,-103,zip-6*side,-44,-side*hem,-44]);
+          path('#fff8ba',[-hem+2,-52,hem-2,-52],5);
+          path('#986023',[lean+zip,-106,zip,-52],2);
+          c.translate(lean,0);
           c.save();c.translate(4-8*turn,2.3*sin(PI*ease((u-6.96)/.51)));
-          oval('#f6ad74',0,-125,16,19);
-          oval('#264154',0,-134,22,18);
+          oval('#264154',0,-135,22,19);
+          oval('#f6ad74',side*2,-125,16,17);
+          path('#264154',[-21,-136,-14,-147,15,-147,21,-136,13,-133,-14,-133]);
           path('#72adbd',[-17,-143,-7,-149,4,-150,15,-146],2.5);
           // Two ear pads: the far one recedes instead of sliding across the eyes.
           for(const side of [-1,1]){
@@ -480,13 +571,13 @@ export function live(a,q,t,left=0,right=640){
           }
           path('#994632',[1-6*turn,-118,6-9*turn,-117,10-10*turn,-119],1.6);
           c.restore();
-          path('#e58f16',[-18,-112,1,-97,18,-112],4);
-          box('#fff6c5',7,-87,12,3);
+          path('#e58f16',[-width,-105,zip,-98,width,-105],4);
+          box('#fff6c5',zip-6,-87,10,3);
           for(let i=0;i<5;i++)oval('#ecfbffb3',-15+7*i,-141+i%3*5,1,2);
           path('#aa600a77',[-24,-53,-6,-60,19,-56],2);
           path('#d4f6ff',[-7-turn*10,-132,-2-turn*10,-126],2);
         });
-        arm(16,-99+bob,(handX-rx)/scale,(handY-ry)/scale,23,true);
+        arm(lean+shoulder,-99+bob,(handX-rx)/scale,(handY-ry)/scale,23,true);
         if(u>=6.2)parcel((bx-rx)/scale,(by-ry)/scale,1/1.06);
         palm((handX-rx)/scale,(handY-ry)/scale,1,close,'#f6ad74',-.23*(1-close));
       });
@@ -531,8 +622,8 @@ export function live(a,q,t,left=0,right=640){
     function parcel(x,y,size){
       at(x,y,size,()=>{
         c.translate(-7,0);c.rotate(.09*swing*lower);c.translate(7,0);
-        path('#875122',[-12,11,-9,0,9,0,12,11],4);
-        path('#fff2cd',[-12,11,-9,0,9,0,12,11],2.5);
+        path('#875122',[-12,11,-9,0,9,0,13,12],4);
+        path('#fff2cd',[-12,11,-9,0,9,0,13,12],2.5);
         box('#fff2cd',-14,10,28,24,3);box('#e9cd9c',8,10,5,23);
         text('#187867','日夜',-2,22,9);
       });

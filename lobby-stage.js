@@ -366,7 +366,7 @@ export function startStage(canvas,motion,poster,camera,scene){
       path(ink,[x,far,x-55*Math.sin(2*Math.PI*u),near],width);
     }
   }
-  const art={box,oval,path,glow,floorJoints,text,grad,at,rand,person,reach,forward,sleeveTo,elbow,fingers,layer,ctx:()=>c};
+  const art={box,oval,path,glow,floorJoints,text,grad,at,rand,person,face,reach,forward,sleeveTo,elbow,fingers,layer,ctx:()=>c};
   c.scale(d,d);c.translate(0,headroom);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
   scene.finish?.(art);

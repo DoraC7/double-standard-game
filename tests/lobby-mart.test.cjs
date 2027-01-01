@@ -40,3 +40,30 @@ test('便利商店跨景購物：逐幀檢查抵達冷藏櫃、穿過開門處�
   }
   assert.deepEqual(visit(period),visit(0));
 });
+
+test('進出店的顧客和外送員：支撐腳不滑動、步幅有上限，停下時雙腳落地',async()=>{
+  const {visit,gait,cues}=await import('../lobby-mart.js');
+  const [period]=cues.find(c=>c[2]==='door');
+  const crossing=new Set();
+  let prev;
+  for(let i=0;i<period*60;i++){
+    const v=visit(i/60),{feet}=gait(v);
+    assert.ok(feet.some(f=>f.lift<1e-8));
+    assert.ok(Math.abs(feet[0].dx-feet[1].dx)<59);
+    if(Math.abs(v.y-376)<1){
+      assert.ok(v.open>.99);
+      crossing.add(v.start+':'+(v.phase<6?'in':'out'));
+    }
+    if(prev&&prev.v.start===v.start){
+      feet.forEach((f,j)=>{
+        const last=prev.feet[j];
+        const delta=Math.hypot(f.wx-last.wx,f.wy-last.wy);
+        if(f.lift<1e-8&&last.lift<1e-8)assert.ok(delta<1e-7);
+        assert.ok(delta<7);
+      });
+      if(v.x===prev.v.x&&v.y===prev.v.y)assert.ok(feet.every(f=>f.lift<1e-8));
+    }
+    prev={v,feet};
+  }
+  assert.equal(crossing.size,cues.filter(c=>c[2]==='door').length);
+});
