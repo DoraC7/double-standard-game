@@ -307,14 +307,14 @@ function guest(a,q,g){
   const far=g.hands[1-near],j=g.hands[near];
   at(x,0,1,()=>{
     const hair=['#342233','#251f29','#48303c','#271e24'][q];
-    if(q%2===0)oval(hair,-face*14,313+bob,16,30);
+    const headX=7*g.nod+2*g.glance,headY=5*g.nod+g.glance;
+    if(q%2===0)oval(hair,headX-face*14,313+bob+headY,16,30);
     // Lead the bite with the upper chest, pivoting about the seated hips.
     a.ctx().save();
     a.ctx().transform(1,0,-4*g.nod/60,1,4*g.nod*(389+bob)/60,0);
     box(grad(330,66,shirt,shirt,'#23364b'),-24,329+bob,48,68,12);
     path('#ffffff45',[-15,337+bob,-3,345+bob,15,333+bob],2);
-    a.ctx().restore();
-    box(skin,-8+4*g.nod,316+bob,16,18,4);
+    box(skin,-8,316+bob,16,18,4);
     path('#ffefdbaf',[-13,332+bob,0,343+bob,13,332+bob],2.4);
     path('#171d3745',[-18,379+bob,-6,374+bob,14,379+bob,-8,377+bob]);
     if(q%2){
@@ -324,8 +324,9 @@ function guest(a,q,g){
       path('#efcc84',[-12,333+bob,0,352+bob,13,333+bob],1.2);
       oval('#ffe7a4',0,352+bob,2.6,3.2);
     }
-    at(7*g.nod+2*g.glance,5*g.nod+g.glance,1,()=>{
-      const blink=1-Math.pow(Math.max(0,Math.cos(g.u*Math.PI*.51+q)),160);
+    a.ctx().restore();
+    at(headX,headY,1,()=>{
+      const blink=1-Math.pow(Math.max(0,Math.cos(g.u*Math.PI*10/cycle+q)),160);
       oval(skin,face*4,305+bob,20,24);
       oval(hair,-face*2,291+bob,22,15);
       oval(hair,-face*15,304+bob,8*Math.abs(face),16);

@@ -135,7 +135,7 @@ function trainBody(a,car){
 }
 // The track is behind the platform. Paint the camera and the far
 // arm first, then occlude them with the spectator's back and daypack.
-function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false){
+function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false,lookDown=0){
   const {at,path,box,oval,ctx}=a;
   at(x,y,k,()=>{
     oval('#20162363',0,0,27,5);
@@ -158,8 +158,8 @@ function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false){
       box('#2a2234',-15,-97,30,40,8);box(pack,-14,-95,28,36,7);
       box('#1a172946',-14,-77,28,14,5);path('#e6bf8b',[-10,-76,10,-76],1.3);
       box('#ede2ba',-4,-89,8,5,1);
-      at(3*turn,-123,1,()=>{
-        ctx().rotate(.052*turn);
+      at(3*turn,-123+lookDown*5,1,()=>{
+        ctx().rotate(.052*turn+.14*lookDown);
         const hair=ponytail?'#322035':'#332632';
         oval(skin,turn*4,0,15,17);
         oval(hair,-3*turn,-4,18,19);
@@ -265,15 +265,21 @@ export function live(a,q,t,left=0,right=640){
         }
         box('#231e32',cx-13,cy-10,27,17,3);
         box('#6d92a1',cx-11,cy-7,20,11,1);
-        const car=lead-1280-428;
+        // Keep the exposure on the LCD until the photographer finishes reviewing it.
+        const car=distance>=130&&distance<901?2:distance-128;
+        box('#454341',cx-11,cy+4,20,1);
         for(let j=0;j<4;j++){
           const left=(car-j*202-100)/24,right=left+8;
-          if(left<9&&right>-11)box(shutter>.55?'#fff5df':'#ae4632',cx+Math.max(-11,left),cy-4,Math.min(9,right)-Math.max(-11,left),6);
+          if(left>=9||right<=-11)continue;
+          const x=cx+Math.max(-11,left),w=Math.min(9,right)-Math.max(-11,left);
+          box('#ae4632',x,cy-4,w,6);
+          box('#ffcb81',x,cy-3,w,2);
+          if(shutter>.55)box('#fff5df',x,cy-4,w,6);
         }
         oval(shutter?'#ff653f':'#897c61',cx+11,cy-5,1.3);
         for(const side of [-1,1])a.fingers(cx+side*11,cy+1,0,skin,side);
         path(skin,[cx+12,cy-1,cx+10,cy-10+2*shutter,cx+7,cy-11+2*shutter],3);
-      },true);
+      },true,review);
       box('#214b4e',466,393,33,39,5);
       for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}
       box('#3b2531',471,366,23,4);

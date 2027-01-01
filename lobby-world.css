@@ -353,3 +353,13 @@ body[data-world="13"]{--world-accent:#ffe5ac;--world-back:#226879;--world-edge:#
 @media(max-width:660px){
   .cards .card{contain-intrinsic-block-size:auto 265px}
 }
+/* A fixed panorama cannot be scrolled back into view with its poster. */
+@media (orientation:landscape) and (max-height:620px) {
+  .arcade-lobby main { padding-top:6px }
+  .arcade-lobby main > header { padding-block:0 6px }
+  .arcade-lobby .feature-hero { align-items:start; padding-block:10px 20px }
+  .world-rendered .feature-poster,.world-rendered .feature-poster:hover,
+  [data-coast-pending] .feature-poster {
+    min-height:clamp(198px,calc(100svh - 124px),460px);
+  }
+}

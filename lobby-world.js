@@ -91,15 +91,20 @@
   let tilt=0, zoom=1, targetTilt=0, targetZoom=1;
   compass();
   const limit=v=>Math.max(-1,Math.min(1,v));
-  function approach(v,end){
-    return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*.24;
+  // Same damping per second on fast displays and slow software renderers.
+  let viewStamp=null;
+  function approach(v,end,blend){
+    return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*blend;
   }
-  function shiftView() {
+  function shiftView(now) {
+    const dt=viewStamp===null?1000/60:Math.max(0,now-viewStamp);
+    const blend=1-Math.pow(.76,dt*60/1000);
+    viewStamp=now;
     viewFrame=0;
     const previous=angle, previousTilt=tilt, previousZoom=zoom;
-    angle=approach(angle,targetAngle);
-    tilt=approach(tilt,targetTilt);
-    zoom=approach(zoom,targetZoom);
+    angle=approach(angle,targetAngle,blend);
+    tilt=approach(tilt,targetTilt,blend);
+    zoom=approach(zoom,targetZoom,blend);
     // Keep enough overscan for both axes, including the flat illustrated scenes.
     compass();
     canvas.style.transform=flat||paper||world>=12||spherical||zoom===1?'':'scale('+zoom+')';
@@ -114,7 +119,7 @@
     controls.children[1].textContent=targetZoom===1?'回正':'回正 '+Math.round(targetZoom*100)+'%';
     controls.children[5].disabled=targetZoom===(spherical?.75:1);
     controls.children[6].disabled=targetZoom===2;
-    if(!viewFrame)viewFrame=requestAnimationFrame(shiftView);
+    if(!viewFrame){viewStamp=null;viewFrame=requestAnimationFrame(shiftView);}
   }
   controls.children[5].disabled=true;
   function move(key,step=1/12){
