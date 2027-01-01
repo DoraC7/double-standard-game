@@ -275,13 +275,9 @@ function joint(sx,sy,wx,wy,bx,z,len=33){
   return {sx,sy,ex:sx+dx/2+h*bx,ey:sy+dy/2+h*by,ez:z/2+h*bz,wx,wy,z};
 }
 function sleeve(a,j,color,skin){
-  const {path,oval}=a,{sx,sy,ex,ey,wx,wy}=j;
+  const {oval}=a,{sx,sy,ex,ey,wx,wy}=j;
   const w=color==='#fff5df'?11:14;
-  path('#46303966',[sx,sy+1,ex,ey+1,wx,wy+1],w+1);
-  path(color,[sx,sy,ex,ey],w);
-  path('#00000020',[sx-2,sy+2,ex-2,ey+2],4);
-  path(skin,[ex,ey,wx,wy],w*.72);
-  path(color,[ex,ey,mix(ex,wx,.14),mix(ey,wy,.14)],w*.97);
+  a.sleeveTo(sx,sy,ex,ey,wx,wy,color,skin,w);
   oval(skin,wx,wy,w*.44,w*.4);
 }
 function riseAcross(t){return t*.75+.25*ease((t-.09)/.82)}
@@ -312,8 +308,12 @@ function guest(a,q,g){
   at(x,0,1,()=>{
     const hair=['#342233','#251f29','#48303c','#271e24'][q];
     if(q%2===0)oval(hair,-face*14,313+bob,16,30);
+    // Lead the bite with the upper chest, pivoting about the seated hips.
+    a.ctx().save();
+    a.ctx().transform(1,0,-4*g.nod/60,1,4*g.nod*(389+bob)/60,0);
     box(grad(330,66,shirt,shirt,'#23364b'),-24,329+bob,48,68,12);
     path('#ffffff45',[-15,337+bob,-3,345+bob,15,333+bob],2);
+    a.ctx().restore();
     box(skin,-8+4*g.nod,316+bob,16,18,4);
     path('#ffefdbaf',[-13,332+bob,0,343+bob,13,332+bob],2.4);
     path('#171d3745',[-18,379+bob,-6,374+bob,14,379+bob,-8,377+bob]);

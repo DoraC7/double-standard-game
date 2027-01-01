@@ -279,3 +279,30 @@ test('操場：球速連續離手，避開帽沿與框前緣，反彈頂點接�
   }
   assert.equal(outcomes.size,2);
 });
+
+test('操場球員：左右肩、肘、腕和膝踝的底色沿用臉部膚色',()=>{
+  const paint=[],env=vm.createContext({});
+  const src=source('lobby-taiwan.js').split('export function marketSphere')[0]
+    .replace('export function startTaiwan','function startTaiwan')
+    .replace('if(!canvas)return actors;', 'if(!canvas)return (ctx,t,s)=>{c=ctx;return shooter(t,s)};');
+  vm.runInContext(src,env);
+  const ctx={save(){},restore(){},translate(){},rotate(){},transform(){},
+    beginPath(){this.oval=null},moveTo(){},lineTo(){},bezierCurveTo(){},quadraticCurveTo(){},stroke(){},
+    ellipse(x,y,w,h){this.oval={x,y,w,h}},
+    fill(){if(this.oval)paint.push({...this.oval,color:this.fillStyle})}};
+  const draw=env.startTaiwan(null,null,false);
+  for(let i=0;i<400;i++){
+    paint.length=0;
+    const t=i/20,p=draw(ctx,t,env.basketball(t,0));
+    const face=paint.find(o=>o.w===8.5&&o.h===9.3);
+    const matches=(x,y)=>paint.some(o=>o.x===x&&o.y===y&&o.color===face.color);
+    for(const arm of [p.arm,p.guide]){
+      for(const j of [0,2,4])assert.ok(matches(arm[j],arm[j+1]),'arm '+j+' at '+t);
+    }
+    for(const back of [true,false]){
+      const ax=back?-11+p.heel:11,ay=back?-3-p.heel:-3;
+      const knee=env.joint(p.hip[0]+(back?-2:2),p.hip[1],ax,ay,15.5,-1);
+      assert.ok(matches(...knee)&&matches(ax,ay),'leg at '+t);
+    }
+  }
+});

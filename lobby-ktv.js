@@ -161,7 +161,10 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
       const hx=x+(201+side*25-x)*(1-grip)-side*2*Math.sin(Math.PI*grip);
       const hy=y+(376-y)*(1-grip)-4*Math.sin(Math.PI*grip);
       const skin=side<0?'#edaa7d':'#ffca92';
-      reach(201+side*32,333,hx,hy,23,side<0?colors[0]:colors[3],skin,-side*(1-2.1*grip*(1-middle)));
+      // Attach the passing arm to the same leaning, breathing body.
+      const clock=side<0?t:t+.37;
+      const breath=Math.sin(clock*(side<0?1.32:1.45)+(side<0?0:2.6)+.3*Math.sin(clock*.57));
+      reach(201+side*(32-(side<0?1.6:1.4)*middle),333+.63*breath,hx,hy,23,side<0?colors[0]:colors[3],skin,-side*(1-2.1*grip*(1-middle)));
       if(grip<1)at(hx,hy,1,()=>{
         c.rotate(side*grip*.72);
         for(let j=-1;j<=1;j++)path(skin,[j*2.6,2,j*3,8-4*grip-Math.abs(j)],2.6);

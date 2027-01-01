@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=21';
+import {marketSphere} from './lobby-taiwan.js?v=33';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -273,6 +273,10 @@ export function startHackathon(canvas,motion,camera){
       box(-11,3,5,26,ink);box(-22,27,32,3,ink);
       poly(ink,-27,-28,-9,-29,1,12,-20,14);
       line(color,1,-25,-24,-19,9,-10,11);
+    });
+    // Leave the chair on the floor; hinge the hoodie at the seat.
+    c.save();c.transform(1,0,-lean/32,1,0,0);
+    stamp('hoodie'+id,-26,-42,46,50,()=>{
       poly(shirt,-17,4,-15,-26,-6,-36,6,-32,14,4);
       poly('#151c3e',-17,4,-13,-24,-4,-18,2,4);
       line(color,1.6,-16,-17,-14,-28,-6,-34);
@@ -285,6 +289,7 @@ export function startHackathon(canvas,motion,camera){
       box(-1,-19,8,9,color);box(0,-16,6,2,ink);
       line('#ffffff48',1,-10,-6,-5,-10,3,-5);
     });
+    c.restore();
     // Head, fringe and reflected light from the monitor.
     c.save();c.translate(lean+2,-43+sin(phase)*1.3);
     c.rotate(.13+.08*sin(phase*.8)-.23*point-.32*cheer+stress*.35-.19*rest);
@@ -331,13 +336,16 @@ export function startHackathon(canvas,motion,camera){
       const wx=hx+(13+lean-hx)*raised+((j?21:10)-hx)*cheer;
       const wy=hy+(-45-hy)*raised+((j?-46:-8)-hy)*cheer;
       // Reserve depth towards the keyboard; the projected elbow stays low.
-      const dx=wx+4-lean,dy=wy+24,d2=dx*dx+dy*dy;
+      const sx=(j?-5:3)+.75*lean,sy=-24-2.5*(raised+cheer*j);
+      const dx=wx-sx,dy=wy-sy,d2=dx*dx+dy*dy;
       const depth=min(256,max(0,44*44-d2));
       const bend=Math.sqrt(max(0,484-(d2+depth)*.25)/((d2+depth)*(dx*dx+depth)||1));
       const ex=wx-dx*.5-bend*dx*dy,ey=wy-dy*.5+bend*(dx*dx+depth);
-      line(j?shirt:'#242546',9,-4+lean,-24,ex,ey);
+      line(shirt,10,sx,sy,ex,ey);
+      line('#ffffff23',1.7,sx,sy-2,ex,ey-2);
       line(skin,5,ex,ey,wx,wy);
-      line('#ffe5b8',1,ex,ey-2,wx,wy-2);
+      line(skin,6,ex,ey,ex+.39*(wx-ex),ey+.39*(wy-ey));
+      line('#ffe5b86b',1,ex,ey-2,wx,wy-2);
       dot(wx,wy,4,2.8,skin);
       if(j)line(skin,2,wx+1,wy-1,wx+3+6*point,wy+1-point*4);
     }
@@ -415,8 +423,11 @@ export function startHackathon(canvas,motion,camera){
     dot(14+nod,-56+nod,1,1.4,ink);
     line(ice,1,1+nod,-43,8,-26,11,-40);
     box(4,-26,8,10,hue);box(5,-24,6,2,ink);
-    line('#344374',10,-7,-33,8,-12,21,-10-5*lift);
+    const elbowX=9+3*lift,elbowY=-13-3*lift;
+    line('#344374',11,-6+nod,-34-2*lift,elbowX,elbowY);
+    line('#344374',9,elbowX,elbowY,21,-10-5*lift);
     line(skin,5,21,-10-5*lift,37,-4-14*lift);
+    dot(37,-4-14*lift,3.6,2.9,skin,-.35*lift);
     line(skin,2,36,-5-14*lift,43,-6-17*lift);
     c.restore();
   }

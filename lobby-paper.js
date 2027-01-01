@@ -317,17 +317,27 @@ export function startPaper(canvas,motion,poster,row,view){
       const planted=swing?from+(to-from)*ease(u):step;
       const lift=swing?3*sin(PI*u)**2:0;
       const footY=123-106*planted/12-lift,x=side*4;
-      line(ink,x+shift,y-10-bob,x,footY-1,4);
+      const kneeX=x+shift*.5+side*lift*.38,kneeY=(y-11-bob+footY)*.5-lift*.5;
+      line(ink,x+shift,y-10-bob,kneeX,kneeY,4.6);
+      line(ink,kneeX,kneeY,x,footY-1,4);
       oval(ink,x,footY-1,3,1.8);rect('#ebcc91',x-2.5,footY,5,1);
     }
     const atDoor=elapsed-arrival;
     const reach=ease(clamp(atDoor/.48))*(1-ease(clamp((atDoor-.90)/.45)));
     const post=ease(clamp((atDoor-.48)/.42));
-    const handX=shift+10+reach*8,handY=y-bob-10-reach*13;
-    line('#195848',shift-7,y-bob-18,shift-10,y-9+shift,5);
-    oval('#ffd198',shift-10,y-9+shift,2.5);
-    g.drawImage(mail.sheet,shift-mail.w*.83/2,y-bob-mail.h*.83,mail.w*.83,mail.h*.83);
-    line('#23735a',shift+7,y-bob-18,handX,handY,4);
+    const sway=shift*1.7,shoulderY=y-bob-18;
+    const handX=shift+10+reach*8,handY=y-bob-10-reach*13-sway;
+    const leftY=y-bob-9+sway;
+    line('#195848',shift-7,shoulderY,shift-11,shoulderY+4,5);
+    line('#195848',shift-11,shoulderY+4,shift-10,leftY,4);
+    oval('#ffd198',shift-10,leftY,2.5);
+    g.save();g.translate(shift,y-bob-8);
+    g.rotate(.028*shift+.062*reach);
+    g.drawImage(mail.sheet,-mail.w*.83/2,8-mail.h*.83,mail.w*.83,mail.h*.83);
+    g.restore();
+    const ex=shift+11+4*reach,ey=shoulderY+4-3*reach-.45*sway;
+    line('#23735a',shift+7,shoulderY,ex,ey,5);
+    line('#23735a',ex,ey,handX,handY,4);
     if(post<1){
       const h=7*(1-post);
       rect(cream,handX-6,handY,12,h);

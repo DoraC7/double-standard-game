@@ -209,20 +209,19 @@ export function live(a,q,t,left=0,right=640){
     // beneath a shoulder without flipping the elbow across the chest.
     function arm(x,y,wx,wy,length,coat){
       const [ex,ey]=a.elbow(x,y,wx,wy,length,coat?Math.sign(x)*.26:.68);
-      const sleeve=coat?'#ffca22':'#1c9182';
-      path(coat?'#ca811c':'#14685e',[x,y,ex,ey],13);
+      if(!coat)return a.sleeveTo(x,y,ex,ey,wx,wy,'#1c9182','#f9bc93');
+      const sleeve='#ffca22';
+      path('#ca811c',[x,y,ex,ey],13);
       path(sleeve,[x,y,ex,ey],11);
-      path(coat?'#ffed8b':'#52b89d',[x-2,y,ex-2,ey-2],2);
+      path('#ffed8b',[x-2,y,ex-2,ey-2],2);
       const angle=Math.atan2(wy-ey,wx-ex);
       at(ex,ey,1,()=>{
         c.rotate(angle);
         const len=Math.hypot(wx-ex,wy-ey);
-        path(coat?'#d58f16':'#cf865e',[0,0,len-3,0],coat?11:9);
-        path(coat?'#ffd239':'#f9bc93',[0,-.6,len-3,-.6],coat?9:7);
-        if(coat){
-          box('#fff1ae',Math.max(0,len-11),-5,3,9);
-          box('#976429',len-7,-4,4,8,1);
-        }
+        path('#d58f16',[0,0,Math.max(0,len-3),0],11);
+        path('#ffd239',[0,-.6,Math.max(0,len-3),-.6],9);
+        box('#fff1ae',Math.max(0,len-11),-5,3,9);
+        box('#976429',len-7,-4,4,8,1);
       });
     }
     function palm(x,y,side,curl,skin,tilt=0){
@@ -252,6 +251,7 @@ export function live(a,q,t,left=0,right=640){
         }
         at(0,bob,1,()=>{
           path('#ffbc18',[-20,-114,17,-114,36,-32,-30,-33]);
+          path('#ffc92f',[-16,-99,3-6*turn,-106,16,-99],12);
           path('#e49427',[-16,-109,-2,-36,-29,-33]);
           path('#fff8ba',[-29,-46,31,-46],5);
           arm(-16,-99,-25-5*swing,-58-3*swing*swing,22,true);

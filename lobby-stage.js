@@ -54,13 +54,23 @@ export function startStage(canvas,motion,poster,camera,scene){
     const r=Math.sqrt(Math.max(0,len*len-span/4))/(Math.hypot(bx,by,bz)||1);
     return [(x+hx)/2+r*bx,(y+hy)/2+r*by];
   }
+  // Both sides of the elbow share a continuous contour. The cuff
+  // follows the upper arm; the wrist narrows on its way to the grip.
+  function sleeveTo(x,y,ex,ey,hx,hy,sleeve,skin,w=12){
+    const dx=hx-ex,dy=hy-ey,n=Math.hypot(dx,dy)||1;
+    const u=dy*w/n,v=-dx*w/n;
+    path('#32152d48',[x,y+1,ex,ey+1],w+1);
+    path('#52223655',[ex,ey+.7,hx,hy+.7],w*.69);
+    path(skin,[ex+.37*u,ey+.37*v,hx+.265*u,hy+.265*v,
+      hx-.265*u,hy-.265*v,ex-.37*u,ey-.37*v]);
+    oval(skin,ex,ey,w*.37);
+    path(sleeve,[x,y,ex,ey],w);
+    oval(sleeve,x,y,w*.56,w*.57);
+    path('#ffffff28',[x-1,y-2,.35*x+.65*ex-1,.35*y+.65*ey-2],w*.16);
+  }
   function reach(x,y,hx,hy,len,sleeve,skin,bend=0){
     const [ex,ey]=elbow(x,y,hx,hy,len,bend*.32);
-    path('#26133055',[x,y+1,ex,ey+1],13);
-    path(sleeve,[x,y,ex,ey],12);
-    path('#ffffff33',[x-2,y,ex-2,ey-2],2);
-    path('#52223666',[ex,ey+1,hx,hy+1],9.8);
-    path(skin,[ex,ey,hx,hy],8.6);
+    sleeveTo(x,y,ex,ey,hx,hy,sleeve,skin);
     oval(skin,hx,hy,5.1,5.3);
   }
   function forward(x,y,hx,hy,len,sleeve,skin,out=0){
@@ -269,9 +279,9 @@ export function startStage(canvas,motion,poster,camera,scene){
             const meet=applause*pulse;
             a+=(k*(3.5+(1-pulse)*21)-a)*applause;
             b+=(-87-4*pulse-b)*applause;
-            const elbowX=k*(23-3*meet),elbowY=-78-6*meet;
-            path(shirt,[k*16,-100,elbowX,elbowY],13);
-            path(skin,[elbowX,elbowY,a,b],8);
+            const elbowX=k*(23-3*meet+applause*Math.sin(4*Math.PI*t)),
+              elbowY=-78-6*meet-2.5*applause;
+            sleeveTo(k*(16-meet),-100-2*applause,elbowX,elbowY,a,b,shirt,skin,13);
             at(a,b,1,()=>{
               // Project the fingers towards the viewer halfway up instead
               // of rotating a flat hand through the outside of the wrist.
@@ -304,18 +314,19 @@ export function startStage(canvas,motion,poster,camera,scene){
             forward(16,-100,a,b,21,shirt,skin);
           }else if(!sing&&pose!=='wave'&&pose!=='cheer'){
             // Relaxed upper arm close to the ribs, thumb against the hip.
-            const ex=k*23,ey=-79,wx=k*(22+beat),wy=-57+beat;
-            path('#33203855',[k*16,-99,ex,ey+1],13);
-            path(shirt,[k*16,-100,ex,ey],12);
-            path('#ffffff2e',[k*18,-99,k*24,ey-2],2);
-            path(skin,[ex,ey,wx,wy],8.5);
+            // Counter-swing the free arm, not the hand carrying the cup.
+            const walk=pose.walk===undefined?0:pose.pace*Math.cos(pose.walk*Math.PI/28);
+            const lag=Math.sin(t*(1.32+.13*id)+2.6*id-.46+k*.28);
+            const ex=k*22+.55*lag-4*walk,ey=-79-.8*lag*lag;
+            const wx=k*23+lag-9*walk,wy=-58+beat-3*walk*walk;
+            sleeveTo(k*16,-100,ex,ey,wx,wy,shirt,skin);
             oval(skin,wx,wy+1,4.5,5.6);
             path(skin,[wx-k*2,wy-2,wx-k*5,wy+2],3);
             for(let n=-1;n<=1;n++)path(skin,[wx+n*2.3,wy+1,wx+n*2.2-k,wy+7-Math.abs(n)],2.3);
           }else{
-            const elbow=b<-120?-109:-79;
-            path(skin,[k*27,elbow,a,b],10);
-            path(shirt,[k*16,-100,k*29,elbow],14);
+            const sy=-100-Math.max(0,-95-b)*.11;
+            const [ex,ey]=elbow(k*16,sy,a,b,23,k*.67);
+            sleeveTo(k*16,sy,ex,ey,a,b,shirt,skin,14);
             oval(skin,a,b,5.5,6);
             oval(skin,a-k*4,b-2,2.6,3.6);
           }
@@ -355,7 +366,7 @@ export function startStage(canvas,motion,poster,camera,scene){
       path(ink,[x,far,x-55*Math.sin(2*Math.PI*u),near],width);
     }
   }
-  const art={box,oval,path,glow,floorJoints,text,grad,at,rand,person,reach,forward,elbow,fingers,layer,ctx:()=>c};
+  const art={box,oval,path,glow,floorJoints,text,grad,at,rand,person,reach,forward,sleeveTo,elbow,fingers,layer,ctx:()=>c};
   c.scale(d,d);c.translate(0,headroom);
   for(let i=0;i<4;i++)at(i*640,0,1,()=>scene.back(art,i));
   scene.finish?.(art);

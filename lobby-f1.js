@@ -448,12 +448,13 @@ export function crewPose(d,k,side){
 }
 const poses=new Map();
 function worker(a,side,color,x,y,lean,spread,crouch,grip=1){
-  if(grip>0&&grip<1)return uniform(a,side,color,x,y,lean,spread,crouch,grip);
-  // Quantise only the knee bend. Glove anchors retain subpixel precision.
-  const level=Math.round(crouch*5);
-  const key=[color,side,lean,spread,level,grip].join(':');
+  // Cache stationary poses only. Quantising a crouch stepping into a
+  // wheel made the shoulders jump while the gloves stayed put.
+  if((grip>0&&grip<1)||(crouch>0&&crouch<1))
+    return uniform(a,side,color,x,y,lean,spread,crouch,grip);
+  const key=[color,side,lean,spread,crouch,grip].join(':');
   if(!poses.has(key))poses.set(key,a.layer(64,88,()=>{
-    uniform(a,side,color,32,44,lean,spread,level/5,grip);
+    uniform(a,side,color,32,44,lean,spread,crouch,grip);
   }));
   poses.get(key)(x-32,y-44);
 }
@@ -498,7 +499,7 @@ function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
     path('#131f32',points,8);
     path(color,points,6);
     const [, ,ex,ey]=points;
-    oval('#172234',ex,ey,3.4,3);
+    path(color,[points[0],cy,ex,ey],6.9);
     path('#bac6d0',[ex-sign,ey-side,ex+sign,ey-side],1.15);
     const gx=points[4],gy=points[5];
     path('#e7eaef',[gx+.38*(ex-gx),gy+.38*(ey-gy),gx+.26*(ex-gx),gy+.26*(ey-gy)],6);

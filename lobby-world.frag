@@ -2503,6 +2503,9 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   for(int i=0;i<2;i++){
     float s=i==0?-1.:1.;
     float stepZ=stride*s*facing;
+    // The shoulder leads; a relaxed wrist trails the elbow.
+    float swingArm=moving?cos(phase-.42)*s*facing:0.;
+    float roll=moving?.028*s*facing*cos(phase+.06):.005*s*idle;
     // Project the foot along the boulevard, including the change in screen
     // height. Lift the returning shoe and bend that knee ahead of the hip.
     vec2 stepPose=moving?vegasStep(t,foot.x,seed,s):vec2(rest*s*.17,0.);
@@ -2517,17 +2520,17 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     crease=max(crease,vegasLimb(p,hip+vec2(.057*breadth*s,-.037),knee,.016,aa));
     shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing-vec2(0.,.035*swing),.033,aa));
     vec2 elbow=hip+vec2(.174*breadth*s-stepZ*projection.x*.091,.229);
-    vec2 hand=hip+vec2(.183*breadth*s-stepZ*projection.x*.175,.042+.061*stepZ*stepZ-.019*stride*s);
+    vec2 hand=hip+vec2(.183*breadth*s-swingArm*projection.x*.175,.042+.061*stepZ*stepZ-.019*stride*s);
     if(!moving&&s*rest>0.){
       elbow.x+=s*.048;
       hand=hip+vec2(.096*s,.254+rest*.08+.011*idle);
     }
-    vec2 shoulder=neck+vec2(.113*breadth*s,-.074);
+    vec2 shoulder=neck+vec2(.113*breadth*s,-.074+.36*roll)+projection*roll;
     sleeve=max(sleeve,vegasLimb(p,shoulder,mix(shoulder,elbow,.61),.062,aa));
     arm=max(arm,vegasLimb(p,shoulder,elbow,.046,aa));
     float lower=vegasLimb(p,elbow,hand,.039,aa);
     arm=max(arm,lower);
-    float palm=vegasLimb(p,hand,hand-vec2(0.,.039),.031,aa);
+    float palm=vegasLimb(p,hand,hand+.19*(hand-elbow),.031,aa);
     float nearArm=moving?smoothstep(.0,.42,stepZ*normal.y-s*normal.x):step(.001,s*rest);
     forearm=max(forearm,lower*nearArm);
     frontHand=max(frontHand,palm*nearArm);
@@ -2592,8 +2595,8 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   vec3 skinTone=vec3(.61,.35,.215)*(.62+.39*seed);
   float exposed=1.-max(torso,bag);
   float bare=seed>.34?arm*exposed:0.;
-  clothing=mix(clothing,seed>.34?skinTone*.93:fabric*.71,forearm);
-  clothing=mix(clothing,skinTone,max(frontHand,max(hands*exposed,bare*.82)));
+  clothing=mix(clothing,seed>.34?skinTone:fabric*.71,forearm);
+  clothing=mix(clothing,skinTone,max(frontHand,max(hands*exposed,bare)));
   vec3 portrait=mix(skinTone*(.76+.23*smoothstep(-.08,.04,face.y)),vec3(.047,.028,.038),hair);
   if(front>.5||profile>.65){
     float brow=vegasLine(abs(face.x)-.037,.014,aa)*vegasLine(face.y-.006,.007,aa);

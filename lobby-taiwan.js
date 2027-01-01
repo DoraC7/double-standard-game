@@ -103,14 +103,18 @@ function shootingPose(cycle,shot){
   }
   const hold=ease((u-.73)/.10)*(1-ease((u-1.37)/.32));
   const lower=ease((u-1.02)/.55);
-  const arm=swing(armAt(sx-2,sy+1,wx,wy),hold,-.52+1.02*lower,-.92+.47*lower);
+  const arm=swing(armAt(sx-2+1.25*drive,sy+1-1.45*drive,wx,wy),hold,-.52+1.02*lower,-.92+.47*lower);
   // The guide hand opens away from the ball first. Never tuck the elbow
   // behind the torso: both upper arms have to read in profile.
   const gatherTime=shot.prepare??u;
   const help=ease((gatherTime+.10)/.36)*(1-ease((u-.72)/.52));
   const elbowRest=1-ease((u-.05)/.21)*(1-ease((u-.70)/.38));
   const handRest=1-ease((gatherTime+.1)/.35)*(1-ease((u-.74)/.54));
-  const guide=swing(armAt(sx+5,sy+1,cx-.5,cy+9),elbowRest,1.47,1.21,handRest);
+  // Open the chest to shield the dribble, then bring the far shoulder
+  // forward with the catch. The idle hand stays around hip height.
+  const guard=sx-2.5+7.5*help-.5*drive;
+  const guide=swing(armAt(guard,sy+1-.85*help,cx-.5,cy+9),
+    elbowRest,1.558,.54-.06*dip,handRest);
   function wrist([,,ex,ey,hx,hy],angle){
     const forearm=Math.atan2(hy-ey,hx-ex);
     return forearm+Math.max(-.7,Math.min(.7,angle-forearm));
@@ -168,13 +172,29 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.fillStyle=color;c.fillText(s,x,y);
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
+  const complexions=['#e7a36d','#b97655','#efba87','#d78e62'];
+  const playerSkin='#edac75';
+
+  // The two sides of a joint overlap under one continuous contour.
+  // Only the outside edge is shaded; the wrist and palm share a base.
+  function taper(color,x,y,u,v,r,q){
+    const dx=u-x,dy=v-y,d=Math.hypot(dx,dy)||1;
+    const a=dy/d,b=-dx/d;
+    path(color,0,x+a*r,y+b*r,u+a*q,v+b*q,u-a*q,v-b*q,x-a*r,y-b*r);
+    oval(x,y,r,r,color);
+    oval(u,v,q,q,color);
+  }
+  function forearm(skin,ex,ey,hx,hy,w=1){
+    taper(skin,ex,ey,hx,hy,2*w,1.38*w);
+    oval(hx,hy,2.48*w,1.98*w,skin,Math.atan2(hy-ey,hx-ex));
+  }
   function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,jumpHeight=0,rest=0,load=0) {
     const child=!market, run=action==='run', skip=action==='skip';
     const step=skip?0:sin(pace);
     const lift=Math.max(0,sin(pace));
     const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*jumpHeight-load:
       run?.35-1.95*cos(2*pace-2.26):.65-.85*cos(2*pace-.5);
-    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
+    const skin=complexions[i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
     // Keep the shadow on the court. The airborne shoes lose contact,
@@ -236,14 +256,17 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const hip=s*1.8,dx=foot-hip,dy=fy-3-waist;
         const bend=Math.sqrt(Math.max(0,156.25/(dx*dx+dy*dy)-.25));
         const kx=hip+dx*.5+dy*bend,ky=waist+dy*.5-dx*bend;
-        path(skin,4.6,hip,waist,kx,ky,foot,fy-3);
+        path('#61342daa',5.6,hip,waist,kx,ky,foot,fy-3);
+        path(skin,5.1,hip,waist,kx,ky);
+        taper(skin,kx,ky,foot,fy-3,2.55,1.88);
         path('#233f6a',7,hip,waist,hip+.74*(kx-hip),waist+.74*(ky-waist));
         path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+4*cos(tilt),fy-2+4*sin(tilt));
         continue;
       }
       if(skip){
         const mid=(waist+fy-3)*.5;
-        path(skin,5,s*3,waist,knee,mid,foot,fy-3);
+        path('#61342daa',5.65,knee,mid,foot,fy-3);
+        taper(skin,knee,mid,foot,fy-3,2.65,2);
         path('#233f6a',7,s*3,waist,knee,mid-1);
         path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
         continue;
@@ -252,20 +275,29 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path(child?'#233f6a':'#342a42',7,s*3,waist,knee,waist*.56);
       path(i%3?'#fff2ce':'#30334b',3.8,foot-1,fy-2,foot+3,fy-2);
     }
-    const lean=run?4+i%3+sin(2*pace):skip?cos(pace):0;
+    const walking=action==='walk'||action==='umbrella';
+    const lean=run?4+i%3+.75*sin(2*pace-.32):skip?.55*cos(pace)+.38*load:
+      walking?.75+.48*sin(2*pace-.45):0;
+    // Lead each arm with the same shoulder; the opposite hip comes forward.
+    const roll=run?1.46:walking?.95:0;
+    const twist=-roll*cos(pace+.12);
+    function sleeve(sx,sy,ex,ey,hx,hy){
+      if(child)path('#61342daa',4.75,sx,sy,ex,ey,hx,hy);
+      path(skin,4.15,sx,sy,ex,ey);
+      forearm(skin,ex,ey,hx,hy);
+      taper(cloth,sx,sy,sx+.56*(ex-sx),sy+.56*(ey-sy),3.65,2.84);
+    }
     function swingArm(s){
       // Swing from the shoulder, with the forearm trailing the upper arm.
-      const sx=lean+s*3,sy=shoulder+2;
+      const sx=lean+s*(2+twist),sy=shoulder+2-.5*s*twist;
       const swing=-s*cos(pace-.18);
       const upper=(run?.83:.51)*swing-(run?.46:.12);
       const lower=upper+(run?1.45:.38)+.16*s*sin(pace);
       const ex=sx+10*sin(upper),ey=sy+10*cos(upper);
       const hx=ex+10*sin(lower),hy=ey+10*cos(lower);
-      path(s<0?skin:'#b46d56',3.7,sx,sy,ex,ey,hx,hy);
-      path(cloth,6,sx,sy,sx+.56*(ex-sx),sy+.56*(ey-sy));
-      oval(hx,hy,2.5,2.2,skin);
+      sleeve(sx,sy,ex,ey,hx,hy);
     }
-    const walking=action==='walk'||action==='umbrella';
+    path(skin,5,lean,shoulder+2,lean-.35*twist,shoulder-5);
     if(run||walking)swingArm(-1);
     if(child&&run){
       const jersey=sprite('jersey'+i,72,72,()=>{
@@ -280,9 +312,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         if(s===1){
           if(action==='umbrella'){
             // Fixed grip, bent elbow below it. Draw the sleeve only to mid-arm.
-            path(skin,3.7,2,shoulder+2,4,-36,12,-39);
-            path(cloth,6,2,shoulder+2,3,-43);
-            oval(12,-39,2.45,2.05,skin);
+            sleeve(lean+2+.4*twist,shoulder+2,4+twist,-36,12,-39);
           }else swingArm(s);
         }
         continue;
@@ -291,10 +321,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const ex=market?4*s-pump*5:skip?11*s:run?lean+3*s-10*pump:lean+4*s-step*s*5;
       const hx=market?ex+3-pump*4:skip?15*s+2*cos(pace):ex+(run?8-3*pump:2);
       const hy=market?waist+1-3*pump*pump:skip?waist+1+2*sin(pace):waist+(run?-9+6*pump:1);
-      path(s<0?skin:'#b46d56',3.7,lean+s*5,shoulder+2,ex,shoulder+11,hx,hy);
-      path(cloth,6,lean+s*5,shoulder+2,ex,shoulder+7);
-      oval(hx,hy,2.45,2.05,skin);
-      if(skip)path('#f9ca99',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
+      const ax=lean+s*5,ay=shoulder+2;
+      const elbow=skip?ex+.85*s*sin(pace-.4):ex;
+      sleeve(ax,ay,elbow,shoulder+11+(skip?sin(pace-.4):0),hx,hy);
+      if(skip)path('#fff3cb69',1.3,hx-1.3,hy-.5,hx+1.5,hy-.9);
     }
     // Cache only rigid features. The ponytail, limbs, rope and ball retain
     // their continuous phase, including at full zoom.
@@ -303,7 +333,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const face=sprite('head'+i+action,96,96,()=>{
         c.scale(3,3);head(16,24);
       });
-      c.drawImage(face,lean-16,shoulder-24,32,32);
+      c.save();c.translate(lean,shoulder);
+      c.rotate(run?.046*sin(2*pace-.8):skip?.028*sin(pace-.65):0);
+      c.drawImage(face,-16,-24,32,32);c.restore();
     }else head(lean,shoulder);
     if(skip&&cos(pace)>=0)rope();
     c.restore();
@@ -559,7 +591,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const pose=shootingPose(cycle,shot);
     const {hip,shoulder,heel,eyes,arm,guide,farPalm}=pose;
     const [x,y]=hip,[sx,sy]=shoulder;
-    const skin='#edac75',shade='#c47c50',navy='#233c66',cream='#fff5d8';
+    const skin=playerSkin,navy='#233c66',cream='#fff5d8';
     c.save();c.translate(373,299);
     oval(1,0,21,3,'#45374755');
     // Both toes remain planted; the rear heel rolls off the court.
@@ -567,8 +599,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       const ax=back?-11+heel:11,ay=back?-3-heel:-3;
       const hx=x+(back?-2:2);
       const [kx,ky]=joint(hx,y,ax,ay,15.5,-1);
-      path('#82452f',6.2,kx,ky,ax,ay);
-      path(back?'#ffca8f':shade,5.1,hx,y,kx,ky,ax,ay);
+      path('#793b2caf',6.6,kx,ky,ax,ay);
+      taper(skin,hx,y,kx,ky,3.86,2.96);
+      taper(skin,kx,ky,ax,ay,2.96,2.16);
+      path('#ffe2b666',1,kx+1,ky,kx+1+.32*(ax-kx),ky+.32*(ay-ky));
       path(back?navy:'#182d50',9,hx,y,hx+.77*(kx-hx),y+.77*(ky-y));
       path(cream,5.6,ax,ay,ax+.37*(kx-ax),ay+.37*(ky-ay));
       path(navy,1,ax-2+.3*(kx-ax),ay+.3*(ky-ay),ax+2+.3*(kx-ax),ay+.3*(ky-ay));
@@ -576,25 +610,34 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       path('#142946',4.4,ax-1,ay+.5,toe,-2.4);
       path('#ffe2a4',1.2,ax-2,ay+2.2,toe+1,-.65);
     }
-    function limb(points,color){
-      const [a,b,ex,ey,hx,hy]=points;
-      const nx=(hy-ey)/15,ny=(ex-hx)/15;
-      path('#854930',6.2,a,b,ex,ey);
-      path('#854930',4.1,ex,ey,hx,hy);
-      path(color,5.3,a,b,ex,ey);
-      path(color,0,ex+nx*2.65,ey+ny*2.65,hx+nx*1.5,hy+ny*1.5,
-        hx-nx*1.5,hy-ny*1.5,ex-nx*2.65,ey-ny*2.65);
-      oval(a,b,3.45,3.7,color);
-      oval(ex,ey,2.65,2.65,color);
+    // Join the shorts over the hip sockets, even in a deep crouch.
+    oval(x,y+1,7.65,4.65,navy);
+    function limb([a,b,ex,ey,hx,hy]){
+      const edge='#80412e';
+      taper(edge,a,b,ex,ey,3.98,3.17);
+      taper(edge,ex,ey,hx,hy,3.17,1.98);
+      taper(skin,a,b,ex,ey,3.62,2.78);
+      taper(skin,ex,ey,hx,hy,2.78,1.62);
+      path('#fff0bc52',1.1,a,b-1.85,a+.51*(ex-a),b+.51*(ey-b)-1.35);
     }
-    limb(guide,shade);
-    palm(guide,shade,farPalm,.65);
-    // A sleeveless jersey keeps the shoulder visible against the trunk.
-    path('#1c608c',0,x-8,y+2,sx-8,sy+1,sx-5,sy-2,sx+4,sy-2,sx+6,sy+5,x+6,y+2);
-    path('#16466b',3,x-6,y,sx-6,sy+3);
-    path('#ffc147',1.4,x-7,y,sx-7,sy+2);
-    path(cream,1.5,x-7,y,x+5,y);
-    path(cream,1.25,sx+1,sy+9,sx+4,sy+9,sx+1,sy+14);
+    limb(guide);
+    palm(guide,skin,farPalm,.65);
+    // Tailor the jersey in chest space. The hem follows the pelvis,
+    // the armhole opens as the upper arm rises, without a circular pivot.
+    c.save();c.translate(x,y);
+    c.transform(1,0,(x-sx)/(y-sy),1,0,0);
+    const top=sy-y;
+    c.fillStyle='#1c608c';c.beginPath();c.moveTo(-8,2);
+    c.quadraticCurveTo(-6,top+8,-7,top+3);
+    c.quadraticCurveTo(-6,top-3,3,top-2);
+    c.bezierCurveTo(9,top+4,5,-7,7,2);
+    c.quadraticCurveTo(1,4,-8,2);c.fill();
+    path('#16466b',3,-6,0,-5,top+4);
+    path('#ffc147',1.35,-7,0,-6,top+4);
+    path(cream,1.4,-7,1,0,1.7,6,1);
+    path('#0c355466',1,-3,-4,1,-6,5,-5);
+    path(cream,1.25,0,top+9,4,top+9,1,top+14);
+    c.restore();
     c.save();c.translate(sx+1,sy);c.rotate(eyes);
     path(skin,6,0,1,0,-6);
     oval(1,-11,8.5,9.3,skin);oval(-2,-14,8,6,'#34212a');oval(-5,-10,3,5,'#34212a');
@@ -603,8 +646,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     oval(0,-17,10,5.5,'#f79221');path('#ffb137',2.5,-7,-15,14,-15);
     path(cream,1,-3,-22,1,-19,1,-16);
     c.restore();
-    oval(arm[0],arm[1],4.5,4.85,cream);
-    limb(arm,skin);
+    const [a,b,ex,ey]=arm;
+    const raise=Math.max(0,(b-ey)/15);
+    path(cream,1.25,sx-4,sy-1,a-3.5,b+1,a-2,b+4+raise,a+1,b+5);
+    limb(arm);
+    // Blend deltoid into trapezius, not a disc pasted on the vest.
+    taper(skin,a,b,sx+.5,sy-1,3.45,2.16);
     c.restore();
     return pose;
   }
@@ -613,6 +660,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const [,,,,hx,hy]=points;
     c.save();c.translate(hx,hy);c.rotate(angle);
     // Rounded heel, thumb and two overlapping groups of fingers.
+    path('#7034209c',3.65,1,0,3.7,.1,5.95,curl);
     oval(1.45,0,2.85,1.88,color);
     path(color,1.55,1.4,-.4,3.3,-1.95,4.4,-1.85);
     for(const d of [1,-1]){
@@ -658,7 +706,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.restore();
     // The shooting palm is on the near side of the ball.
     c.save();c.translate(373,299);
-    palm(player.arm,'#edac75',player.palm,player.curl);
+    palm(player.arm,playerSkin,player.palm,player.curl);
     c.restore();
     // One net deforms and settles instead of drawing a second one over it.
     const bottom=227+4*net,center=427-3*net;
@@ -925,12 +973,13 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const stir=sin(arc*2)*sin(arc);
     const tx=x+dir*7*stir,ty=251-12*lift;
     const hx=tx+dir*(10+2*lift),hy=ty-14;
-    const skin=['#e7a36d','#b97655','#efba87','#d78e62'][id%4];
+    const skin=complexions[id%4];
     const dx=hx-sx,dy=hy-sy;
     const z2=dx*dx+dy*dy+100;
     const h=Math.sqrt(Math.max(0,144-.25*z2)/(z2*(dx*dx+100)));
     const ex=sx+dx*.5-dx*dy*h,ey=sy+dy*.5+(dx*dx+100)*h;
-    path(skin,4,sx,sy,ex,ey,hx,hy);path(shirts[id%7],6,sx,sy,ex,ey);
+    forearm(skin,ex,ey,hx,hy,1.16);
+    taper(shirts[id%7],sx,sy,ex,ey,3.9,3.1);
     if(sector===0&&!soup){
       c.save();c.translate(tx,ty-3);c.rotate(.23+lift*1.27);
       oval(0,0,6,10,'#ee9a36');path('#fff0ba',3,-2,4,1,-5);
@@ -998,8 +1047,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
           });
           c.drawImage(canopy,-58,-85,116,92);
           // Fingers wrap over the shaft, not behind it.
-          path('#f5bd90',1.6,-1.7,-1,1.2,-1);
-          path('#db936b',1.2,-1.6,.65,1.1,.65);
+          path(complexions[i%4],1.6,-1.7,-1,1.2,-1);
+          path(complexions[i%4],1.2,-1.6,.65,1.1,.65);
           c.restore();
         }
       }

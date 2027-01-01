@@ -135,7 +135,7 @@ function trainBody(a,car){
 }
 // The track is behind the platform. Paint the camera and the far
 // arm first, then occlude them with the spectator's back and daypack.
-function onPlatform(a,x,y,k,shirt,pack,turn,lean,arm,ponytail=false){
+function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false){
   const {at,path,box,oval,ctx}=a;
   at(x,y,k,()=>{
     oval('#20162363',0,0,27,5);
@@ -148,11 +148,12 @@ function onPlatform(a,x,y,k,shirt,pack,turn,lean,arm,ponytail=false){
     at(0,-54,1,()=>{
       ctx().transform(1,0,-lean/46,1,0,0);
       ctx().translate(0,54);
-      arm();
+      arm(skin);
       path(shirt,[-20,-99,-8,-108,9,-108,20,-99,17,-74,20,-50,-20,-50,-16,-75]);
       path('#2a192c44',[-18,-95,4,-55,19,-57,17,-50,-20,-50]);
       path('#ffe5c572',[-17,-96,-7,-104,6,-103],2);
-      box('#b07351',-6,-118,12,14,3);
+      box(skin,-6,-118,12,14,3);
+      box('#67312628',-6,-115,12,6,2);
       for(const side of [-1,1])path('#342839',[side*12,-102,side*17,-87,side*15,-62],4);
       box('#2a2234',-15,-97,30,40,8);box(pack,-14,-95,28,36,7);
       box('#1a172946',-14,-77,28,14,5);path('#e6bf8b',[-10,-76,10,-76],1.3);
@@ -160,7 +161,7 @@ function onPlatform(a,x,y,k,shirt,pack,turn,lean,arm,ponytail=false){
       at(3*turn,-123,1,()=>{
         ctx().rotate(.052*turn);
         const hair=ponytail?'#322035':'#332632';
-        oval('#eab386',turn*4,0,15,17);
+        oval(skin,turn*4,0,15,17);
         oval(hair,-3*turn,-4,18,19);
         oval(hair,-3*turn,7,15,10);
         if(ponytail){
@@ -237,19 +238,19 @@ export function live(a,q,t,left=0,right=640){
       const wave=Math.floor(t/32)%2?0:ramp(169,65)-ramp(319,72);
       const angle=.17+wave*(2.45+.14*sin(t*5.6));
       const gaze=follow*Math.tanh((distance-348)/214);
-      onPlatform(a,543,433,.89,'#eda63c','#76463b',gaze,gaze*3,()=>{
+      onPlatform(a,543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5,skin=>{
         const wx=16+37*sin(angle),wy=-100+37*cos(angle);
-        a.reach(16,-100,wx,wy,20,'#eda63c','#bd734d',1);
+        a.reach(16,-100,wx,wy,20,'#eda63c',skin,1);
         at(wx,wy,1,()=>{
           a.ctx().rotate(-angle+wave*.34*sin(t*5.6-.44));
-          for(const k of [-1,0,1])path('#bd734d',[k*3,2,k*3.8,9-Math.abs(k)],2.7);
-          path('#bd734d',[3,0,8,5],3.6);
+          for(const k of [-1,0,1])path(skin,[k*3,2,k*3.8,9-Math.abs(k)],2.7);
+          path(skin,[3,0,8,5],3.6);
         });
-        a.forward(-16,-100,-22,-64,20,'#eda63c','#bd734d');
+        a.forward(-16,-100,-22,-64,20,'#eda63c',skin);
       });
       const peer=follow*Math.tanh((distance-273)/150);
-      onPlatform(a,491,435,.79,'#2f8c9e','#b67135',peer,peer*4-2,()=>{
-        for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e','#edaa7d');
+      onPlatform(a,491,435,.79,'#2f8c9e','#b67135','#edaa7d',peer,peer*4-2,skin=>{
+        for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e',skin);
       },true);
     }else{
       const focus=ramp(-94,118)-ramp(444,105);
@@ -257,10 +258,10 @@ export function live(a,q,t,left=0,right=640){
       const pan=focus*Math.tanh((distance-154)/215);
       const shutter=Math.max(0,1-Math.abs(distance-130)/11);
       const hx=441+10*focus+1.5*pan+9*review,hy=354-43*focus-18*review;
-      onPlatform(a,428,435,1.04,'#aa4960','#435969',.55+pan*.36,1.6*pan,()=>{
+      onPlatform(a,428,435,1.04,'#aa4960','#435969','#f9bc93',.55+pan*.36,1.6*pan,skin=>{
         const cx=(hx-428)/1.04,cy=(hy-435)/1.04;
         for(const side of [-1,1]){
-          a.forward(side*16,-100,cx+side*10,cy+2,23,'#aa4960','#f9bc93');
+          a.forward(side*16,-100,cx+side*10,cy+2,23,'#aa4960',skin);
         }
         box('#231e32',cx-13,cy-10,27,17,3);
         box('#6d92a1',cx-11,cy-7,20,11,1);
@@ -270,8 +271,8 @@ export function live(a,q,t,left=0,right=640){
           if(left<9&&right>-11)box(shutter>.55?'#fff5df':'#ae4632',cx+Math.max(-11,left),cy-4,Math.min(9,right)-Math.max(-11,left),6);
         }
         oval(shutter?'#ff653f':'#897c61',cx+11,cy-5,1.3);
-        for(const side of [-1,1])a.fingers(cx+side*11,cy+1,0,'#f9bc93',side);
-        path('#f9bc93',[cx+12,cy-1,cx+10,cy-10+2*shutter,cx+7,cy-11+2*shutter],3);
+        for(const side of [-1,1])a.fingers(cx+side*11,cy+1,0,skin,side);
+        path(skin,[cx+12,cy-1,cx+10,cy-10+2*shutter,cx+7,cy-11+2*shutter],3);
       },true);
       box('#214b4e',466,393,33,39,5);
       for(const x of [472,491]){box('#b7b2a5',x,368,2,27);oval('#342031',x,434,3)}

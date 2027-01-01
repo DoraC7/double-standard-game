@@ -33,13 +33,13 @@ const lobbyLaunch = (() => {
   const preview = scenes.indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
-  const ring = './lobby-ring.js?v=17', taiwan = './lobby-taiwan.js?v=32';
-  const modules = world>=14 ? ['./lobby-stage.js?v=16','./lobby-'+scene+'.js?v='+({matrix:3,smangus:7,buffet:17,f1:14,mart:14,alishan:11,ktv:10}[scene])] : new Map([
+  const ring = './lobby-ring.js?v=18', taiwan = './lobby-taiwan.js?v=33';
+  const modules = world>=14 ? ['./lobby-stage.js?v=17','./lobby-'+scene+'.js?v='+({matrix:3,smangus:7,buffet:18,f1:15,mart:15,alishan:12,ktv:11}[scene])] : new Map([
     ['coast', ['./lobby-coast.js?v=10', taiwan]],
-    ['hackathon', ['./lobby-hackathon.js?v=12', './lobby-taiwan.js?v=21']],
+    ['hackathon', ['./lobby-hackathon.js?v=13', './lobby-taiwan.js?v=33']],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
     ['countryside', new URLSearchParams(location.search).get('style') === 'classic'
-      ? [] : ['./lobby-paper.js?v=9']],
+      ? [] : ['./lobby-paper.js?v=10']],
     ['savanna', ['./lobby-savanna-fauna.js?v=5', './lobby-savanna.js?v=13', ring]]
   ]).get(scene) || [];
   for (const href of modules) {
@@ -109,7 +109,7 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=24">
-<script src="lobby-world.js?v=199" defer></script>
+<script src="lobby-world.js?v=200" defer></script>
 <script src="lobby-ambient.js?v=31" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
