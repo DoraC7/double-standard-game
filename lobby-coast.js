@@ -503,13 +503,13 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     for(let i=tick-36;i<=tick;i++){
       const age=time-i/4,at=x-8*age;
       const {y,scale,alpha}=course(at);
-      if(!alpha||(age>6&&i%2))continue;
-      const life=alpha*(1-age/9.25)**1.65;
+      if(!alpha)continue;
+      const life=alpha*(1-age/9.25)**1.65*(i%2?clamp(7-age):1);
       const sx=at-16*scale;
       const drift=sin(2*time+i*.61)*.55;
       // Turbulent prop wash dissipates sooner than the two divergent arms.
       if(age<4){
-        c.globalAlpha=life;
+        c.globalAlpha=life*clamp((4-age)*1.5);
         rect('#a2f1e599',sx-2,y+drift-1.6*scale,3.5,3.2*scale);
         rect('#fffbe5d9',sx+sin(i*7)*2,y+drift+sin(i*4.1)*scale,2.8,scale);
       }
@@ -519,9 +519,15 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
         const ripple=sin(i*5.7+side*2+time);
         const foam=sin(i*.82+side*2.4+age*.69);
         c.globalAlpha=life*clamp(.58+.29*ripple+.38*foam);
-        if(age<3)rect('#13677d',sx-1,h+scale,3,scale);
+        if(age<3){
+          c.save();c.globalAlpha*=clamp((3-age)*2);
+          rect('#13677d',sx-1,h+scale,3,scale);c.restore();
+        }
         rect('#fcffed',sx-1.4+ripple,h-.6*scale,3.4+foam,scale*(1.45+.7*ripple));
-        if(ripple>.35)rect('#effffb',sx+1,h+side*(1.7+ripple)*scale,1.4,.85*scale);
+        if(ripple>.35){
+          c.globalAlpha*=clamp((ripple-.35)*3);
+          rect('#effffb',sx+1,h+side*(1.7+ripple)*scale,1.4,.85*scale);
+        }
       }
     }
   }
@@ -555,9 +561,12 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       const y=222+sin(i*47)*16+sin(time*.7+i)*6;
       for(const a of [x,x-W,x+W]){
         if(a<lo-15||a>hi+15)continue;
-        const w=5+i%5,h=sin(5*time+i)*3-2;
-        c.beginPath();c.moveTo(a-w,y+h);c.quadraticCurveTo(a-w*.4,y-3,a,y);
-        c.quadraticCurveTo(a+w*.4,y-3,a+w,y+h);c.lineWidth=1.45;c.strokeStyle='#293448';c.stroke();
+        const w=5+i%5,flap=time*(5.2+i%4*.28)+i;
+        const glide=.5+.5*cos(time*.96+i*2.5);
+        const h=-2+(1-glide*glide)*sin(flap)*w*.57;
+        const elbow=-2.7+.31*h+sin(flap+.6)*(1-glide);
+        c.beginPath();c.moveTo(a-w,y+h);c.quadraticCurveTo(a-w*.4,y+elbow,a,y);
+        c.quadraticCurveTo(a+w*.4,y+elbow,a+w,y+h);c.lineWidth=1.45;c.strokeStyle='#293448';c.stroke();
       }
     }
   }

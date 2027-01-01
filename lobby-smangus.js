@@ -391,13 +391,16 @@ function bulbul(a,u){
   const arrive=smooth(u/3.6),leave=smooth((u-9)/2.65),fly=1-arrive+leave;
   const x=293-271*(1-arrive)+314*leave;
   const y=371-160*(1-arrive)-173*leave-45*sin(PI*arrive)+fly*11*sin(5*u);
-  const call=[4.45,7.2].some(t=>u>=t&&u<t+.57&&(u-t)%.2<.12);
+  // Lift the head once per phrase. Only the mandible follows each note.
+  const age=u-(u<6?4.45:7.2),note=age%.2;
+  const call=smooth((age+.16)/.17)*smooth((.73-age)/.22);
+  const gape=age>=0&&age<.6?smooth(note/.042)*smooth((.14-note)/.08):0;
   const tuck=smooth(fly*9);
   const flap=sin(u*27)*tuck;
-  const settle=Math.max(0,1-Math.abs(u-3.72)/.22)**2;
+  const settle=smooth((u-3.56)/.16)*smooth((3.98-u)/.26);
   c.globalAlpha=smooth(u/.84)*smooth((11.65-u)/.97);
   at(x,y,.85,()=>{
-    if(fly<.06)oval('rgba(69,34,24,'+(.58*(1-fly/.06))+')',0,1,19,2);
+    if(fly<.06)oval('rgba(69,34,24,'+(.58*(1-fly/.06))+')',0,(372-y)/.85,19,2);
     // Extend both feet before landing, then absorb the landing above fixed toes.
     for(const k of [-5,6]){
       const heel=k-8*tuck,toe=-1-7*tuck;
@@ -410,13 +413,13 @@ function bulbul(a,u){
       oval('#314351',-2,-3,17,7,-.31);
       path('#121c28',[5,-7,-19,-7-40*flap,-31,3-36*flap,-18,6,4,3]);
       path('#59717c',[3,-6,-14,-6-34*flap,-25,-32*flap],1.6);
-      at(13,-10+(call?-2:sin(2.7*u)*1.3),1,()=>{
-        c.rotate(call?-.38:.1*sin(u*3));
+      at(13,-10-2*call+sin(2.7*u)*1.3*(1-call),1,()=>{
+        c.rotate(-.38*call+.1*sin(u*3)*(1-call));
         oval('#152022',0,0,10,10);
         path('#131f24',[0,-8,-13,-16,-9,-9,-16,-12,-8,-2]);
         oval('#e6ece0',4,-2,2.1);oval('#100e13',4,-2,1.4);
         path('#ff5735',[7,0,22,1,9,3]);
-        path('#dd4128',[8,2,21,call?7:2,8,5]);
+        path('#dd4128',[8,2,21,2+5*gape,8,5]);
       });
     });
   });

@@ -306,3 +306,63 @@ test('操場球員：左右肩、肘、腕和膝踝的底色沿用臉部膚色',
     }
   }
 });
+
+test('草原：五種動物每隻腳離地和著地時垂直速度接近零',()=>{
+  const env=vm.createContext({});
+  vm.runInContext(source('lobby-savanna-fauna.js'),env);
+  for(const animal of ['elephant','rhino','buffalo','lion','leopard']){
+    let previous=env.savannaPose(animal,0).feet;
+    const touched=new Set();
+    for(let j=1;j<=12000;j++){
+      const feet=env.savannaPose(animal,j/1000).feet;
+      feet.forEach(({up},k)=>{
+        const before=previous[k].up;
+        if((before<1e-6)!==(up<1e-6)){
+          assert.ok(Math.abs(up-before)*1000<1,animal+' foot '+k);
+          touched.add(k);
+        }
+      });
+      previous=feet;
+    }
+    assert.equal(touched.size,4);
+  }
+});
+
+test('矩陣雨夜：機櫃掃描光束回到起點時消隱，且不影響下一層',async()=>{
+  const {live}=await import('../lobby-matrix.js');
+  // Load only the live painter with an empty background cache.
+  const env=vm.createContext({});
+  vm.runInContext(source('lobby-matrix.js').replaceAll('export ','')+';pane[2]=()=>{};',env);
+  const c={beginPath(){},ellipse(){},stroke(){}};
+  function scan(t){
+    let alpha;
+    env.live({ctx:()=>c,box(){},glow(){alpha=c.globalAlpha}},2,t,0,640);
+    assert.equal(c.globalAlpha,1);
+    return alpha;
+  }
+  assert.equal(typeof live,'function');
+  assert.ok(scan(195/59-.001)<.01&&scan(195/59+.001)<.01);
+  assert.equal(scan(1),1);
+});
+
+test('司馬庫斯：每段鳥鳴只抬頭一次，喙連續開合三次',()=>{
+  const env=vm.createContext({});
+  vm.runInContext(source('lobby-smangus.js').replaceAll('export ',''),env);
+  for(const start of [4.45,7.2]){
+    let prev,open=0;
+    for(let i=-25;i<=90;i++){
+      const angles=[];
+      let tip;
+      env.bulbul({at:(x,y,s,f)=>f(),ctx:()=>({rotate:a=>angles.push(a)}),
+        oval(){},path(color,xy){if(color==='#dd4128')tip=xy[3]}},start+i*.01);
+      const tilt=angles.at(-1);
+      if(prev){
+        assert.ok(Math.abs(tilt-prev.tilt)<.06);
+        assert.ok(Math.abs(tip-prev.tip)<2);
+        if(tip>4&&prev.tip<=4)open++;
+      }
+      prev={tilt,tip};
+    }
+    assert.equal(open,3);
+  }
+});

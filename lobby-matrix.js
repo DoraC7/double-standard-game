@@ -238,7 +238,7 @@ function train({at,box,grad,glow,oval}){
 }
 function drone({at,glow,path,box,oval,grad},p){
   if(p<0||p>1)return;
-  const x=-133+p*906,y=213-29*sin(p*6.28);
+  const x=-133+p*906,y=213-29*sin(p*tau)+1.3*sin(p*31);
   at(x,y,.82,()=>{
     const aim=87*sin(p*10),h=(397-y)/.82;
     path(grad(0,h,'#ff63425a','#ff5e3811'),[0,4,aim-50,h,aim+50,h]);
@@ -248,7 +248,9 @@ function drone({at,glow,path,box,oval,grad},p){
       oval('#0a1d18',k*52,-13,25,7);
       oval('#59b79a',k*52,-16,24,4);
       oval('#000',k*52,-16,18,3);
-      box('#87ffda',k*52-12,-17,24,1);
+      const blade=17*cos(p*87+k*.51);
+      box('#87ffda',k*52-blade,-17,2*blade,1);
+      oval('#91ffd766',k*52,-16,19,1.65);
     }
     oval('#030a09',0,0,27,17);
     path('#5c9e88',[-25,-5,-15,-15,14,-15,26,-5],2);
@@ -260,7 +262,9 @@ export function live(a,q,t,left,right){
   const {ctx,at,box,oval,glow}=a,c=ctx(),u=t%12;
   const power=smooth((u-3.7)/.66)*smooth((7.4-u)/1.2);
   // Integrate a slow interval instead of multiplying time by speed (no jump).
-  const clock=t-1.8*(Math.floor(t/12)+Math.min(1,Math.max(0,(u-4)/2)));
+  // Equal integrated delay with quarter-second ramps on entry and exit.
+  const ramp=x=>x<=0?0:x<.25?2*x*x:x-.125;
+  const clock=t-1.8*Math.floor(t/12)-.9*(ramp(u-3.875)-ramp(u-5.875));
   for(const near of [false,true]){
     for(const s of streams[+near]){
       if(s.x+s.tile.width<left||s.x>right)continue;
@@ -275,9 +279,11 @@ export function live(a,q,t,left,right){
       pane[q](0,0);
       if(!q&&left<500&&right>140)gate(a,t,power);
       if(q===2&&left<600&&right>40){
-        const y=176+t*59%195;
+        const scan=t*59%195,y=176+scan;
+        c.globalAlpha=smooth(scan/16)*smooth((195-scan)/16);
         for(let i=0;i<7;i++)box('#6aff9e',48+i*80,y,67,2);
         glow('#51ff9b77',320,y,82);
+        c.globalAlpha=1;
       }
       if(q===3){
         const r=(t+6)%9*43;
@@ -309,7 +315,7 @@ export function live(a,q,t,left,right){
 
     const x=(i*213+q*43)%640,y=397+i*12;
     if(x+19<left||x-19>right)continue;
-    c.globalAlpha=(1-phase)*.5;
+    c.globalAlpha=smooth(phase/.09)*(1-phase)*.55;
     c.beginPath();c.ellipse(x,y,2+phase*16,phase*3,0,0,tau);
     c.strokeStyle='#68ffbb';c.lineWidth=.85;c.stroke();
   }

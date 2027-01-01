@@ -311,7 +311,7 @@ if(typeof document==='undefined'){
         const {startTaiwan}=await import('./lobby-taiwan.js?v=33');
         render=startTaiwan(null);
       }else{
-        await import('./lobby-savanna-fauna.js?v=5');
+        await import('./lobby-savanna-fauna.js?v=6');
         await import('./lobby-savanna.js?v=13');
         render=self.paintHerd;
       }

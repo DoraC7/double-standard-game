@@ -35,6 +35,13 @@ uniform bool uMoonReady;
 // Compressed orbital illustration: one turn of Earth in 166.7 seconds.
 // Use one longitude clock for daylight, the city atlas and cloud advection.
 const float earthRate=.006;
+// The orbit is inclined. Inverse rotation about its normal keeps the
+// same lunar hemisphere facing Earth, including at the highest point.
+vec3 lunarSurface(vec3 q,float t){
+  vec3 axis=normalize(cross(vec3(15.,7.,-6.),vec3(-6.,0.,-15.)));
+  float a=t*earthRate*6.2831853/27.32;
+  return q*cos(a)-cross(axis,q)*sin(a)+axis*dot(axis,q)*(1.-cos(a));
+}
 vec3 lunarCenter(float t){
   float a=t*earthRate*6.2831853/27.32;
   vec3 start=vec3(15.,7.,-6.);
@@ -903,12 +910,17 @@ vec2 scene(vec3 p){
     float r=hash(id),h=5.2+r*5.3;
     float y=p.y-ground(id*7.+offset*.75);
     float trunkRadius=.16+r*.14;
-    float roots=(1.-smoothstep(.05,1.1,y))*(.45+.18*cos(atan(q.y,q.x)*5.+r*6.));
+    // Long buttress flutes carry the root flare into the lower trunk.
+    float flutes=.5+.5*cos(atan(q.y,q.x)*5.+r*6.);
+    float roots=(1.-smoothstep(.05,1.34,y))*(.23+.32*flutes)
+      +(.10+.07*flutes)*(1.-smoothstep(.4,h*.54,y));
     vec2 bend=vec2(sin(id.x+id.y*.7),cos(id.y-id.x*.5))*.46;
     vec2 axis=q-bend*smoothstep(0.,h,y);
     // Seat the roots below the sloping terrain at each sample, not at
     // the elevation of the cell centre, which can leave a planar gap.
-    float trunk=max(length(axis)-trunkRadius*(1.-.52*clamp(y/h,0.,1.))-roots,
+    // Retain girth up to the first fork; taper above the branch collar.
+    float girth=(trunkRadius+.064)*(1.-.58*smoothstep(.38,.99,y/h));
+    float trunk=max(length(axis)-girth-roots,
       max(-groundGap-.30,y-h*.98));
     vec2 sway=crownWind(id);
     vec3 canopy=vec3(q.x+sway.x,(y-h)*1.5,q.y+sway.y);
@@ -985,7 +997,9 @@ vec2 scene(vec3 p){
       float drop=h-y;
       float fall=1.45+3.26*fract(r*13.);
       vec2 curl=vec2(sin(drop*2.8+r*17.),cos(drop*2.4))*.085;
-      vec2 vine=canopy.xz-branchSide*.61-curl-.047*drop*sin(uTime*.83+id.y);
+      // A disturbance travels down the stem, with no motion at the anchor.
+      float swing=uTime*.83+id.y-.46*drop;
+      vec2 vine=canopy.xz-branchSide*.61-curl-.047*drop*vec2(sin(swing),.61*cos(swing+.3));
       float stem=max(length(vine)-.039,max(-drop,drop-fall));
       if(dot(vine,vine)<.22){
         float slot=drop*3.35+r*12.;
@@ -1504,7 +1518,7 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
   if(mode(1.)&&id>8.5){
     vec3 moon=normalize(p-lunarCenter(uTime));
     if(mode(1.)&&uMoonReady){
-      vec2 uv=globeUV(moon,.12+uTime*earthRate/27.32);
+      vec2 uv=globeUV(lunarSurface(moon,uTime),.12);
       vec3 albedo=texture2D(uMoon,uv).rgb;
       float h0=dot(albedo,vec3(.29,.57,.14));
       float h1=dot(texture2D(uMoon,uv+vec2(.0021,-.0016)).rgb,vec3(.29,.57,.14));
@@ -1677,9 +1691,13 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
     // Positive z is downhill toward the camera. Advect in river coordinates
     // so rafts follow the bends instead of slipping through the banks.
-    float drift=mix(.73,.32,smoothstep(.14,1.13,channel));
-    vec2 stream=vec2(bank*1.8,p.z*.65-uTime*drift);
+    // Blend independently advected fields instead of multiplying time
+    // by a varying speed: otherwise the crust shears into threads.
+    float margin=smoothstep(.14,1.13,channel);
+    vec2 stream=vec2(bank*1.8,p.z*.65-uTime*.73);
+    vec2 slow=vec2(bank*1.8,p.z*.65-uTime*.32);
     float flow=filteredFbm(stream,pixel*2.);
+    if(margin>0.&&channel<1.4)flow=mix(flow,filteredFbm(slow,pixel*2.),margin);
     vec3 rock=vec3(.13,.095,.08)*(.38+texture*1.32);
     if(uTerrainReady){
       vec3 stone=texture2D(uTerrain,footprint*.15+p.y*.06).rgb;
@@ -1848,7 +1866,7 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
     vec3 plane=hit+ray*shift;
     float height=plane.y-ground(root)+.065;
     float width=dot(plane.xz-root,across);
-    if(abs(width)>.49||height<0.||height>.67)continue;
+    if(abs(width)>.83||height<0.||height>.71)continue;
     // Pockets of wind pass through fixed clumps. Bend grows toward each tip.
     vec2 wind=vec2(.77,-.64);
     float gust=smoothstep(.26,.73,noise(root*.22-wind*uTime*.89));
@@ -1871,12 +1889,15 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
       if(k==2&&seed>.72&&depth<23.){
         // Seed heads sit on the same bent stem, not on an animated overlay.
         float grainY=(y-.915)/.13;
-        float grainX=(width-axis)/.026;
+        // A rigid flower follows the tip, rather than stretching sideways
+        // along the moving blade as each row of petals is drawn.
+        float tipAxis=fan*(.12+.74*.92)+bend*.92*.92;
+        float grainX=(width-tipAxis)/.026;
         float kernel=1.-smoothstep(.72,1.34,length(vec2(grainX,grainY)));
         seedHead=kernel*(1.-smoothstep(.025,.069,pixel));
         // Alpine buttercups occupy sunny patches, on the moving third stem.
         if(patch>.48 && pixel<.066){
-          vec2 bud=vec2(width-axis,height-lengthY*.92);
+          vec2 bud=vec2(width-tipAxis,height-lengthY*.92);
           float petals=.053+.011*cos(5.*atan(bud.y,bud.x)+seed*17.);
           seedHead=(1.-smoothstep(petals-aa,petals+aa,length(bud)))*(1.-smoothstep(.029,.066,pixel));
         }
@@ -3827,6 +3848,14 @@ void main(){
     }
     float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);
     col=mat*(ambient*bounce+.82*lit*shade*light);
+    if(mode(3.)&&id==1.&&abs(p.x)<2.8){
+      // Contact shade follows each vehicle, including the far lane.
+      vec3 q=p.x<0.?busAxes(p):carAxes(p,1.);
+      vec2 size=p.x<0.?vec2(.79,2.67):vec2(.48,1.14);
+      vec2 edge=abs(q.xz)-size;
+      float shadow=1.-smoothstep(-.06,.32+pixel,max(edge.x,edge.y));
+      col*=1.-.39*shadow;
+    }
     if(mode(7.)&&id==1.){
       float pond=1.-smoothstep(-.38,-.12,workWaterEdge(p.xz));
       float puddles=smoothstep(.46,.54,fbm(p.xz*vec2(.7,1.22)))*smoothstep(.42,.70,1.-workRuts(p.xz));
@@ -3967,7 +3996,7 @@ void main(){
         float clearSky=1.-smoothstep(.04,.37,mat.b-base.b);
         vec2 town=atlas*vec2(920.,460.);
         float density=smoothstep(.48,.74,fbm(town*.075));
-        vec3 adjacent=texture2D(uEarth,atlas+vec2(.003,.002)).rgb;
+        vec3 adjacent=texture2D(uEarth,vec2(fract(atlas.x+.003),min(1.,atlas.y+.002))).rgb;
         float shore=smoothstep(.02,.09,adjacent.b-max(adjacent.r,adjacent.g));
         float lights=smoothstep(.50,.84,noise(town))*max(density,shore*.84);
         col+=vec3(1.,.52,.16)*lights*land*clearSky*(1.-smoothstep(-.23,.06,solar));
@@ -4016,7 +4045,9 @@ void main(){
       float y=(at.y-base+.22)/h;
       if(y<0.||y>1.)continue;
       float tier=fract(y*6.+seed);
-      float x=at.x-root+.041*sin(y*28.+seed*8.);
+      // Rooted trunks, flexible crowns. Carry gusts in the meadow wind.
+      float gust=sin(t*1.36-.19*root+.16*z+seed*.56);
+      float x=at.x-root+.041*sin(y*28.+seed*8.)-.038*h*y*y*gust;
       float width=(1.-y)*h*(.146+.096*tier)*smoothstep(.08,.21,y);
       float aa=dist*max(1.,.83/aspect)/uSize.y;
       float pine=1.-smoothstep(-aa,aa,abs(x)-max(width,.035*(1.-y)));
@@ -4065,13 +4096,15 @@ void main(){
       col=mix(col,vec3(.94,1.,.96),foam*smoothstep(.16,.79,mist)*.89);
     }
     float age=uLeap.z;
-    if(age>=-.74&&age<.62){
+    if(age>=-.85&&age<.62){
       d=(uLeap.y-origin.z)/ray.z;
       q=origin.xy+ray.xy*d-vec2(uLeap.x,.11);
       q.x*=uLeap.w;
       if(abs(q.x)<2.1&&q.y>0.&&q.y<1.5&&(id==0.||depth>d-.15)){
         float aa=d*lens*.72;
-        if(age<0.){
+        // Clip against the waterline, not the centre of the fish.
+        // Let the tail finish its arc during the first splash frames.
+        if(age<.11){
           float a=1.+age/.74;
           vec2 axis=normalize(vec2(1.56,4.*(1.-2.*a)));
           vec2 body=q-vec2((a-1.)*1.56,4.*a*(1.-a));
@@ -4080,10 +4113,11 @@ void main(){
           float tail=max(abs(b.x+.325)-.105,abs(b.y+.05*sin(36.*age))+.56*(b.x+.22)-.033);
           vec3 scales=mix(vec3(.91,.88,.63),vec3(.055,.19,.20),smoothstep(-.066,.051,b.y));
           col=mix(col,scales,1.-smoothstep(-aa,aa,min(fish,tail)));
-        }else{
+        }
+        if(age>=0.){
           float arc=age*(.62-age)*7.;
           float spray=abs(abs(q.x)-age*1.45)+abs(q.y-arc*.59)*.49;
-          float drop=noise(q*15.-vec2(0.,age*13.));
+          float drop=noise(q*15.-vec2(0.,age*13.))*smoothstep(0.,.044,age);
           col=mix(col,vec3(1.,.99,.84),(1.-smoothstep(.04,.42,spray))*
             smoothstep(.14,.60,drop)*(1.-smoothstep(.18,.62,age)));
         }
@@ -4122,8 +4156,9 @@ void main(){
   }
   if(mode(2.) && ray.z<-.1){
     vec3 vent=origin+ray*((-40.-origin.z)/ray.z)-vec3(0.,15.,-40.);
+    float ventDepth=(-40.-origin.z)/ray.z;
     float halo=dot(vent.xy*vec2(.19,.27),vent.xy*vec2(.19,.27));
-    col+=vec3(.85,.176,.012)*exp(-halo)*(id==0.?1.:smoothstep(39.,50.,depth));
+    col+=vec3(.85,.176,.012)*exp(-halo)*(id==0.?1.:smoothstep(ventDepth-8.,ventDepth,depth));
     // Composite three world-space slices back to front. Each rises from the
     // same vent, spreading and bending downwind as it gains altitude.
     for(int layer=0;layer<3;layer++){
@@ -4166,14 +4201,17 @@ void main(){
       float d=(sqrt(bb*bb+aa*(r*r-dot(off,off)))-bb)/aa;
       if(id!=0.&&d>depth+.25)continue;
       vec3 v=origin+ray*d;
-      float u=atan(v.x,10.-v.z)/6.28318530718-t*.007;
-      float group=cos(u*18.849556+2.);
+      // Preserve a common current speed on three different radii.
+      float u=atan(v.x,10.-v.z)/6.28318530718-t*.007*19./r;
+      float group=cos(u*18.849556+2.+row*.61);
       if(group<.41)continue;
       float pitch=4.25+row*1.03+1.02*sin(u*12.566371+.3*t);
       float cells=40.+row*4.,slot=u*cells+row*.49;
       float seed=hash(vec2(mod(floor(slot),cells),row+18.));
       vec2 q=vec2((fract(slot)-.5)*3.1,v.y-pitch+.55*(seed-.5));
       if(abs(q.y)>.42||seed<.19)continue;
+      // Pitch along the local swell; the tail trails the head.
+      q.y-=q.x*1.02*12.566371*cos(u*12.566371+.3*t)/(3.1*cells);
       q.y+=.105*sin(2.8*t+seed*52.+q.x*.8);
       q/= .75+.45*seed;
       float body=length(q*vec2(1.,2.85))-.59;

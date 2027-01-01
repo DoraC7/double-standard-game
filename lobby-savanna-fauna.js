@@ -33,7 +33,7 @@
     const feet=[0,.23,.46,.69].map(delay=>{
       const swing=clamp((phase-delay)/.31);
       // World contact point stays fixed outside the swing interval.
-      return {dx:travel(ease(swing))-offset, up:lift*Math.sin(Math.PI*swing)};
+      return {dx:travel(ease(swing))-offset, up:lift*Math.sin(Math.PI*swing)**2};
     });
     return {offset,feet,root,reach:offset/distance};
   };
@@ -121,15 +121,22 @@
     }
     function eye(x, y) {
       spot(x, y - 1, 3, 1.6, shade, -.28);
-      spot(x, y, 1.8, 1.25, ink);
-      spot(x + .55, y - .4, .55, .45, light);
+      const period=4.1+root*.027;
+      const age=(time+root*.37)%period;
+      const open=1-ease(age/.074)*ease((.20-age)/.126);
+      spot(x, y, 1.8, .27+.98*open, ink);
+      if(open>.01)spot(x + .55, y - .4*open, .55*open, .45*open, light);
     }
     function switchTail(x, y, length) {
       c.save();
       c.translate(x, y);
       c.rotate(.31 * wave + .27 * flick);
       c.scale(1, length / 50);
-      line('M0 0 Q-10 11 -9 43', '#50302a', 2.2);
+      const drag=5*Math.cos(beat)+3*Math.sin(beat*.61);
+      const tail=new Path2D();
+      tail.moveTo(0,0);tail.quadraticCurveTo(-10,11,-9+drag,43);
+      line(tail,'#50302a',2.2);
+      c.translate(drag,0);
       fill('M-9 36 Q-9 47 -16 54 L-13 53 L-16 58 Q-4 52 -9 36', ink);
       c.restore();
     }
