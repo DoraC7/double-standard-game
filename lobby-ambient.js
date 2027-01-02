@@ -591,15 +591,24 @@
     }
     function keelung() {
       atmosphere(430,2690,.12,.22,-.61); // crowd and hot oil
-      // Brief ceramic taps and irregular oil pops, without synthetic voices.
+      // Locate a sale at its actual stall. Menu browsers and an empty
+      // counter make no change or serving sounds.
+      const contact=({detail})=>{
+        if(document.hidden||ctx.state!=='running')return;
+        const t=ctx.currentTime;
+        if(detail.kind==='cash'){
+          event(band(2840,2.3),t,.06,.16,.002,1910,detail);
+          event(wave(2190),t,.079,.04,.002,2120,detail);
+        }else{
+          event(band(970,1.1),t,.09,.31,.002,520,detail);
+          event(wave(1120),t,.15,.063,.003,1090,detail);
+        }
+      };
+      document.addEventListener('market-contact',contact);
+      const release=releaseScene;
+      releaseScene=()=>{release();document.removeEventListener('market-contact',contact)};
       repeat(3.6,9.7,t=>{
         const side=Math.random()<.5 ? .55 : -.55;
-        const base=random(940,1320);
-        if(Math.random()<.68)for(const delay of [.08,random(.2,.39)]){
-          event(band(970,1.1),t+delay,.09,.47,.002,520,side);
-          event(wave(base),t+delay,.21,.102,.003,base*.98,side);
-          event(wave(base*1.64),t+delay,.13,.039,.002,base*1.63,side);
-        }
         if(Math.random()<.33)return;
         const oil=t+random(.05,1.75);
         for(let i=0,n=Math.floor(random(5,21));i<n;i++)

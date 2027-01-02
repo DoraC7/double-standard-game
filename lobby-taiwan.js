@@ -139,11 +139,130 @@ function runStep(phase,stride){
 }
 
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
+// A counter's customers follow the same clock whether or not the stall is
+// visible. One visit includes the walk out from behind the stall and back.
+function marketShifts(zone){
+  const rnd=n=>{const a=Math.sin(384*zone+n*17.91+7)*15437.82;return a-Math.floor(a)};
+  const visits=[[],[]],period=[];
+  // Separate clocks prevent neighbouring stalls from resetting together.
+  for(let side=0;side<2;side++){
+    let at=0;
+    for(let n=0;n<12;n++){
+      const index=n*2+side,stand=at+6.12+1.06*rnd(index+94);
+      const browse=n>0&&(index+zone*3)%7===4;
+      const wait=rnd(index+175);
+      const delay=wait>.56?.84:0;
+      const leave=stand+(browse?3.6:7.8)+wait*(browse?2.2:3.9);
+      const end=leave+6.05+1.23*rnd(index+126);
+      visits[side].push({at,stand,leave,end,id:(index*5+zone*7+16)%31,browse,wait,delay});
+      at=end+1.6+5.16*rnd(index+218);
+    }
+    period.push(at);
+  }
+  const offset=[12.65,8.9,0,18.3][zone];
+  return {visits,period,offset:[offset,offset-6.6-1.6*rnd(9)]};
+}
+function marketTime(schedule,side,t){
+  const length=schedule.period[side];
+  return (t+schedule.offset[side]+length)%length;
+}
+const marketClamp=v=>Math.min(1,Math.max(0,v));
+function marketEase(v){const f=marketClamp(v);return f*f*(3-2*f)}
+// The mouth of each side street is behind the stall upright (local x=89).
+// Turn in the open, then stay in front of the counter (its base is y=347).
+function marketRoute(n){
+  if(n<6)return [63.6+9.9*n,353-10*marketEase(n/6)];
+  if(n>=10)return [123-10.8*(n-10),309-4*marketEase((n-10)/6)];
+  const a=(n-6)*Math.PI/4;
+  return [123+17*Math.sin(a),326+17*Math.cos(a)];
+}
+const cashContact=3.35, mealContact=7.1;
+function serviceAt(shifts,side,t){
+  const time=marketTime(shifts,side,t);
+  const v=shifts.visits[side].findLast(v=>time>=v.at);
+  if(!v||time>=v.end)return null;
+  const before=time<v.stand,after=time>=v.leave;
+  const s=10*marketClamp((time-v.stand)/(v.leave-v.stand));
+  // Integrated acceleration and braking. Stops use double support, not
+  // a frozen mid-stride sprite. Distance, not time, drives the feet.
+  const u=before?(v.stand-time)/(v.stand-v.at):after?(time-v.leave)/(v.end-v.leave):0;
+  const ramp=.17;
+  const d=(u<ramp?u*u/(2*ramp):u>1-ramp?1-ramp-(1-u)**2/(2*ramp):u-ramp/2)/(1-ramp);
+  const stride=16*d,steps=12*d,step=Math.round(steps);
+  const phase=step===0?steps*2:step===12?1+2*(steps-12):steps-step+.5;
+  const [x,y]=marketRoute(stride),scale=.83+.55*(y-285)/68;
+  const turn=marketEase((s-8.94)/1.06);
+  const facing=(2*turn-1)*(1-2*marketEase((stride-6)/4));
+  const walk=Math.sin(Math.PI*phase)**2;
+  function foot(side){
+    const swing=(step%2===0)===(side>0);
+    const a=Math.max(0,step-1),b=Math.min(12,step+1);
+    const mark=swing?a+(b-a)*marketEase(phase):step;
+    const [fx,fy]=marketRoute(mark*4/3);
+    return {x:fx+side*3,y:fy-(swing?5*walk*scale:0),swing};
+  }
+  const rise=(at,end)=>marketEase((s-at)/(end-at));
+  const beat=(a,b,c,d)=>rise(a,b)-rise(c,d);
+  const point=v.browse?beat(.7+v.wait,2.5,3.55,5.9):beat(.46+v.wait*.45,1.28+v.wait*.45,1.86,2.42);
+  const nod=v.browse?beat(2.51,3.72,4.15,5.44):beat(1.42+v.wait*.45,1.91+v.wait*.45,2.4,2.87);
+  // Some customers fish for change while the first portion is prepared.
+  const delay=v.delay;
+  const pay=v.browse?0:beat(2.46+delay,cashContact+delay,3.48+delay,4.21+delay);
+  const take=v.browse?0:beat(2.73+delay,cashContact+delay,3.48+delay,4.23+delay);
+  const cook=v.browse?0:delay?beat(2.46,3.13,3.9,4.6):beat(4.12,4.68,5.6,6.15);
+  const give=v.browse?0:beat(5.68,mealContact,7.38,8.21);
+  const reach=v.browse?0:rise(7.14,7.91);
+  const carry=v.browse?0:rise(8,8.94);
+  const swing=Math.sin(steps*Math.PI)*Math.min(1,steps,12-steps);
+  const lean=1.7*facing-1.3*point-2*(reach-carry);
+  const hip=y-(33.3-.9*walk)*scale;
+  const shoulder=hip-20*scale;
+  const cx=x+(lean+2*facing)*scale;
+  const pocket=[x+facing*5*scale,hip-2*scale];
+  const mix=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+  const rest=[x+(5*facing-7*swing)*scale,hip-2*scale];
+  const chef=[27,265];
+  // The coin and food each have one position, even during the transfer.
+  // Leave the meal supported on the ledge until the customer's hand arrives.
+  const change=s<cashContact+delay?mix(pocket,[35,273],pay):mix(chef,[35,273],take);
+  const serve=rise(5.68,mealContact);
+  let meal=mix([16,278],[34,279],serve);
+  meal[1]-=23*Math.sin(serve*Math.PI);
+  const held=[x+facing*14*scale,hip-6*scale];
+  meal=mix(meal,held,carry);
+  meal[1]-=5*Math.sin(carry*Math.PI);
+  const handoff=[meal[0]+5*(1-carry)-3*facing*carry,meal[1]-2];
+  const buying=mix(mix(rest,[40,256],point),[37,274],pay);
+  const hand=mix(buying,handoff,reach);
+  const vendor=mix(chef,[33,272],take);
+  const grip=mix([meal[0]-5,meal[1]-3],chef,rise(7.38,8.21));
+  return {v,s,x,y,scale,stride,step,facing,walk,swing,foot,lean,hip,shoulder,cx,
+    point,nod,cook,give,take,reach,carry,hand,change,meal,
+    vendor:s<4.3+delay||v.browse?vendor:mix(chef,grip,rise(4.3+delay,5.68)),
+    coin:!v.browse&&s>2.46+delay&&s<4.23+delay,food:!v.browse&&s>=5.68};
+}
+function marketContacts(shifts,t,dt,emit){
+  for(const zone of [0,1,3]){
+    const schedule=shifts[zone];
+    for(let side=0;side<2;side++){
+      const time=marketTime(schedule,side,t);
+      const v=schedule.visits[side].findLast(v=>time>=v.at);
+      if(!v||v.browse||time<v.stand||time>=v.leave)continue;
+      for(const beat of [cashContact+v.delay,mealContact]){
+        const at=v.stand+(v.leave-v.stand)*beat/10;
+        if(time>=at-1e-9&&time-dt<at-1e-9)emit({kind:beat===mealContact?'serve':'cash',
+          angle:(zone*512+(side?158:-158))*Math.PI/1024});
+      }
+    }
+  }
+}
+
 export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   // A worker only needs the actor painter, not the page or camera.
   const surface=()=>canvas?document.createElement('canvas'):new OffscreenCanvas(1,1);
   const poster=canvas&&document.querySelector('.feature-poster');
   const layer=canvas&&surface();
+  const shifts=market?[marketShifts(0),marketShifts(1),null,marketShifts(3)]:null;
   const projection=market&&surface();
   const sphere=market&&marketSphere(projection,camera);
   const screen=sphere&&canvas.getContext('2d',{alpha:false});
@@ -182,6 +301,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   }
   const shirts=['#f9e8bb','#cd4c40','#397a9c','#efae38','#348782','#73518a','#e38378'];
   const complexions=['#e7a36d','#b97655','#efba87','#d78e62'];
+  const gripX=15.4,gripY=-39;
+  const marketBob=pace=>1.1*(1-cos(2*pace));
   const playerSkin='#edac75';
 
   // The two sides of a joint overlap under one continuous contour.
@@ -197,14 +318,38 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     taper(skin,ex,ey,hx,hy,2*w,1.38*w);
     oval(hx,hy,2.48*w,1.98*w,skin,Math.atan2(hy-ey,hx-ex));
   }
-  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,jumpHeight=0,rest=0,load=0) {
+  function person(x,y,k,i,pace,action='walk',dir=1,strideLength=72,jumpHeight=0,rest=0,load=0,pose=null) {
     const child=!market, run=action==='run', skip=action==='skip';
     const step=skip?0:sin(pace);
     const lift=Math.max(0,sin(pace));
-    const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*jumpHeight-load:
+    const jump=market?(action==='vendor'?0:marketBob(pace)):skip?lift*jumpHeight-load:
       run?-1.2-1.55*cos(2*pace-2.26):.65-.85*cos(2*pace-.5);
     const skin=complexions[i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
+    const waist=child?-24:-31, shoulder=waist-(child?16:21);
+    if(pose){
+      // Only the rigid art is cached. Arms, planted shoes, gaze and the
+      // lean toward the ledge are solved at this exact instant.
+      const key=action+i;
+      const upper=sprite(key+'body',48,56,()=>{
+        c.scale(2,2);c.translate(12,56);shirt(0);
+      });
+      const front=Math.abs(dir)<.58;
+      const face=sprite(key+(pose.back?'back':front?'front':'profile'),64,64,()=>{
+        c.scale(2,2);
+        if(pose.back){
+          oval(16,16,9,10,hair);oval(16,20,7,6,hair);
+          if(i%4===1)oval(16,24,4,7,hair);
+        }else head(16,24,front);
+      });
+      const dx=pose.lean;
+      c.save();c.translate(x,y);c.scale(k,k);
+      path(skin,5,dx,shoulder+3,dx,shoulder-6);
+      c.save();c.translate(0,waist);c.transform(1,0,-dx/21,1,0,0);
+      c.drawImage(upper,-12,-25,24,28);c.restore();
+      c.translate(dx,shoulder);c.scale(dir<0?-1:1,1);c.rotate(pose.tilt);
+      c.drawImage(face,-16,-24,32,32);c.restore();return;
+    }
     c.save();c.translate(x,y);c.scale(dir*k,k);
     // Keep the shadow on the court. The airborne shoes lose contact,
     // while the shadow spreads and softens beneath them.
@@ -212,7 +357,6 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     oval(0,0,market?16:skip?13+4*lift:21,3,market?'#130e22aa':'#45374755');
     if(skip)c.restore();
     c.translate(0,-jump);
-    const waist=child?-24:-31, shoulder=waist-(child?16:21);
     function rope(){
       const wrist=waist+1+2*sin(pace);
       // Solve the cubic midpoint relative to the shoes, not the rising waist.
@@ -318,7 +462,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         if(s===1){
           if(action==='umbrella'){
             // Fixed grip, bent elbow below it. Draw the sleeve only to mid-arm.
-            sleeve(lean+2+.4*twist,shoulder+2,4+twist,-36,12,-39);
+            sleeve(lean+2+.4*twist,shoulder+2,5+.55*twist,-38,gripX,gripY);
           }else swingArm(s);
         }
         continue;
@@ -342,6 +486,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       c.save();c.translate(lean,shoulder);
       c.rotate(run?.046*sin(2*pace-.8):skip?.028*sin(pace-.65):0);
       c.drawImage(face,-16,-24,32,32);c.restore();
+    }else if(sphere&&k>1.5&&i%4!==1){
+      // Share rigid profiles with the queue. Ponytails still swing freely.
+      const face=sprite('guest'+i+'profile',64,64,()=>{
+        c.scale(2,2);head(16,24);
+      });
+      c.drawImage(face,lean-16,shoulder-24,32,32);
     }else head(lean,shoulder);
     if(skip&&cos(pace)>=0)rope();
     c.restore();
@@ -373,11 +523,11 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
           path('#fffedd8a',1.5,-5,shoulder+11,6,shoulder+11);
         }
       }
-      if(market&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
+      if(market&&action!=='vendor'&&i%3===0){box(-10,shoulder+4,12,16,'#321e31');box(-8,shoulder+6,8,5,'#9c5a45');}
     }
-    function head(lean,shoulder){
+    function head(lean,shoulder,front=false){
       const cy=shoulder-8;
-      if(skip){
+      if(skip||front){
         // Both handles face the camera, so keep the face over the chest.
         oval(lean,cy-2,9,9,hair);
         for(const s of [-1,1])oval(lean+s*7.1,cy+2,1.7,2,skin);
@@ -898,8 +1048,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       for(let j=-1;j<=1;j++){
         glow(x+59*j,196,45,'#ffda6288');oval(x+59*j,196,5,7,'#fff8d7');
       }
-      person(x+(side<0?19:-12),290,1.12,4+sector*2+(side>0?1:0),0,'vendor',side<0?1:-1);
-      box(x-89,276,178,71,'#912e2b');box(x-90,270,180,10,'#ffe5a1');
+
+      box(x-89,286,178,61,'#912e2b');box(x-90,280,180,10,'#ffe5a1');
       // Order slips, bowl stacks and separate condiment bottles.
       const rack=x+side*38;
       for(let i=0;i<4;i++){
@@ -907,13 +1057,16 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         box(px,190,9,15+i%2*4,i%2?'#ffebbd':'#fff8e0');
         box(px+2,193,5,2,'#be4942');box(px+3,198,2,5,'#44313a');
       }
+      box(x+side*27-12,251,24,10,'#865039');
       for(let j=0;j<5;j++){
-        const px=x-side*61;
-        oval(px,241-j*3,12,4,'#a7593c');oval(px,239-j*3,12,3,'#ffeac6');
+        const px=x+side*27;
+        oval(px,250-j*3,12,4,'#a7593c');oval(px,248-j*3,12,3,'#ffeac6');
       }
-      for(let j=0;j<13;j++)box(x-83+j*13,283,9,59,'#3f18338c');
+      for(let j=0;j<13;j++)box(x-83+j*13,293,9,49,'#3f18338c');
       text([['手工現做','現點現炸'],['炭火直烤','鮮蟹熬煮'],[],['古早味','手作芋圓']][sector][side<0?0:1],x,320,21,'#ffd991');
+      c.save();c.translate(0,10);
       for(let j=-1;j<=1;j++){
+        if(j===-side)continue;
         const px=x+j*51;
         box(px-23,253,46,16,'#787685');oval(px,253,23,6,'#e3e2cf');
         const cold=sector===3,soup=sector===0?side<0:side>0;
@@ -939,7 +1092,13 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         }
         box(px-19,258,38,2,'#dfece8');box(px-16,261,6,7,'#ffffff56');
       }
-      for(const j of [-1,1])box(x+j*83,183,4,91,'#5b3041');
+      c.restore();
+      const pick=x-side*34,menu=x-side*51;
+      box(pick-13,279,26,7,'#794035');box(pick-13,278,26,3,'#ffe7ab');
+      box(menu-19,205,38,34,'#943536');box(menu-17,207,34,30,'#fff2bd');
+      text(sector===1&&side>0?'鮮煮':['招牌','現烤','','手作'][sector],menu,219,10,'#702638');
+      text('$'+[[60,70],[100,80],[],[50,55]][sector][side<0?0:1],menu,233,13,'#b43837');
+      for(const j of [-1,1])box(x+j*83,183,4,101,'#5b3041');
       box(x+side*75-19,94,38,127,'#ffcb53');box(x+side*75-16,97,32,121,'#a6282c');
       [...['泡泡冰','天婦羅','海鮮粥','炸花枝','黑輪攤','鹽酥雞','粉圓冰','紅豆湯'][sector*2+(side>0?1:0)]].forEach((ch,j)=>text(ch,x+side*75,129+j*37,26,'#fff3ac'));
       c.restore();
@@ -1007,52 +1166,240 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     return sprites.get(id);
   }
-  function tendPot(x,side){
-    const soup=sector===0?side<0:side>0;
-    const dir=-side,id=4+sector*2+(side>0?1:0);
-    const sx=x+dir*(side<0?13.4:6.4),sy=234;
-    const service=(t+id*1.16)%(83+id);
-    const starts=[0,6+sector,19+side,25+sector*2,42,55+side,62+sector,75];
-    const order=starts.findLastIndex(at=>service>=at);
-    const phase=(service-starts[order])*(.87+.07*((order+id)%5));
-    // Alternate a short stir, checking a portion and a full turn.
-    const check=(order+id)%3===1;
-    const arc=PI*Math.min(1,phase/(check?2.38:3.42));
-    const lift=sin(arc)**4*(check?.18:1);
-    const stir=sin(arc*(check?4:2))*sin(arc)*(check?.7:1);
-    const tx=x+dir*7*stir,ty=251-12*lift;
-    const hx=tx+dir*(10+2*lift),hy=ty-14;
-    const skin=complexions[id%4];
-    const dx=hx-sx,dy=hy-sy;
-    const z2=dx*dx+dy*dy+100;
-    const h=Math.sqrt(Math.max(0,144-.25*z2)/(z2*(dx*dx+100)));
-    const ex=sx+dx*.5-dx*dy*h,ey=sy+dy*.5+(dx*dx+100)*h;
-    forearm(skin,ex,ey,hx,hy,1.16);
-    taper(shirts[id%7],sx,sy,ex,ey,3.9,3.1);
-    if(sector===0&&!soup){
-      c.save();c.translate(tx,ty-3);c.rotate(.23+lift*1.27);
-      oval(0,0,6,10,'#ee9a36');path('#fff0ba',3,-2,4,1,-5);
-      oval(0,0,2,2,'#af3f2c');oval(-1,3,2,2,'#639649');c.restore();
-      for(const k of [-1,1])path('#dbe3e1',1.6,hx,hy,tx+5*k,ty-3);
-    }else{
-      path('#eee5d4',2.1,hx+dir*3,hy-4,tx,ty);
-      oval(tx,ty,5,2.8,'#b5babb');
-      oval(tx,ty-1,4,1.7,sector===3?'#ead291':soup?'#b87343':'#492833');
-      if(lift>.36&&phase>1.71&&soup)oval(tx,ty+3+(phase-1.71)*8,1,1.7,'#ffc561');
+  function rainshade(i,x,y,k,dir,pace){
+    // Canvas coordinates follow the same shoulder bob and wrist as person().
+    const kind=i%3,skin=complexions[i%4];
+    const canopy=sprite('shade'+kind,300,132,()=>{
+      c.scale(3,3);c.translate(50,71);
+      const [dark,shade,light,trim]=[
+        ['#16233d','#206074','#69c5bd','#b8efe2'],
+        ['#451c3c','#a73750','#ef7971','#ffcca1'],
+        ['#352a50','#574879','#a097db','#ffd688']
+      ][kind];
+      // Underside, ferrule and the struts sit behind the scalloped front.
+      c.beginPath();c.moveTo(-45,-39);
+      c.bezierCurveTo(-30,-47,30,-47,45,-39);
+      c.bezierCurveTo(23,-42,-23,-42,-45,-39);c.fillStyle=dark;c.fill();
+      const panels=[[-45,-39],[-35,-36],[-13,-34],[12,-34],[35,-36],[45,-39]];
+      for(let j=0;j<5;j++){
+        const [a,b]=panels[j],[u,v]=panels[j+1];
+        const g=ramp(-60,-33,j%2?light:trim,j%2?shade:light,j%2?dark:shade);
+        c.beginPath();c.moveTo(0,-60);
+        c.bezierCurveTo(a*.56,-59,a*.91,-50,a,b);
+        c.quadraticCurveTo((a+u)*.5,(b+v)*.5-5,u,v);
+        c.bezierCurveTo(u*.91,-50,u*.56,-59,0,-60);
+        c.fillStyle=g;c.fill();
+        c.strokeStyle=dark;c.lineWidth=.58;c.stroke();
+        c.beginPath();c.moveTo(a,b);
+        c.quadraticCurveTo((a+u)*.5,(b+v)*.5-5,u,v);
+        c.strokeStyle=trim;c.lineWidth=.69;c.stroke();
+      }
+      path(dark,1.7,0,-59,0,-63);oval(0,-60,3,1.5,shade);
+      path(trim,1,-29,-51,-21,-55,-11,-57);
+      for(let j=0;j<19;j++){
+        const x=35*sin(j*77),y=-52+6*cos(j*8)+.006*x*x;
+        oval(x,y,.75,.38,'#fff9e0a8',x*.016);
+      }
+    });
+    c.save();c.translate(x+dir*gripX*k,y+(gripY-marketBob(pace))*k);
+    c.scale(dir*k,k);
+    c.rotate(-.087+.016*sin(pace-.4)+.027*sin(t*.87+i));
+    path('#211d30',2.2,0,5,0,-51);
+    path('#c0b3a1',.88,.32,1,.32,-47);
+    for(const side of [-1,1])path('#302c3d',1,0,-32,side*18,-46);
+    box(-1.6,-34,3.2,3,'#e2b77e');
+    c.drawImage(canopy,-50,-77,100,44);
+    // Occasional runoff from the outside tips after the shower. Keep
+    // drops well outside the face, even at the steepest tilt.
+    for(const end of [-1,1]){
+      const drip=(t*(.42+.021*i)+end*.31+i*.71)%1;
+      if(drip>0&&drip<.21){
+        const y=drip*drip*435;
+        oval(end*45-y*.12,-45+y,.73,.7+drip*6,'#c3eaf5bb',.12);
+      }
     }
-    oval(hx,hy,3,2.6,skin);
+    c.beginPath();c.moveTo(0,-4);c.lineTo(0,5);c.bezierCurveTo(0,11,7,11,7,5);
+    c.lineWidth=2.4;c.strokeStyle='#462e34';c.stroke();
+    path('#edac62',.95,0,4,.2,6,1,8,3,8.6);
+    oval(-.5,0,2.65,2.4,skin);
+    path('#fff0d37a',.78,-1.9,-1,1.2,-1);
+    path('#702e2866',.7,-1,.65,1.5,.65);
+    c.restore();
+  }
+  // The two hands solve towards one shared point instead of playing two
+  // independent reach animations. Bend the elbow down, including in profile.
+  function counterArm(id,sx,sy,[hx,hy],k){
+    const dx=hx-sx,dy=hy-sy,depth=5*k;
+    const r=dx*dx+depth*depth,z=r+dy*dy;
+    const bend=Math.sqrt(Math.max(0,((12.6*k)**2-.25*z)/(z*r)));
+    const ex=sx+dx*.5-dx*dy*bend,ey=sy+dy*.5+r*bend;
+    const skin=complexions[id%4];
+    path(skin,4.2*k,sx,sy,ex,ey,hx,hy);
+    oval(hx,hy,2.56*k,2.03*k,skin,Math.atan2(hy-ey,hx-ex));
+    path(shirts[id%7],7*k,sx,sy,sx+.59*(ex-sx),sy+.59*(ey-sy));
+  }
+  function portion(side,[x,y],k){
+    const dish=sprite('portion'+sector+':'+side,84,72,()=>{
+      c.scale(3,3);c.translate(14,19);
+      if(sector===0&&side>0){
+        oval(0,-6,10,5,'#b24d2c',-.15);oval(-.5,-7,9,4,'#ffa743',-.15);
+        path('#fbeca7',2.8,-7,-6,0,-7,6,-9);
+        for(let j=-1;j<=1;j++)oval(4*j,-7-j,1.8,1.6,j?'#577c35':'#bb4433');
+        path('#ffe7bf',0,-10,-5,9,-5,7,0,-7,0);
+      }else if(sector===1&&side<0){
+        for(const a of [-1,1]){
+          path('#f3d290',1.3,a*3,-1,a*5,-16);
+          for(let j=0;j<4;j++)oval(a*(3+j*.4),-5-2.8*j,3.6-j*.43,1.72,j%2?'#ffc285':'#d76043',-.17*a);
+        }
+        path('#f9deb0',0,-8,-7,8,-7,5,0,-5,0);
+      }else{
+        path('#fff7d7',0,-9,-8,9,-8,6,0,-6,0);
+        oval(0,-8,9,2.9,'#ffe8ae');oval(0,-8,7.8,2,sector===3?'#f8d188':'#a15834');
+        path('#c94b3e',1.4,-7,-4,0,-3,7,-4);
+        path('#efeee1',1.5,4,-8,8,-15);
+        for(let j=-1;j<=1;j++)oval(4*j,-9-j%2,2.6,sector===3?2.7:1.3,
+          sector===3?(side<0?'#edbe79':['#985079','#fff9c3','#dd883c'][j+1]):j?'#ffdc91':'#65944c');
+      }
+      path('#42203455',1.4,-5,0,5,0);
+    });
+    c.drawImage(dish,x-14*k,y-19*k,28*k,24*k);
+  }
+  function customer(a,side){
+    const {x,y,foot,hip,shoulder,scale:k,facing,lean,swing,hand,cx,s}=a;
+    const id=a.v.id;
+    c.save();
+    if(a.stride>=8){
+      // They enter from the side street behind the stall, round the end
+      // post in the clear and only then cross in front of the counter.
+      c.beginPath();c.rect(89,176,106,200);c.clip();
+    }
+    oval(x,y,16*k,3.1*k,'#1b10269c');
+    for(const j of [-1,1]){
+      const p=foot(j),sx=x+2*j*k,dx=p.x-sx,dy=p.y-3*k-hip;
+      const bend=Math.sqrt(Math.max(0,(15.27*k)**2/(dx*dx+dy*dy)-.25))*facing;
+      const kx=sx+dx*.5+dy*bend,ky=hip+dy*.5-dx*bend;
+      const leg=j<0?'#201b30':id%2?'#45405a':'#344260';
+      path(leg,5.3*k,sx,hip,kx,ky,p.x,p.y-3*k);
+      path(leg,6.6*k,sx,hip,sx+.8*(kx-sx),hip+.8*(ky-hip));
+      path(id%3?'#713f3a':'#d39875',3.6*k,p.x-1.5*k*facing-2*k*(1-Math.abs(facing)),p.y-2*k,p.x+3.8*k*facing+2*k*(1-Math.abs(facing)),p.y-2*k);
+      path('#f1cca4',1.15*k,p.x-2*k*facing,p.y-.6*k,p.x+4.8*k*facing,p.y-.6*k);
+    }
+    const bowl=sector===0?side<0:sector===1?side>0:true;
+    const supportMeal=bowl?a.carry:0;
+    const other=[(x+(7*swing+3*facing)*k)*(1-supportMeal)+(a.meal[0]+4*k*facing)*supportMeal,
+      (hip-k)*(1-supportMeal)+(a.meal[1]-.5*k)*supportMeal];
+    counterArm(id,x+(lean-2*facing)*k,shoulder,other,k);
+    // Look up at the menu, then down as the portion comes off the shelf.
+    const tilt=-.26*(1-marketEase((s-6.3)/2))*marketEase((5-a.stride)/4)
+      +.14*a.point+.17*a.carry+.055*sin(2*s)+.16*marketEase((s-8.05)/.41)*(1-marketEase((s-8.46)/.42));
+    const back=a.s===10&&a.stride>6&&a.stride<10;
+    function carryMeal(){
+      if(a.food&&a.reach>.99){
+        portion(side,a.meal,1+(k/1.38-1)*a.carry);
+        if(supportMeal>.95)oval(other[0],other[1],2.45*k,1.58*k,complexions[id%4]);
+      }
+      counterArm(id,cx,shoulder,hand,k);
+    }
+    if(back)carryMeal();
+    person(x,hip+31*k,k,id,0,'guest',facing,72,0,0,0,{lean,tilt,back:a.s===10&&a.stride>7.18&&a.stride<8.82});
+    if(!back)carryMeal();
+    if(a.point>0)path(complexions[id%4],2.4,hand[0],hand[1],hand[0]+a.point,hand[1]-4.5*a.point);
+    c.restore();
+  }
+  function counter(center,side,a){
+    const id=4+sector*2+(side>0?1:0),hot=sector!==3;
+    const grill=sector===0?side>0:sector===1&&side<0;
+    const nod=a?.nod||0,cook=a?.cook||0,give=a?.give||0;
+    const busy=nod+give+cook+(a?.take||0);
+    const phase=t*(.68+.023*id)+id*1.61;
+    const check=marketEase((sin(phase)-.28)/.72);
+    const lean=1+2.4*give-1.7*cook+.58*sin(phase);
+    const dip=nod*2.6+give*5+cook;
+    c.save();c.beginPath();c.rect(-16,195,56,84);c.clip();
+    box(12,268,17,11,'#29263b');
+    person(19,311+dip,1.25,id,0,'vendor',1,72,0,0,0,{lean,tilt:.24*nod+.17*cook+.12*give+.095*check});
+    c.restore();
+    // The work hand dips the utensil into the correct pan. A real order
+    // triggers a bigger movement than the occasional check between sales.
+    const stir=cook*sin((a?.s||0)*5.2)+check*sin(phase*4.2)*(1-marketClamp(busy));
+    const lift=cook*sin((a?.s||0)*3.4)**2+check*.45*(1-marketClamp(busy));
+    const tx=-4+6.1*stir,ty=262-10*lift;
+    const hx=tx+6,hy=ty-11;
+    counterArm(id,13+lean,247+dip,[hx,hy],1.25);
+    if(grill){
+      for(const j of [-1,1])path('#e1ebdd',1.6,hx,hy,tx+4*j,ty-2);
+      oval(tx,ty-2,4.4,5.8,sector?'#e07539':'#f6a73c',.27);
+      path('#f7d599',1.4,tx-2,ty,tx+2,ty-4);
+    }else{
+      path('#e9e1d7',2.1,hx+3,hy-4,tx,ty);
+      oval(tx,ty,5.2,2.8,'#afb8c2');oval(tx,ty-1,4,1.6,hot?'#b46736':'#efd5a2');
+    }
+    oval(hx,hy,3,2.6,complexions[id%4]);
+    if(a?.food&&a.reach<=.99){
+      c.save();c.beginPath();
+      c.moveTo(-12,194);c.lineTo(53,194);c.lineTo(53,285);
+      c.lineTo(23,285);c.lineTo(23,261);c.lineTo(-12,256);c.clip();
+      portion(side,a.meal,1);c.restore();
+    }
+    c.save();c.beginPath();c.rect(-15,194,69,66);c.rect(23,260,31,23);c.clip();
+    counterArm(id,23+lean,247+dip,a?.vendor||[27,265],1.25);
+    c.restore();
+    if(a&&(!sphere||!behind(ox+center-side*a.x,36)))customer(a,side);
+    if(a?.coin){
+      const [u,v]=a.change;
+      oval(u,v,3.35,3.45,'#9b4f26');oval(u,v-.35,2.96,3.1,'#ffd451');
+      path('#fff9cc',1.27,u-1.7,v,u-1.2,v-1.5,u+.4,v-2);
+    }
   }
   function marketLife(start=0){
     if(sector===2){fishingBoat();return}
     plane(1);
+    // Enumerate only visible walkers on an unbounded street. Their identity
+    // and step phase never wrap at a viewport edge.
+    function lane(left,right,gap,speed,y,size,dir,offset){
+      const scroll=t*speed;
+      const spread=size>1.5?.55:size>1?.82:1;
+      const margin=size>1.5?185:100; // include the tilted canopy and stride variation
+      const start=Math.floor((left-dir*scroll-margin)/gap);
+      for(let n=start;n*gap+dir*scroll<right+margin;n++){
+        const count=sphere&&size>1?Math.round(2048/gap):101;
+        const i=((n+offset)%count+count)%count;
+        const k=size*(1+.064*sin(i*7));
+        const umbrella=size>1.5&&(i%11===1||i%11===5||i%11===9);
+        // People bunch into pairs and leave bigger gaps after them.
+        // Both the gait and position use this same unwrapped distance.
+        const d=scroll+gap*spread*(.14*sin(i*13+t*(.41+.04*(i%5)))
+          +.16*cos(i*3)+.076*sin(t*.19-i*1.7));
+        const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
+        if(sphere){
+          // Cached people cannot extend beyond their half-cell. The two
+          // distant lanes are also masked by the fixed alley opening.
+          const reach=(umbrella?65:poseWidth/2)*k+2;
+          if(behind(ox+x,reach)||size<1&&(x+reach<177||x-reach>383))continue;
+        }
+        const stride=33+5*cos(i*5);
+        const pace=((d/(stride*k)+i*.37)%1+1)*tau;
+        walker(x,ground,k,i,pace,umbrella,dir,stride);
+        if(umbrella)rainshade(i,x,ground,k,dir,pace);
+      }
+    }
+    c.save();c.beginPath();c.rect(177-11*yaw+34*Math.max(0,-yaw),174,206-34*Math.abs(yaw),165);c.clip();
+    plane(.52);
+    lane(181,379,42,17,268,.55,-1,7);
+    lane(181,379,53,21,295,.76,1,18);
+    c.restore();
+    plane(1);
     for(const side of [-1,1]){
       const center=side<0?88:472;
+      if(sphere&&behind(ox+center-50*side,135))continue;
       c.save();
       c.translate(center,260);
       c.transform(1+.12*side*yaw,-.07*yaw,0,1+.07*side*yaw,0,0);
       c.translate(-center,-260);
-      if(!sphere||!behind(ox+center,48))tendPot(center,side);
-      if(sector!==3)for(const x of [center-51,center+51]){
+      c.save();c.translate(center,0);c.scale(-side,1);
+      counter(center,side,serviceAt(shifts[sector],side>0?1:0,t));
+      c.restore();
+      if(sector!==3)for(const x of [center,center+51*side]){
         if(sphere&&behind(ox+x,24))continue;
         const j=Math.floor((t*.52%1)*32);
         const puff=sprite('steam'+x+':'+j,48,90,()=>{
@@ -1061,73 +1408,24 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
             oval(24+9*sin(6*a+x),70-51*a,3+7*a,8+6*a,'rgba(255,244,202,'+(.19*(1-a))+')',sin(a*7)*.44);
           }
         });
-        c.drawImage(puff,x-24,179);
+        c.drawImage(puff,x-24,189);
       }
       c.restore();
     }
     plane(1);
-    // Enumerate only visible walkers on an unbounded street. Their identity
-    // and step phase never wrap at a viewport edge.
-    function lane(left,right,gap,speed,y,size,dir,offset){
-      const scroll=t*speed;
-      const margin=size>1.5?185:100; // include the tilted canopy and stride variation
-      const start=Math.floor((left-dir*scroll-margin)/gap);
-      for(let n=start;n*gap+dir*scroll<right+margin;n++){
-        const count=sphere&&size>1?Math.round(2048/gap):101;
-        const i=((n+offset)%count+count)%count;
-        const k=size*(1+.064*sin(i*7));
-        // People bunch into pairs and leave bigger gaps after them.
-        // Both the gait and position use this same unwrapped distance.
-        const d=scroll+gap*(.14*sin(i*13+t*(.41+.04*(i%5)))
-          +.16*cos(i*3)+.076*sin(t*.19-i*1.7));
-        const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
-        if(sphere){
-          // Cached people cannot extend beyond their half-cell. The two
-          // distant lanes are also masked by the fixed alley opening.
-          const reach=size>1.5?150:poseWidth*k/2+2;
-          if(behind(ox+x,reach)||size<1&&(x+reach<177||x-reach>383))continue;
-        }
-        const stride=33+5*cos(i*5);
-        const pace=((d/(stride*k)+i*.37)%1+1)*tau;
-        const umbrella=size>1.5&&i%2===0;
-        walker(x,ground,k,i,pace,umbrella,dir,stride);
-        if(umbrella){
-          c.save();
-          c.translate(x+dir*12*k,ground-(39+1.1*(1-cos(2*pace)))*k);
-          c.rotate(.04*sin(pace)+.09);
-          const canopy=sprite('umbrella'+i%4,232,184,()=>{
-            c.scale(2,2);c.translate(58,85);
-            path('#edbf94',2,0,4,0,-67);
-            oval(0,-67,57,17,i%4?'#903359':'#2e6c87');
-            for(let j=-2;j<=2;j++)oval(j*21,-59,11,6,i%4?'#bf5472':'#5099ad');
-            path('#fff4dcaa',2,-49,-74,-20,-82,7,-83);
-          });
-          c.drawImage(canopy,-58,-85,116,92);
-          // Fingers wrap over the shaft, not behind it.
-          path(complexions[i%4],1.6,-1.7,-1,1.2,-1);
-          path(complexions[i%4],1.2,-1.6,.65,1.1,.65);
-          c.restore();
-        }
-      }
-    }
-    c.save();c.beginPath();c.rect(177-11*yaw+34*Math.max(0,-yaw),174,206-34*Math.abs(yaw),165);c.clip();
-    plane(.52);
-    lane(181,379,42,17,268,.55,-1,7);
-    lane(181,379,53,21,295,.76,1,18);
-    c.restore();
     if(sphere){
       if(sector===3){
         ox=-start;plane(1);
-        lane(0,2048,2048/19,38,359,1.28,1,11);
-        lane(0,2048,2048/12,54,426,1.64,-1,5);
+        lane(0,2048,2048/13,38,386,1.3,1,11);
+        lane(0,2048,2048/11,54,440,1.64,-1,5);
       }
       return;
     }
     const left=-ox/scale-300,right=(canvas.width-ox)/scale+300;
     plane(1.18);
-    lane(left,right,107,38,359,1.28,1,11);
+    lane(left,right,158,38,386,1.3,1,11);
     plane(2.12);
-    lane(left,right,176,54,426,1.64,-1,5);
+    lane(left,right,186,54,440,1.64,-1,5);
   }
 
   function buildSphere(){
@@ -1334,7 +1632,11 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         slowFrames=Math.max(0,slowFrames+(dt>42?1:-1));
         if(slowFrames>=9){reduced=true;resize()}
       }
-      if(!canvas.outOfView)paint(true);
+      if(!canvas.outOfView){
+        paint(true);
+        if(market&&dt>0)marketContacts(shifts,t,Math.min(90,dt)/1000,
+          detail=>document.dispatchEvent(new CustomEvent('market-contact',{detail})));
+      }
     }else if(dirty)paint();
     frame=requestAnimationFrame(tick);
   }
