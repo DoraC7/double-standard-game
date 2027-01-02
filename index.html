@@ -34,7 +34,7 @@ const lobbyLaunch = (() => {
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
   const ring = './lobby-ring.js?v=28', taiwan = './lobby-taiwan.js?v=40';
-  const modules = world>=14 ? ['./lobby-stage.js?v=25','./lobby-'+scene+'.js?v='+({matrix:8,smangus:12,buffet:23,f1:21,mart:25,alishan:18,ktv:16}[scene])] : new Map([
+  const modules = world>=14 ? ['./lobby-stage.js?v=25','./lobby-'+scene+'.js?v='+({matrix:8,smangus:12,buffet:23,f1:21,mart:26,alishan:19,ktv:16}[scene])] : new Map([
     ['coast', ['./lobby-coast.js?v=15', taiwan]],
     ['hackathon', ['./lobby-hackathon.js?v=22', './lobby-taiwan.js?v=40']],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
@@ -109,8 +109,8 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=25">
-<script src="lobby-world.js?v=219" defer></script>
-<script src="lobby-ambient.js?v=38" defer></script>
+<script src="lobby-world.js?v=220" defer></script>
+<script src="lobby-ambient.js?v=39" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <a class="catalog-skip" href="#catalog-heading">跳到遊戲搜尋</a>

@@ -1,37 +1,67 @@
 export const sky='#354378',floor='#112a34',accent='#ffda89',pad=2;
-// One timetable for the engine, wheels, vapour, passengers and sound.
-// A through service keeps its entry speed across the station boundary.
-const stops=[11,0,7,3,0,15],runs=[33,38,36,30,34,39],rampTime=6;
+const {sin,cos,PI}=Math;
+// A station between two wooded cuttings, not a train circling the viewer.
+// hold is the working stop (passenger exchange or a service halt). The
+// dispatcher keeps the consist at rest for clearance before the whistle.
+const roster=[
+  {number:28,kind:'客車',alight:0,hold:11,clear:5,cruise:54,away:78},
+  {number:31,kind:'客車',alight:1,hold:7,clear:7,cruise:49,away:129},
+  {number:36,kind:'工務',hold:16,clear:0,cruise:56,away:97},
+  {number:26,kind:'客車',alight:2,hold:15,clear:6,cruise:51,away:148},
+  {number:33,kind:'回送',hold:0,clear:0,cruise:59,away:113},
+  {number:30,kind:'補給',hold:19,clear:0,cruise:47,away:89}
+];
+const origin=606,track=2560,west=2380,east=1190;
+// Only compress distance once the rear coupler and even the next headlight
+// are occluded. All visible wheels run at actual track speed.
+const out=east+730-origin,returnMark=west-160-origin;
 let period=0;
-const services=stops.map((hold,i)=>{
-  const start=period,run=runs[i];
-  const entry=hold?0:76,exit=stops[(i+1)%stops.length]?0:76;
-  const cruise=(2560-rampTime*(entry+exit)/2)/(run-rampTime);
-  period+=hold+run;
-  return {start,hold,run,entry,exit,cruise};
+const services=roster.map((job,i)=>{
+  const {hold,clear,cruise,away}=job,dwell=hold+clear,start=period;
+  const next=roster[(i+1)%roster.length],exit=next.hold?0:48;
+  const legs=[];
+  let time=dwell,x=0,v=hold?0:48;
+  function leg(dt,speed=v){
+    const a=(speed-v)/dt;
+    legs.push({time,x,v,a});
+    time+=dt;x+=dt*(speed+v)/2;v=speed;
+  }
+  const until=mark=>leg((mark-x)/v);
+  leg(7,cruise);
+  until(out);
+  // Two four-second velocity ramps and the intervening hidden run.
+  const slow=(returnMark-out-4*cruise)/(away-4);
+  leg(4,slow);leg(away-8);leg(4,cruise);
+  until(track-3.5*(cruise+exit));leg(7,exit);
+  period+=time;
+  return {...job,i,start,dwell,legs,duration:time};
 });
 export function trainAt(t){
   const cycle=Math.floor(t/period),clock=t-cycle*period;
-  const i=Math.max(0,services.findLastIndex(s=>s.start<=clock));
-  const {start,hold,run,entry,exit,cruise}=services[i],elapsed=clock-start;
-  const dt=Math.max(0,elapsed-hold),a=Math.max(0,rampTime-dt),b=Math.max(0,rampTime+dt-run);
-  const distance=cruise*dt+(entry-cruise)*(rampTime*rampTime-a*a)/(2*rampTime)
-    +(exit-cruise)*b*b/(2*rampTime);
-  const speed=cruise+(entry-cruise)*a/rampTime+(exit-cruise)*b/rampTime;
-  return {x:606+2560*(cycle*services.length+i)+distance,speed,i,elapsed,hold};
+  const job=services.findLast(s=>s.start<=clock)??services[0];
+  const {start,dwell,i,hold,legs,kind,duration}=job,elapsed=clock-start;
+  const leg=legs.findLast(l=>l.time<=elapsed);
+  const dt=leg?elapsed-leg.time:0;
+  const distance=leg?leg.x+dt*(leg.v+.5*leg.a*dt):0;
+  const speed=leg?leg.v+leg.a*dt:0;
+  const incoming=distance>=(out+returnMark)/2;
+  const unit=roster[(i+Number(incoming))%roster.length];
+  const x=origin+track*(cycle*services.length+i)+distance;
+  return {x,speed,i,elapsed,hold,dwell,kind,unit,incoming,remaining:duration-elapsed,
+    visible:distance<out||distance>returnMark,level:smooth((out-distance)/365)+smooth((distance-returnMark)/420)};
 }
 // The passenger car is 202 units behind the engine. Its vestibule, the
 // fold-out steps and the passenger path share one doorway at the stop.
-const vestibule=606-202-77;
+const vestibule=origin-202-77;
 const smooth=v=>{const f=Math.max(0,Math.min(1,v));return f*f*(3-2*f)};
 const closeBefore=2.65;
 function threshold(n){
   if(n<=7)return [213+16*n,409-17*smooth(n/7)];
   if(n<=10)return [325+(n-7)*2/3,392-15*(n-7)];
-  return [327-19*(n-10),347];
+  return [vestibule+15*(n-10),347];
 }
-export function platformAt({hold,elapsed,i}){
-  if(hold<7||elapsed>=hold)return {open:0};
+export function platformAt({hold,elapsed,i,kind}){
+  if(kind!=='客車'||hold<7||elapsed>=hold)return {open:0};
   const close=hold-closeBefore;
   const open=smooth((elapsed-.29)/.78)-smooth((elapsed-close)/.78);
   // Passengers leaving the train have priority. On a short halt the
@@ -43,7 +73,10 @@ export function platformAt({hold,elapsed,i}){
   if(u<0||u>=1||(!exit&&hold===7))return {open};
   const ramp=.1;
   const travel=(u<ramp?u*u/(2*ramp):u>1-ramp?1-ramp-(1-u)**2/(2*ramp):u-ramp/2)/(1-ramp);
-  const n=12*(exit?1-travel:travel),step=Math.round(n);
+  return {open,guest:traveller(12*(exit?1-travel:travel),exit,i)};
+}
+function traveller(n,exit,i){
+  const step=Math.round(n);
   const phase=step===0?n*2:step===12?1+2*(n-12):n-step+.5;
   const [x,y]=threshold(n),k=.44+.22*(y-347)/62;
   const dir=exit?-1:1;
@@ -56,8 +89,18 @@ export function platformAt({hold,elapsed,i}){
     return {x:px+side*3,y:py-6*lift,swing,lift};
   });
   const turn=smooth((n-6.1)/1.22)-smooth((n-10)/1.1);
-  return {open,guest:{x,y,k,n,feet,dir,turn,exit,id:exit?i===2?1:2:0,
-    swing:-sin(PI*n),bob:sin(PI*phase)**2}};
+  return {x,y,k,n,feet,dir,turn,exit,id:exit?roster[i].alight:0,
+    swing:-sin(PI*n),bob:sin(PI*phase)**2};
+}
+// The seat beside the entrance belongs to the actual person crossing
+// the threshold, not a second passenger painted into the car texture.
+const seated=[traveller(12,false,0),traveller(12,true,1),traveller(12,true,3)];
+export function windowSeat(train,stop){
+  if(train.unit.kind!=='客車'||stop.guest)return null;
+  const id=train.unit.alight;
+  if(train.incoming||train.elapsed<1.14)return id?seated[id]:null;
+  if((!id&&train.elapsed>=1.45)||(id===2&&train.elapsed>=6.85))return seated[0];
+  return null;
 }
 function passenger(a,g,t){
   const {at,box,path,oval,ctx}=a;
@@ -65,10 +108,14 @@ function passenger(a,g,t){
   const shirt=['#4c899c','#c97143','#9a5368'][id],skin=['#f5bd85','#d79162','#e4a879'][id];
   const c=ctx();
   c.save();
-  if(n>10){c.beginPath();c.rect(vestibule-15,276,30,82);c.clip()}
-  const facing=g.dir*(1-turn)*(n>10?-1:1);
+  if(n>10){
+    c.beginPath();
+    if(n<12)c.rect(vestibule-15,276,30,82);
+    c.rect(vestibule+18,284,23,34);c.clip();
+  }
+  const facing=g.dir*(1-turn);
   if(n<7.5)oval('#2814226b',x,y,25*k,4*k);
-  at(x,y,k,()=>{
+  at(x,y+12*smooth((n-11)/.98),k,()=>{
     const hip=-60-2*bob;
     for(let j=0;j<2;j++){
       const f=feet[j],sx=(j?1:-1)*6,dx=(f.x-x)/k,dy=(f.y-y)/k;
@@ -129,24 +176,25 @@ function doorway(a,x,open){
 }
 const head=t=>trainAt(t).x;
 export const cues=[];
-for(const {start,hold,run,entry,exit,cruise} of services){
-  if(hold)cues.push([period,start+hold-1.65,'whistle']);
-  if(hold>=7)for(const at of [.29,hold-closeBefore])cues.push([period,start+at,'car-door']);
-  // Invert the two constant-acceleration ramps from their nearest ends.
-  const ramp=(v,x)=>2*x/(v+Math.sqrt(v*v+2*(cruise-v)*x/rampTime));
-  const first=rampTime*(entry+cruise)/2,last=rampTime*(exit+cruise)/2;
-  for(let x=20;x<2560;x+=40){
-    const dt=x<first?ramp(entry,x):x>2560-last?run-ramp(exit,2560-x):
-      rampTime+(x-first)/cruise;
-    cues.push([period,start+hold+dt,'rail']);
+for(const {start,dwell,hold,kind,legs} of services){
+  if(dwell)cues.push([period,start+dwell-1.65,'whistle']);
+  if(kind==='客車')for(const at of [.29,hold-closeBefore])cues.push([period,start+at,'car-door']);
+  for(let x=20;x<track;x+=40){
+    // Invert each constant-acceleration leg at the joint, not on a timer.
+    const leg=legs.findLast(l=>l.x<=x);
+    const dx=x-leg.x;
+    const dt=2*dx/(leg.v+Math.sqrt(leg.v**2+2*leg.a*dx));
+    cues.push([period,start+leg.time+dt,'rail']);
   }
 }
+// No ghost wheels during the offstage interval.
+export const timeline=cues.filter(([,t,name])=>name!=='rail'||trainAt(t).visible);
 export function source(name,t){
   if(name==='car-door')return {angle:(vestibule-320)*PI/1280};
   const angleAt=dt=>(head(t+dt)-320-(name==='rail'?298:0))*PI/1280;
-  return {angle:angleAt(0),angleAt,rate:trainAt(t).speed*PI/1280};
+  const {speed,level}=trainAt(t);
+  return {angle:angleAt(0),angleAt,rate:speed*PI/1280,level};
 }
-const {sin,cos,PI}=Math;
 function cedar(a,x,y,s){
   a.at(x,y,s,()=>{
     a.box('#443039',-4,-164,8,165);
@@ -165,6 +213,50 @@ function ridge(r,k){
 }
 let horizon;
 let vehicles;
+// The platform ends in two timber-lined rock cuts. Across the back of
+// the panorama the track runs inside the mountain, behind the lookout.
+function cutting(a,q){
+  const {at,box,path,oval,grad,rand}=a;
+  const line=q===1?east-640:q===3?west-1920:0;
+  const from=q===1?line:0,to=q===3?line:640;
+  const w=to-from;
+  box(grad(323,77,'#576157','#2c4244','#273234'),from,323,w,76);
+  for(let i=0;i<w/9;i++){
+    const x=from+rand()*w;
+    cedar(a,x,363,.27+rand()*.52);
+  }
+  box('#613b37',from,377,w,7);
+  box('#f0b67a',from,376,w,2);
+  box('#543436',from,393,w,6);
+  for(let x=from+8;x<to;x+=40){
+    box('#402b31',x,363,7,45,1);
+    box('#784938',x,365,5,42);
+    box('#ffc17e',x-1,363,9,3,1);
+  }
+  box('#723f32',from,365,w,6);box('#ffbd80',from,364,w,2);
+  if(q===2)return;
+  at(line,0,1,()=>{
+    path('#413d40',[-41,349,-45,232,-14,200,28,198,77,265,89,354,89,389,0,389,0,349]);
+    path('#656058',[-25,242,-10,206,25,207,64,263,35,300,8,276]);
+    for(let i=0;i<18;i++){
+      const x=8+rand()*59,y=263+rand()*76;
+      path(i%2?'#756957':'#484947',[x-7,y,x+1,y-13,x+11,y-6,x+9,y+7,x-5,y+11]);
+    }
+    for(let j=0;j<5;j++)cedar(a,12+j*13,236+j*16,.5+rand()*.3);
+    box('#28212c',-53,222,55,128,4);
+    box('#1c1a27',-29,232,33,122);
+    for(let j=0;j<3;j++)box('#453332',-40+14*j,226,6,125);
+    box('#674334',-62,209,78,16,3);box('#edab63',-62,209,78,3);
+    path('#33232b',[-59,235,-33,209],9);
+    box('#523530',0,218,21,169,2);box('#9f6646',0,221,5,159);
+    for(let y=230;y<372;y+=38){
+      box('#261f2a',0,y,22,9,1);
+      oval('#d3a576',6,y+4,1.6);oval('#d3a576',16,y+4,1.6);
+    }
+    for(let j=0;j<5;j++)path('#d99a52',[4,352+7*j,17,345+7*j],3);
+    box('#332c31',-1,383,25,9,1);
+  },q===3);
+}
 export function back(a,q){
   if(!q)horizon=new Path2D();
   const {box,grad,oval,rand,path,glow}=a;
@@ -174,7 +266,7 @@ export function back(a,q){
   for(let i=0;i<50;i++)oval('#fffcd4b0',rand()*640,rand()*106,rand()*1.4);
   if(!q){
     // Keep the lit cab and cars on small tiles; only the wheel pins rotate.
-    vehicles=[0,1,2,3].map(car=>a.layer(256,140,()=>{
+    vehicles=[0,1,2,3,4].map(car=>a.layer(256,140,()=>{
       a.ctx().translate(106,122);
       trainBody(a,car);
     }));
@@ -224,6 +316,7 @@ export function back(a,q){
     box('#efc6a94a',j*20,384,14,2);
     path('#1b172544',[j*20,399,j*20-24,615],1);
   }
+  if(q)cutting(a,q);
   for(let j=0;j<18;j++)box('#31232e77',0,406+j*j*.9,640,2);
 }
 const wheelRadius=9,railY=376,axles=[-78,-57,57,78];
@@ -262,8 +355,17 @@ function trainBody(a,car){
     }
     path('#dad2b6',[-99,-60,36,-60,36,-43],1.7);
     box('#ff4326',-57,-109,18,19);box('#2b2630',-62,-112,28,7);
-    text('#fff2da','DL  28',-30,-41,12);
     oval('#fff4c0',95,-56,6);glow('#ffdd79b0',99,-56,44);
+  }else if(car===4){
+    box('#47383a',-98,-87,196,74,3);
+    box('#ae703e',-96,-85,192,68);
+    for(let x=-92;x<96;x+=9)box('#8f5335',x,-84,3,65);
+    for(let x=-95;x<96;x+=47)box('#5b4136',x,-86,6,72);
+    box('#372c32',-100,-93,200,9,2);
+    box('#654132',-37,-80,74,62);
+    for(let y=-78;y<-19;y+=8)box('#8e5834',-34,y,68,6);
+    path('#513634',[-32,-77,32,-23],5);
+    box('#ecd896',-97,-22,194,4);
   }else{
     box('#3a2831',-100,-97,200,11,5);
     for(let i=0;i<6;i++){
@@ -272,7 +374,7 @@ function trainBody(a,car){
       const n=i+6*car;
       box('#451d2a',u-1,-80,25,36,3);
       box(grad(-79,34,'#db8958','#ffe899','#f2a964'),u,-79,23,34,3);
-      if(n%4){
+      if(n%4&&n!==7){
         const x=u+11+3*(n%3-1),y=-61+3*(n%2);
         oval('#67414b',x,y,6);
         oval('#edac7b',x+(n%2?3:-3),y+1,3.8,4.3);
@@ -288,20 +390,62 @@ function trainBody(a,car){
 
   }
 }
+// When the train is away, display the next movement, not the number of
+// the unit already in the forest. The clock is the same one used by draw().
+export function notice(train){
+  const {i,elapsed,dwell,unit,visible,incoming,remaining}=train;
+  if(!visible||incoming){
+    const next=roster[(i+1)%roster.length];
+    const sec=Math.ceil(remaining),fmt=n=>('0'+n).slice(-2);
+    return {color:'#ffdd93',label:'DL'+next.number+' '+(!next.hold?'距通過':incoming?'進站':'距停靠')+' '+fmt(Math.floor(sec/60))+':'+fmt(sec%60)};
+  }
+  const dispatched=elapsed>=dwell;
+  const open=platformAt(train).open;
+  const status=!unit.hold?'通過':dispatched?'出站':
+    open?(i===0?'上車':i===1?'下車':'上下車'):elapsed>=dwell-4?'待發':'停靠';
+  return {color:dispatched||!unit.hold?'#7dffa2':'#ff7652',label:'DL'+unit.number+'  '+unit.kind+'  '+status};
+}
+// Leave the steps unobstructed for the next arrival. Walking the same
+// footholds in reverse keeps the shoes anchored in platform coordinates.
+export function mapWalk({elapsed,dwell,remaining,i},companion){
+  const start=[24,35,29,21,39,27][i]+(companion?6:0);
+  const backAt=[47,34,42,58,46,41][i]+(companion?7:0);
+  const count=companion?8:9,duration=companion?4.9:5.4;
+  const goal=companion?362:305,home=companion?543:491;
+  const go=(elapsed-dwell-start)/duration,back=(backAt-remaining)/duration;
+  if(go<=0||back>=1||(companion&&(i===1||i===4)))return;
+  // A brief push-off and braking step, with a steady stride in between.
+  const path=p=>(p<.12?p*p/.24:p>.88?.88-(1-p)**2/.24:p-.06)/.88;
+  const n=count*(path(Math.max(0,Math.min(1,go)))-path(Math.max(0,Math.min(1,back))));
+  const mark=Math.round(n),phase=mark===0?2*n:mark===count?1+2*(n-count):n-mark+.5;
+  const x=home+(goal-home)*n/count;
+  const facing=(-smooth(go*6)+2*smooth(1+(back-.02)*4))*(1-smooth((back-.87)/.13));
+  const pace=smooth(n)*smooth(count-n);
+  const feet=[-1,1].map((side,j)=>{
+    const move=j===mark%2;
+    const a=Math.max(mark-1,0),b=Math.min(count,mark+1);
+    const pos=move?a+(b-a)*smooth(phase):mark;
+    return {x:home+(goal-home)*pos/count+side*8,lift:move?8*sin(PI*phase)**2:0};
+  });
+  const read=smooth((go-1)/.3)*(1-smooth((back+.6)/.43));
+  return {x,feet,pace,facing,read,swing:-pace*sin(PI*n)};
+}
 // The track is behind the platform. Paint the camera and the far
 // arm first, then occlude them with the spectator's back and daypack.
-function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false,lookDown=0){
+function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false,lookDown=0,walk=null){
   const {at,path,box,oval,ctx}=a;
   at(x,y,k,()=>{
     oval('#20162363',0,0,27,5);
     for(const side of [-1,1]){
-      const shoe=side*11+3;
-      path('#28263a',[side*8,-61,shoe-3,-28,shoe,-6],13);
-      path('#524552',[side*8-3,-52,shoe-6,-26,shoe-3,-8],2);
-      path('#e4d8be',[shoe-5,-4,shoe+6,-4],7);
+      const foot=walk?.feet[side===1?1:0];
+      const shoe=foot?(foot.x-x)/k:side*8/k,up=foot?.lift??0;
+      const knee=(side*8+shoe)/2+(walk?walk.facing*up:-2);
+      path('#28263a',[side*8,-61,knee,-28-up*.6,shoe,-6-up],13);
+      path('#524552',[side*8-3,-52,knee-3,-26-up*.6,shoe-3,-8-up],2);
+      path('#e4d8be',[shoe-5,-4-up,shoe+6,-4-up],7);
     }
-    at(0,-54,1,()=>{
-      ctx().transform(1,0,-lean/46,1,0,0);
+    at(0,-54-(walk?1.7*walk.swing**2:0),1,()=>{
+      ctx().transform(1-.18*(walk?.pace??0),0,-lean/46,1,0,0);
       ctx().translate(0,54);
       arm(skin);
       path(shirt,[-20,-99,-8,-108,9,-108,20,-99,17,-74,20,-50,-20,-50,-16,-75]);
@@ -370,23 +514,37 @@ export function live(a,q,t,left=0,right=640){
   }
   flock(path,q,t,left,right);
   mist(oval,q,t,left,right);
-  const train=trainAt(t),{x:position,i:service,elapsed,hold}=train;
+  const train=trainAt(t),{x:position,i:service,elapsed,dwell,unit,visible}=train;
   const stop=platformAt(train);
-  // A closed line through the forest. Slow near the platform, accelerate out.
-  const lead=position%2560;
-  for(let j=3;j>=0;j--){
+  const lead=position%track,show=visible&&q!==2;
+  if(show&&q){
+    const c=a.ctx();c.save();c.beginPath();
+    if(q===1)c.rect(0,0,east-640,680);
+    else c.rect(west-1920,0,640,680);
+    c.clip();
+  }
+  if(show)for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
     for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+(j?106:232)){
       // Keep trailing steam until even the oldest puff clears this panel:
       // 48 behind the cab + 1/.65 s at <97 units/s + 12 drift + 20 radius.
       const axleY=railY-wheelRadius;
-      vehicles[j](v-106,axleY-4-122);
-      if(j===1){
+      const freight=unit.kind!=='客車';
+      vehicles[j&&freight?4:j](v-106,axleY-4-122);
+      if(!j)text('#fff2da','DL  '+unit.number,v-30,axleY-45,12);
+      if(j&&freight){
+        box('#352e32',v-27,302,54,21,2);
+        text('#f4e6b8',unit.kind,v,313,13);
+        if(j===3)oval('#ff926f',v-96,322,3);
+      }
+      if(j===1&&!freight){
         doorway(a,v-77,stop.open);
+        const seat=windowSeat(train,stop);
+        if(seat)at(v-(origin-202),0,1,()=>passenger(a,seat,t));
         // A passenger in the fifth window spots the platform wave, then
         // returns it after the train starts, not on a through service.
-        const age=elapsed-hold;
-        if(hold&&service!==2&&age>.42&&age<2.96){
+        const age=elapsed-dwell;
+        if(service!==1&&age>.42&&age<2.96){
           const up=smooth((age-.42)/.52)-smooth((age-2.39)/.57);
           const c=a.ctx();c.save();c.beginPath();c.rect(v+31,284,23,34);c.clip();
           const px=v+51+1.5*up*sin(age*9);
@@ -397,7 +555,7 @@ export function live(a,q,t,left=0,right=640){
         }
       }
       // Use unwrapped distance so the pins keep turning across the panorama seam.
-      const roll=(position-606)/wheelRadius;
+      const roll=(position-origin)/wheelRadius;
       for(const k of axles)oval('#c7bbac',v+k+4*cos(roll+k),axleY+4*sin(roll+k),1.35);
       if(!j)for(let k=0;k<7;k++){
         const p=(t*.65+k/7)%1;
@@ -405,7 +563,8 @@ export function live(a,q,t,left=0,right=640){
       }
     }
   }
-  if(q===0||q===2){
+  if(show&&q)a.ctx().restore();
+  if(q===0||q===1){
     for(const x of [87,218])box('#42303a',x,210,6,215);
     box('#24433c',55,193,202,70,4);box('#f1e4c9',59,197,194,52);
     text('#213532',q?'往 祝 山  →':'阿 里 山',156,213,21);
@@ -431,32 +590,49 @@ export function live(a,q,t,left=0,right=640){
       box('#362938',170,419,87,8,3);
       // One brief greeting to a passing carriage, not a metronome.
       const smooth=x=>x<0?0:x>1?1:x*x*(3-2*x);
-      const sendOff=elapsed-hold;
-      const wave=hold&&service!==2?smooth(sendOff/.55)-smooth((sendOff-1.82)/.56):0;
+      const sendOff=elapsed-dwell;
+      // Show the approach and dispatch state even when the cab is outside
+      // the portrait viewport. The signal only clears after the doors shut.
+      const {color,label}=notice(train);
+      box('#392432',61,261,192,25,3);
+      box('#151f27',65,264,184,19,2);
+      oval(color,76,274,4);text('#ffde8a',label,166,274,13,154);
+      const wave=unit.kind==='客車'&&service!==1?smooth(sendOff/.55)-smooth((sendOff-1.82)/.56):0;
       const angle=.17+wave*(2.45+.14*sin(t*5.6));
       // A glance and a delayed response only during the gap between trains.
       const wait=sendOff-[15,18,17,22,15,19][service];
       const glance=dt=>wait<dt||wait>dt+3.8?0:sin(PI*(wait-dt)/3.8)**2;
-      const gaze=follow*Math.tanh((distance-348)/214)-.94*glance(0);
-      onPlatform(a,543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5+.82*sin(t*1.43),skin=>{
-        const wx=16+37*sin(angle),wy=-100+37*cos(angle);
+      const man=mapWalk(train,true),woman=mapWalk(train,false);
+      const gaze=man?man.facing+.54*man.read*(glance(22)+glance(37)):follow*Math.tanh((distance-348)/214)-.94*glance(0);
+      onPlatform(a,man?.x??543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5+.82*sin(t*1.43),skin=>{
+        const wx=16+37*sin(angle)+11*(man?.swing??0),wy=-100+37*cos(angle)-4*(man?.pace??0);
         a.reach(16,-100,wx,wy,20,'#eda63c',skin,1);
         at(wx,wy,1,()=>{
           a.ctx().rotate(-angle+wave*.34*sin(t*5.6-.44));
           for(const k of [-1,0,1])path(skin,[k*3,2,k*3.8,9-Math.abs(k)],2.7);
           path(skin,[3,0,8,5],3.6);
         });
-        a.forward(-16,-100,-22,-64,20,'#eda63c',skin);
-      });
-      const peer=follow*Math.tanh((distance-273)/150)+.92*glance(.68);
-      onPlatform(a,491,435,.79,'#2f8c9e','#b67135','#edaa7d',peer,peer*4-2+.84*sin(t*1.65+.4),skin=>{
-        for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e',skin);
-      },true);
+        a.forward(-16,-100,-22-11*(man?.swing??0),-64-4*(man?.pace??0),20,'#eda63c',skin);
+      },false,.48*(man?.read??0),man);
+      const glanceBack=man?man.read*(glance(20)+glance(39)):0;
+      const peer=woman?woman.facing+1.9*glanceBack:follow*Math.tanh((distance-273)/150)+.92*glance(.68);
+      onPlatform(a,woman?.x??491,435,.79,'#2f8c9e','#b67135','#edaa7d',peer,peer*4-2+.84*sin(t*1.65+.4),skin=>{
+        for(const side of [-1,1]){
+          const point=side===-1&&woman?woman.read*(glance(17)+glance(36)):0;
+          const x=side*(20+13*(woman?.swing??0)+27*point),y=-63-5*(woman?.pace??0)-43*point;
+          a.forward(side*16,-100,x,y,20,'#2f8c9e',skin);
+          if(point)path(skin,[x,y,x-9*point,y-3*point],3);
+        }
+      },true,.66*(woman?.read??0),woman);
     }else{
-      const taking=[true,false,true,false,false,true][service];
-      const focus=taking?ramp(-94,118)-ramp(444,105):0;
-      const review=taking?ramp(468,112)-ramp(784,117):0;
-      const pan=focus*Math.tanh((distance-154)/215);
+      const taking=visible&&[true,false,true,true,false,true][service];
+      // Landscape shots and inspections are separate from train exposures.
+      const still=elapsed-dwell-[39,53,46,65,49,42][service];
+      const frame=(at,len)=>smooth((still-at)/1.15)-smooth((still-at-len)/1.6);
+      const scenic=frame(0,4.6),checkPhoto=frame(6.7,4.1);
+      const focus=taking?ramp(-94,118)-ramp(444,105):scenic;
+      const review=taking?ramp(468,112)-ramp(784,117):checkPhoto;
+      const pan=focus*(scenic?sin(.57*still):Math.tanh((distance-154)/215));
       const shutter=taking?Math.max(0,1-Math.abs(distance-130)/11):0;
       const hx=441+10*focus+1.5*pan+9*review,hy=354-43*focus-18*review;
       onPlatform(a,428,435,1.04,'#aa4960','#435969','#f9bc93',.55+follow*Math.tanh((distance-154)/215)*.36,1.6*pan+.7*sin(t*1.39),skin=>{
@@ -465,7 +641,11 @@ export function live(a,q,t,left=0,right=640){
           a.forward(side*16,-100,cx+side*10,cy+2,23,'#aa4960',skin);
         }
         box('#231e32',cx-13,cy-10,27,17,3);
-        if(taking){
+        if(scenic||checkPhoto){
+          box('#e9987a',cx-11,cy-7,20,11,1);
+          path('#654252',[cx-11,cy+3,cx-3,cy-4,cx+2,cy,cx+6,cy-2,cx+9,cy+4,cx-11,cy+4]);
+          oval('#ffe59b',cx+3,cy-4,2);
+        }else if(taking){
           box('#6d92a1',cx-11,cy-7,20,11,1);
           // Keep the exposure on the LCD until the photographer finishes reviewing it.
           const car=distance>=130&&distance<901?2:distance-128;

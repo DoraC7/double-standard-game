@@ -829,7 +829,7 @@
             // it farther apart during braking than at cruising speed.
             for(const delay of [0,Math.min(.24,9/(source.rate*1280/Math.PI))]){
               const angle=source.angleAt(delay);
-              const loud=.06+.15*(.5+.5*Math.cos(angle-bearing()));
+              const loud=source.level*(.06+.15*(.5+.5*Math.cos(angle-bearing())));
               send(band(425,1),t+delay,.14,loud,.004,185,{angle});
               send(wave(159,'triangle'),t+delay,.094,loud*.29,.008,87,{angle});
             }
