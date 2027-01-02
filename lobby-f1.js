@@ -3,17 +3,9 @@ export const sky='#11263a',floor='#151c29',accent='#ffb09c',pad=0;
 // three cars separated both on the straight and at the merge.
 export const teams=[
   {q:0,delay:0,num:'07',name:'APEX',color:'#fa422e'},
-  {q:1,delay:4.8,num:'42',name:'NOVA',color:'#418ef0'},
-  {q:3,delay:11.2,num:'81',name:'DUSK',color:'#0ec29c'}
+  {q:1,delay:14.8,num:'42',name:'NOVA',color:'#418ef0'},
+  {q:3,delay:19.5,num:'81',name:'DUSK',color:'#0ec29c'}
 ];
-// Start the 1.1 s pass-by envelope half a sweep before each car
-// crosses the centre of a visible straight. Arrival times follow route().
-export const cues=teams.flatMap(({q,delay})=>{
-  const events=[[.15,'brake'],[1,'air'],[2.15,'air'],[2.8,'launch']];
-  for(let i=2;i<=7;i++)events.push([7.262+(i-2)*1.2366-.55,'pass',i]);
-  return events.map(([at,sound,sector=0])=>
-    [16,(delay+at)%16,sound,320+640*((q+sector)%4)]);
-});
 const clamp=u=>Math.max(0,Math.min(1,u));
 const ease=u=>clamp(u)**2*(3-2*clamp(u));
 // Ground coordinates are longitudinal distance, lateral distance and height.
@@ -22,7 +14,7 @@ const H=.56,V=Math.sqrt(1-H*H),half=68,track=32,pit=414,lap=2560,total=lap*2;
 const rise=n=>{const f=clamp(n);return f*f*f*(10+f*(-15+6*f))};
 const speedAt=x=>Math.sqrt(clamp(Math.min(x,total-x)/122))*(.42+.58*rise((Math.min(x,total-x)-260)/460));
 function lane(p){
-  const merge=rise((Math.abs(p)-82)/516);
+  const merge=rise((Math.abs(p+half)-213)/285);
   return {merge,y:pit-128*merge,s:1-.25*merge};
 }
 function frame(d){
@@ -255,11 +247,16 @@ function wheel(a,x,y,angle,roll,width,stripe,fast=false){
   c.save();c.transform(cos,H*sin,0,V,x+dx,y+dy);
   c.rotate(roll);faces.get(faceKey)(-20,-20);c.restore();
 }
-export function tyrePose(k,side,off,on){
+export function tyrePose(k,side,off,on,bay=1){
   const x=k*half,y=H*side*track-radius*V;
-  const parked=ease((off-.53)/.47),pickup=ease(on/.47);
-  return {x,y,oldX:x+k*44*parked,oldY:y+side*40*ease(off/.53),
-    newX:x-k*40*(1-pickup),newY:y+side*40*(1-ease((on-.47)/.53))};
+  // Clear the axle first, then sweep the wheel sideways. Lower it
+  // to the ground as it reaches the handler, not while still on the hub.
+  const centre=(dir,f)=>{
+    const across=ease((f-.2)/.8);
+    return [x+dir*32*across,y+side*22*ease(f/.78)+6*across];
+  };
+  const [oldX,oldY]=centre(k*bay,off),[newX,newY]=centre(-k*bay,1-on);
+  return {x,y,oldX,oldY,newX,newY};
 }
 const widthFor=k=>k>0?14:19;
 // At full speed spokes alias backwards. Use a radial blur for the
@@ -299,7 +296,7 @@ function paintCar(a,px,d,fast){
         const i=(side>0?2:0)+(k>0?1:0);
         const [x,y]=P(k*half,side*track,radius);
         const {off,on}=exchange(u,k,side);
-        const h=tyrePose(k,side,off,on);
+        const h=tyrePose(k,side,off,on,d.bay);
         for(const dz of [8,17]){
           line('#101625',3,P(k*44,side*6,dz),[x,y],P(k*78,side*5,dz));
           line('#7e8b98',.9,P(k*44,side*6,dz+1),[x,y-1]);
@@ -316,8 +313,8 @@ function paintCar(a,px,d,fast){
         }
         oval('#1b1d27',x,y,5,4);oval('#c5af96',x,y,3,2.5);
         const draw=(tx,ty,r,c)=>wheel(a,x+tx-h.x,y+ty-h.y,d.angles[i],d.spin[i]+r,widthFor(k),c,fast);
-        if(off<1)draw(h.oldX,h.oldY,k*off,rim);
-        if(on>0)draw(h.newX,h.newY,k*(1-on),fresh);
+        if(off<1)draw(h.oldX,h.oldY,d.bay*k*off,rim);
+        if(on>0)draw(h.newX,h.newY,-d.bay*k*(1-on),fresh);
       }
     }
     axle(-1);
@@ -390,189 +387,146 @@ function paintCar(a,px,d,fast){
     axle(1);
   });
 }
+const stagger=(k,side)=>(k+1)*.025+(side+1)*.017;
 export function exchange(u,k,side){
   // Four independent crews, working in parallel, with a small stagger.
-  const lag=(k+1)*.025+(side+1)*.017;
-  return {off:clamp((u-1.03-lag)/.43),on:clamp((u-1.59-lag)/.47)};
-}
-// Solve a bent elbow from a shoulder and glove. The two rigid links are
-// in projected drawing units. The worker steps in rather than stretching.
-export function arm(sx,sy,wx,wy,bend){
-  const dx=wx-sx,dy=wy-sy,d=Math.hypot(dx,dy);
-  const upper=13,lower=12;
-  const along=(d*d+upper*upper-lower*lower)/(2*d);
-  // Forearm depth increases when resting; keep the elbows inside
-  // the worker's station rather than poking into the next technician.
-  const depth=.41+.34*ease((d-9)/13);
-  const across=bend*depth*Math.sqrt(Math.max(0,upper*upper-along*along));
-  return [sx,sy,sx+(dx*along-dy*across)/d,sy+(dy*along+dx*across)/d,wx,wy];
+  const lag=stagger(k,side);
+  return {off:clamp((u-1.12-lag)/.45),on:clamp((u-1.59-lag)/.47)};
 }
 export function crewPose(d,k,side){
-  const {u,crew,lift}=d,{off,on}=exchange(u,k,side);
-  const {x,y,newX,newY,oldX,oldY}=tyrePose(k,side,off,on);
-  const hx=320+x,hy=pit+y-6*lift;
-  // Stage the spare before the stop. The removed set rolls back to the
-  // outer rack; the next approach starts at exactly that same spot.
-  const spare=on===0,stage=spare?1:ease((u-14.35)/1.18);
-  const idle=side>0?84:49;
-  const rackX=hx+k*(44-84*stage),oldRackX=spare?hx+k*44:rackX,rackY=hy+side*(idle+(40-idle)*crew);
-  const clear=ease((u-1.04)/.26)-ease((u-1.82)/.28);
-  // The removal handler follows the OLD wheel, not the replacement.
-  // Hand it over to the inside carrier before the next car arrives.
-  const take=ease((u-.8)/.23)-ease((u-2.37)/.39);
-  const stageGrip=ease((u-13.93)/.42)-ease((u-15.53)/.45);
-  const follow=take+stageGrip;
-  const away=hx+k*9;
-  const removedX=off<1?320+oldX:oldRackX;
-  const removedY=off<1?pit+oldY-6*lift:rackY;
-  // Roll from the outside. Stop short of the receiver and let them
-  // take the last part of the travel without crossing helmets.
-  const pass=stageGrip*ease((stage-.33)/.56);
-  const collectX=away+follow*(removedX+k*(25*pass-5)-away);
-  const collectY=rackY+follow*(removedY-rackY);
-  const working=crew*(1-clear);
-  const gunX=hx+k*(72*(1-crew)+19*crew+69*clear);
-  const gunY=hy+side*(idle*(1-crew)+19*crew+14*clear);
-  const driving=on>0&&u<2.5;
-  const release=ease((u-2.15)/.23);
-  const handsX=driving?320+newX:rackX,handsY=driving?pit+newY-6*lift:rackY;
-  const withdraw=u<3?release:1;
-  const restX=hx-k*40,restY=rackY;
-  const receive=stageGrip*ease((stage-.66)/.29);
-  const tyreX=handsX+(restX-handsX)*withdraw+k*84*(1-stage)*receive;
-  const tyreY=handsY+(restY-handsY)*withdraw;
-  // Empty gloves move back beside the knees. Reach for the shared
-  // wheel before the other handler releases it, including at lap wrap.
-  const fitGrip=1-ease((u-2.15)/.29)+ease((u-15.04)/.48);
-  return {fitGrip,hx,hy,rackX,oldRackX,rackY,off,on,working,gunX,gunY,tyreX,tyreY,collectX,collectY,follow};
-}
-const poses=new Map();
-function worker(a,side,color,x,y,lean,spread,crouch,grip=1){
-  // Cache stationary poses only. Quantising a crouch stepping into a
-  // wheel made the shoulders jump while the gloves stayed put.
-  if((grip>0&&grip<1)||(crouch>0&&crouch<1))
-    return uniform(a,side,color,x,y,lean,spread,crouch,grip);
-  const key=[color,side,lean,spread,crouch,grip].join(':');
-  if(!poses.has(key))poses.set(key,a.layer(64,88,()=>{
-    uniform(a,side,color,32,44,lean,spread,crouch,grip);
-  }));
-  poses.get(key)(x-32,y-44);
-}
-function uniform(a,side,color,x,y,lean,spread,crouch,grip=1){
-  const {oval,box,path}=a;
-  const cx=x+lean,cy=y+side*(19-5*crouch);
-  const lift=Math.sin(Math.PI*grip);
-  oval('#07152572',cx+3,cy+9,21,8);
-  for(const sign of [-1,1]){
-    const knee=cx+sign*(14+crouch*2);
-    path('#151e2f',[cx+sign*7,cy+5,knee,cy+8,cx+sign*10,cy+14],8);
-    oval('#070e1b',cx+sign*10,cy+14,5,3);
+  const {u,lift,bay}=d,{off,on}=exchange(u,k,side);
+  const {x,y,oldX,oldY,newX,newY}=tyrePose(k,side,off,on,bay);
+  const hx=320+x,hy=pit+y;
+  const lag=stagger(k,side);
+  const at=u-lag;
+  const gun=ease((at-.72)/.24)-ease((at-1.02)/.18)
+    +ease((at-1.97)/.18)-ease((at-2.27)/.25);
+  // Feet are in bay coordinates. The gun retreats straight out of
+  // the transfer corridor, never carrying its operator along with it.
+  const hub=hy-6*lift;
+  const rest=hy+side*31;
+  const tipY=rest+(hub-rest)*gun;
+  const people=[{x:hx,y:hy+side*(side>0?61:54),wx:hx,wy:tipY+side*(side>0?32:26),
+    spread:4,grip:1,gun:true,lean:gun}];
+  for(const remove of [true,false]){
+    const dir=(remove?1:-1)*k*bay;
+    const baseX=hx+dir*32,baseY=hy+side*(side>0?45:38);
+    const active=remove?ease((at-.76)/.34)-ease((at-1.61)/.24):
+      ease((at-1.22)/.32)-ease((at-2.08)/.45);
+    const tx=320+(remove?oldX:newX);
+    const onAxle=remove?off<1:on>0;
+    const ty=onAxle?pit+(remove?oldY:newY)-6*lift:hy+side*22;
+    const wx=baseX+active*(tx-baseX);
+    const wy=baseY+active*(ty+side*8-baseY);
+    people.push({x:baseX,y:baseY,wx,wy,spread:9,grip:active,lean:active});
   }
-  box(color,cx-13,cy-9,26,20,6);
-  box(spread===9?'#ffbc4a':'#ece1c5',cx-11,cy+side*5,22,2);
-  path('#e6ecff7a',[cx-5,cy,cx-5,cy+6],1.5);
+  return {hx,hy,tipY,people,off,on};
+}
+function technician(a,side,color,p){
+  const {oval,path,box}=a;
+  const {x,y,wx,wy,spread,gun,grip}=p;
+  const {cx,cy}=shoulder(p,side);
+  const foot=y+12;
+  const hipX=x+.36*(cx-x),hipY=foot-10-.19*(y-cy);
+  oval('#0c11296e',x,foot-2,17,5);
   for(const sign of [-1,1]){
-    // Fold empty hands down onto the thighs, not up against the visor.
-    const restX=cx+sign*11,restY=cy+12;
-    const clear=side>0?lift*(sign*(3.6+(11-spread)*grip+.85*ease((grip-.52)/.18))+lean*grip):0;
-    const wx=restX+(x+sign*spread-restX)*grip+clear;
-    const wy=restY+(y-restY)*grip;
-    // A wrist passing through shoulder height must go AROUND the
-    // elbow. Keep the arm lengths, and fold into depth as it retracts.
-    const points=arm(cx+sign*9,cy,wx,wy,side*sign);
-    if(grip<1){
-      const dx=wx-points[0],dy=wy-cy;
-      const span=19-(side>0?10*lift:0);
-      const z=Math.sqrt(Math.max(0,span*span-dx*dx-dy*dy));
-      const d2=dx*dx+dy*dy+z*z;
-      const along=.5+(13*13-12*12)/(2*d2);
-      const h=Math.sqrt(Math.max(0,13*13-along*along*d2));
-      // Outward elbow pole perpendicular to the shoulder–glove ray.
-      const q=sign*dx/d2;
-      const s=h/Math.hypot(sign-q*dx,q*dy,q*z);
-      const ex=points[0]+along*dx+s*(sign-q*dx);
-      const ey=cy+along*dy-s*q*dy;
-      const blend=ease((grip-.78)/.22);
-      points[2]=ex+(points[2]-ex)*blend;
-      points[3]=ey+(points[3]-ey)*blend;
-    }
-    path('#131f32',points,8);
-    path(color,points,6);
-    const [, ,ex,ey]=points;
-    path(color,[points[0],cy,ex,ey],6.9);
-    path('#bac6d0',[ex-sign,ey-side,ex+sign,ey-side],1.15);
-    const gx=points[4],gy=points[5];
-    path('#e7eaef',[gx+.38*(ex-gx),gy+.38*(ey-gy),gx+.26*(ex-gx),gy+.26*(ey-gy)],6);
-    oval('#0a1222',gx,gy,4.4,4);
-    path('#97b2c3',[gx-2.7,gy+side*2,gx+2.7,gy+side*2],1.35);
-    oval('#324555',gx-sign*3,gy-side,1.9,2.2);
+    const knee=x+sign*12+(cx-x)*.32;
+    path('#161d2e',[hipX+sign*6,hipY,knee,foot-8,x+sign*10,foot-2],8);
+    path(color,[hipX+sign*5,hipY,knee,foot-8],6);
+    oval('#090f1b',x+sign*10,foot,5,3);
   }
-  const head=cy-(side>0?5-6*lift:10)+2*crouch;
-  oval('#131c2e',cx,head,11,10);
-  oval('#384256',cx,head-2,9,7);
-  box(spread===9?'#ffbc4a':color,cx-2,head-9,4,15,1);
+  path('#161f31',[hipX-9,hipY+2,cx-11,cy+1,cx+11,cy+1,hipX+9,hipY+2]);
+  path(color,[hipX-8,hipY,cx-11,cy-4,cx+11,cy-4,hipX+8,hipY]);
+  path('#f4e4c6',[hipX-7,hipY,hipX+7,hipY],1.7);
+  box(color,cx-12,cy-6,24,13,5);
+  for(const sign of [-1,1]){
+    const gx=wx+sign*spread,gy=wy;
+    const sx=cx+sign*9;
+    // Bend toward the outside of the elbow; use the remaining arm
+    // length in depth when the hands are close to the shoulders.
+    const dx=gx-sx,dy=gy-cy;
+    const bend=Math.sqrt(Math.max(0,1-(dx*dx+dy*dy)/729));
+    const ex=(sx+gx)/2+sign*6*bend,ey=(cy+gy)/2+side*4*bend;
+    const limb=[sx,cy,ex,ey,gx,gy];
+    path('#141f31',limb,8);path(color,limb,6);
+    path('#f7f7ef',[gx+.28*(ex-gx),gy+.28*(ey-gy),gx+.42*(ex-gx),gy+.42*(ey-gy)],6);
+    oval('#101524',gx,gy,4,3.6);
+  }
+  const head=cy-6-side*2*grip;
+  oval('#11192c',cx,head,10,10);
+  oval('#36425a',cx,head-1,8.8,8.7);
+  box(gun?'#ffbf55':color,cx-2,head-10,4,17,2);
   const visor=head-side*4;
-  for(const sign of [-1,1]){
-    oval('#11192a',cx+sign*9,head,2.8,4.4);
-    oval('#7992a8',cx+sign*9,head,1.5,2.2);
+  if(side>0){
+    path('#72859e',[cx-6,head-4,cx,head-6,cx+6,head-4],1.6);
+    box('#121d30',cx-6,head+3,12,3,1);
+    return;
   }
-  path('#dce9ec8a',[cx-6,head-5,cx-4,head-7,cx+1,head-8],1.25);
-  box('#0a1524',cx-8.5,visor-3,17,6,2.8);
-  box('#4383ae',cx-7.5,visor-2,15,3.7,1.8);
-  path('#b3f1ff',[cx-6,visor+1,cx-4,visor-1,cx,visor-1],1.35);
-  box('#bdeaff',cx+4,visor-1,1.6,2);
-  path('#172638',[cx+9,head,cx+10,head+5,cx+5,head+7],1.4);
-  oval('#0d1728',cx+5,head+7,2,1.5);
+  box('#08111e',cx-8,visor-3,16,6,2);
+  path('#71a9c9',[cx-6,visor-1,cx+4,visor-1],1.5);
 }
-// Cache only completely stationary poses. Keep the two rows separate
-// so the car can occlude the far crew.
+export function shoulder(p,side){
+  // The gun operator leans from the hips. Carriers turn in toward
+  // their own wheel and recover over the same pair of planted boots.
+  const dx=p.wx-p.x,dy=p.wy-p.y;
+  if(p.gun)return {cx:p.x,cy:p.y-side*11*p.lean-3};
+  return {cx:p.x+.5*dx,cy:p.y+.52*dy-3};
+}
 const waiting=new Map(),signals=new Map();
 function mechanics(a,side,d,left,right){
-  if((d.u>.79&&d.u<2.8)||d.u>13.93)return paintCrew(a,side,d,left,right);
-  const y=side<0?260:440,key=d.num+side+d.rim+(d.u<.8?":ready":":away");
+  if(d.u>.71&&d.u<2.8)return paintCrew(a,side,d,left,right);
+  const y=side<0?290:405,key=d.num+side+d.rim+(d.u<.8?':ready':':away');
   if(!waiting.has(key)){
-    waiting.set(key,a.layer(360,120,()=>{
-      a.ctx().translate(-140,-y);
+    waiting.set(key,a.layer(300,132,()=>{
+      a.ctx().translate(-170,-y);
       paintCrew(a,side,d);
     }));
   }
-  waiting.get(key)(140,y);
+  waiting.get(key)(170,y);
 }
 function paintCrew(a,side,d,left=0,right=640){
   const {path,oval}=a;
   for(const k of [-1,1]){
     if((k<0&&left>332)||(k>0&&right<308))continue;
-    const p=crewPose(d,k,side);
-    const {gunX,gunY,working,rackX,rackY,tyreX,tyreY}=p;
-    worker(a,side,d.color,gunX,gunY,k*6,5,working);
-    // A fixed-length angled driver puts its socket on the wheel nut.
-    const angle=Math.PI/4+(1-working)*.86;
-    const tipX=gunX-k*19*Math.SQRT2*Math.cos(angle),tipY=gunY-side*19*Math.SQRT2*Math.sin(angle);
-    path('#111827',[gunX,gunY,tipX,tipY],6);
-    path('#b3c1d3',[gunX,gunY,tipX,tipY],3);
-    oval('#172134',tipX,tipY,4);
-    worker(a,side,d.color,p.collectX,p.collectY+side*11,-k*2,9,p.follow,p.follow);
-    worker(a,side,d.color,tyreX-k*5,tyreY+side*10,-k*3,10,d.crew,p.fitGrip);
-    if(p.on===0)wheel(a,rackX,rackY,0,k*d.crew,widthFor(k),d.fresh);
-    if(p.off===1){
-      // Fit one complete roll to the 84-unit trip to the inner rack.
-      const roll=k*d.crew+2*Math.PI*(p.oldRackX-p.hx-k*44)/84;
-      wheel(a,p.oldRackX,rackY,0,roll,widthFor(k),d.rim);
-    }
-    // Keep both gloves on the outside shoulder of the tyre.
-    for(const sign of [-1,1]){
-      if(p.follow===1)oval('#0b1424',p.collectX+9*sign,p.collectY+side*11,4.6,4);
-      if(p.on<1)oval('#0b1424',tyreX-k*5+sign*10,tyreY+side*10,4.4,4);
-    }
+    const {hx,hy,tipY,people,off,on}=crewPose(d,k,side);
+    const rack=(dir,rim)=>{
+      const x=hx+dir*32,y=hy+side*22;
+      oval('#101c3066',x,y+12,15,4);
+      wheel(a,x,y,0,dir,widthFor(k),rim);
+    };
+    if(!on)rack(-k*d.bay,d.fresh);
+    if(off===1)rack(k*d.bay,d.rim);
+    const gun=people[0];
+    path('#121a2e',[hx,gun.wy,hx,tipY],6);
+    path('#9baec2',[hx,gun.wy,hx,tipY],3);
+    oval('#152031',hx,tipY,4);
+    for(const p of people)technician(a,side,d.color,p);
   }
 }
 // Insert whole flying laps on the constant-speed straight. Retain the
 // measured entry, service and merge curves, including all wheel contacts.
-const lapTime=lap/(route(8).along-route(7).along);
+const lapTime=lap/(route(9).along-route(8).along);
+const serviceScale=1.8,extraTime=2*(serviceScale-1),period=16+extraTime;
+const realTime=u=>u+extraTime*clamp((u-.8)/2);
+// Resolve the centre crossing on the revised pit entry and exit curves.
+function crossing(sector){
+  let lo=2.8,hi=16;
+  for(let i=0;i<24;i++){
+    const mid=(lo+hi)/2;
+    if(route(mid).along<sector*640)lo=mid;else hi=mid;
+  }
+  return hi;
+}
+export const cues=teams.flatMap(({q,delay})=>{
+  const events=[[.15,'brake'],[1,'air'],[2.15,'air'],[2.8,'launch']];
+  for(let i=2;i<=7;i++)events.push([crossing(i)-.55,'pass',i]);
+  return events.map(([at,sound,sector=0])=>
+    [period,(delay+realTime(at))%period,sound,320+640*((q+sector)%4)]);
+});
 let raceLength=0;
 const stints=[3,7,4,6,8,5].map(extra=>{
   const start=raceLength;
-  raceLength+=16+extra*lapTime;
+  raceLength+=period+extra*lapTime;
   return {start,extra};
 });
 export const timeline=[];
@@ -589,14 +543,13 @@ export function field(t,team){
   const time=((t-team.delay)%raceLength+raceLength)%raceLength;
   const index=stints.findLastIndex(s=>s.start<=time);
   const {start,extra}=stints[index],age=time-start;
-  const loops=Math.min(extra,Math.max(0,Math.ceil((age-11.5)/lapTime)));
-  const u=age-loops*lapTime;
+  const trackTime=age-extraTime*clamp((age-.8)/(2*serviceScale));
+  const loops=Math.min(extra,Math.max(0,Math.ceil((trackTime-11.8)/lapTime)));
+  const u=trackTime-loops*lapTime;
   const pose=route(u);
   const set=index%2, compounds=['#ffdb5d','#f24242'];
-  return {...team,...pose,u,x:(320+team.q*640+pose.along)%lap,
-    crew:ease((u-.8)/.19)-ease((u-2.35)/.39),
-    jack:ease((u-.8)/.10)-ease((u-2.64)/.13),
-    lift:ease((u-.9)/.13)-ease((u-2.41)/.23),
+  return {...team,...pose,u,bay:index%2?-1:1,x:(320+team.q*640+pose.along)%lap,
+    lift:ease((u-.99)/.12)-ease((u-2.36)/.15),
     rim:compounds[set],fresh:compounds[1-set]};
 }
 // Follow the actual car, including its braking and acceleration curves.
@@ -639,12 +592,12 @@ export function live(a,q,t,left,right){
   const home=drivers.find(d=>d.q===q);
   const visible=home&&right>126&&left<514;
   if(visible&&right>234&&left<406){
-    const {u}=home,ready=u>=2.78&&u<4.8,stop=u>=.8&&u<2.8;
-    const label=ready?'GO   ››':stop?(u-.8).toFixed(2)+' SEC':u<.8||u>=15?'BOX  BOX':'ON TRACK';
+    const {u}=home,ready=u>=2.8&&u<4.8,stop=u>=.8&&u<2.8;
+    const label=ready?'GO   ››':stop?(realTime(u)-.8).toFixed(2)+' SEC':u<.8||u>=15?'BOX  BOX':'ON TRACK';
     text(ready?lime:stop?'#ffce79':'#fff',label,320,205,19);
     for(let i=0;i<4;i++){
       const [k,side]=corners[i],x=266+i*36;
-      const locked=u>=2.19+(k+1)*.025+(side+1)*.017;
+      const locked=u>=2.27+stagger(k,side);
       const light=ready?lime:stop?(locked?lime:'#ffb543'):u<.8||u>=15?red:'#465263';
       if(!signals.has(light))signals.set(light,a.layer(30,30,()=>{
         oval('#111b2c',15,15,9);
@@ -656,16 +609,13 @@ export function live(a,q,t,left,right){
     }
   }
   if(visible)mechanics(a,-1,home,left,right);
-  // A low trolley jack rolls beneath each end only after the car stops.
-  if(visible&&home.jack){
+  // Recessed lift pads stay in the floor; only the piston moves.
+  if(visible){
     for(const k of [-1,1]){
-      const tx=320+k*(92+48*(1-home.jack));
-      oval('#151b2580',tx,pit,22*home.jack,6*home.jack);
-      a.at(tx,pit,home.jack,()=>{
-        a.path('#272d36',[-9,0,25*k,0,35*k,-19],6);
-        a.path('#eeb23c',[0,0,18*k,0,31*k,-20+home.lift*7],3);
-        oval('#b6c4c7',0,-home.lift*6,10,4);
-      });
+      const x=320+k*92;
+      a.box('#1c2936',x-10,pit-6,20,12,2);
+      a.box('#73869b',x-6,pit-4-6*home.lift,12,8+6*home.lift,2);
+      a.box('#ffbc42',x-7,pit-4-6*home.lift,14,3);
     }
   }
   for(const d of drivers)if(d.y>=325)draw(d);
