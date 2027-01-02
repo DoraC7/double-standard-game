@@ -199,8 +199,13 @@ export function startStage(canvas,motion,poster,camera,scene){
           // Most of the knee bend points into depth. In double support
           // straighten the legs instead of holding a deep squat.
           const flex=bend*(.18+.49*pose.pace)*facing;
-          const knee=(x+k*8)/2+dy*flex;
-          path('#242337',[k*8,-62,knee,(ankle-62)/2-dx*flex,x,ankle],14);
+          // As a walker sits, the thighs project towards the viewer
+          // while the shins stay above the last planted footprints.
+          const rest=pose.settle||0;
+          const knee=((x+k*8)/2+dy*flex)*(1-rest)+(x+4*yaw)*rest;
+          const kneeY=((ankle-62)/2-dx*flex)*(1-rest)+(ankle-29)*rest;
+          path('#242337',[k*8,-62,knee,kneeY,x,ankle],14);
+          if(rest)path('#525169',[knee-3,kneeY-2,knee+2,kneeY-1],2*rest);
           path('#fff0dd',[x-6+facing,ankle+1,x+6+facing,ankle+1],7);
         }
       }else costume((sit?'seated':'standing')+id,72,82,-36,-74,()=>{
@@ -335,7 +340,7 @@ export function startStage(canvas,motion,poster,camera,scene){
             // shoulder with it, keeping the elbow on the other side.
             const side=k*(1-2*(pose.turn||0));
             const ex=side*22+.55*lag-4*walk,ey=-79-.8*lag*lag;
-            const wx=side*23+lag-9*walk,wy=-58+beat-3*walk*walk;
+            const wx=side*(23-6*(pose.settle||0))+lag-9*walk,wy=-58+beat-3*walk*walk;
             sleeveTo(side*16,-100,ex,ey,wx,wy,shirt,skin);
             oval(skin,wx,wy+1,4.5,5.6);
             path(skin,[wx-side*2,wy-2,wx-side*5,wy+2],3);

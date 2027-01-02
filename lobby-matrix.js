@@ -19,6 +19,14 @@ export function packet(t){
   const age=clock-transfers[i];
   return age<3.6?{age,reverse:i%2===1}:null;
 }
+// Each rack checks the data after its scan. Send the receipt back to
+// the originating rack only after the far end has the full message.
+export function receipt(burst,i){
+  const hop=burst.reverse?6-i:i;
+  const done=burst.age>=.66+.115*hop;
+  const echo=burst.age-(1.45+.15*(6-hop));
+  return {done,lit:done?smooth(echo/.12)*smooth((3.45-burst.age)/.61):0};
+}
 export function source(name,t){
   if(name==='data'){
     const burst=packet(t);
@@ -325,8 +333,23 @@ export function live(a,q,t,left,right){
         if(burst){
           for(let i=0;i<7;i++){
             const local=burst.age-(burst.reverse?6-i:i)*.115;
-            if(local<0||local>.66)continue;
-            const y=175+local*280,x=48+i*80;
+            const x=48+i*80;
+            const {done,lit}=receipt(burst,i);
+            if(done){
+              c.globalAlpha=smooth((3.45-burst.age)/.61);
+              box('#16282a',x+12,296,42,25);
+              box('#ffd172',x+18,307,30,3);
+              if(lit){
+                c.globalAlpha=lit;
+                box('#074135',x+12,296,42,25);
+                // A stepped LED check, drawn with the same pixels as the scan.
+                for(let k=-3;k<=6;k++)box('#92ffd4',x+30+2*k,314-2*Math.abs(k),3,3);
+              }
+              c.globalAlpha=1;
+              continue;
+            }
+            if(local<0)continue;
+            const y=175+local*280;
             c.globalAlpha=smooth(local/.095)*smooth((.66-local)/.16);
             box('#6aff9e',x,y,67,2);
             glow('#51ff9b88',x+47,y,35);

@@ -22,8 +22,52 @@ export function programAt(t){
   const clock=t%program,i=sets.findLastIndex(s=>s.start<=clock);
   const {start,track,next,request}=sets[i],age=clock-start;
   const row=1+Math.floor(age/4),song=songs[track];
-  return {track,next,title:song[0],line:song[row],following:song[row+1]??songs[next][1],
+  return {picker:i%2,track,next,title:song[0],line:song[row],following:song[row+1]??songs[next][1],
     requestAge:age-request,phoneAge:age-[3,99,13,19,99,4][i],share:i===0||i===3};
+}
+// The song kiosk and the near end of the banquette meet at x=640.
+// Use one path across both panels; the far guest goes around the tea table.
+export function kioskTrip(set,id){
+  const age=set.requestAge,far=id===1,active=set.picker===id;
+  const home=far?1129:727,steps=far?28:12,length=far?6.3:4.15;
+  const ramp=n=>{const v=Math.max(0,Math.min(1,n));return v*v*(3-2*v)};
+  const travel=x=>x<0?0:x>1?1:(x<.10?5*x*x:x>.9?.9-5*(1-x)**2:x-.05)/.9;
+  const inAt=-length-1.3,backAt=1.55;
+  const seat=active?1-ramp((age-inAt+.73)/.7)+ramp((age-backAt-length-.12)/.72):1;
+  const n=active?steps*(1-travel((age-inAt)/length)+travel((age-backAt)/length)):steps;
+  const xAt=i=>399+(home-399)*(i/steps);
+  const floorAt=x=>414+(far?57:15)*ramp((x-489)/234)*ramp((home-x)/(far?116:100));
+  const x=xAt(n),floor=floorAt(x);
+  const m=Math.round(n),phase=m===0?n*2:m===steps?1-2*(steps-n):n-m+.5;
+  const pace=ramp(n)*ramp(steps-n),bob=2.2*Math.sin(Math.PI*n)**2-27*seat;
+  const turn=active?ramp((age-.68)/.81)-ramp((age-backAt-length)/.82):0;
+  const press=active?ramp((age+.36)/.46)-ramp((age-.26)/.39):0;
+  const foot=k=>{
+    const swing=(m%2===0)===(k>0);
+    const a=Math.max(0,m-1),b=Math.min(steps,m+1);
+    const target=xAt(swing?a+(b-a)*ramp(phase):m);
+    const lift=swing?8*Math.sin(Math.PI*phase)**2:0;
+    // Give the last two planted shoes a wider stance by the cushion.
+    const width=8+6*ramp((target-home+48)/48);
+    return {x:(x-target)/1.05+width*k,y:(floorAt(target)-floor)/1.05-lift};
+  };
+  return {x,floor,pace,n,foot,bob,turn,seat,press,active};
+}
+function kioskGuests(a,set,t,q){
+  // Paint seated friends first, then the one crossing in front of them.
+  for(const id of [1-set.picker,set.picker]){
+    const p=kioskTrip(set,id),{seat,turn,press,bob,pace,n}=p;
+    const x=p.x-(q-1)*640,y=p.floor-1.05*bob;
+    if(x< -70||x>710)continue;
+    const shirt=id?'#7f82de':'#4b94db',skin=id?'#f9bc93':'#edaa7d';
+    const look=1-seat*(id?.17:1.8);
+    a.person(x,y,1.05,shirt,id?3:0,t,{free:1,look,lean:0,yaw:.86*look,walk:n*28,
+      direction:-1,foot:p.foot,turn,bob,pace,settle:seat,down:-.7+2.45*press+.53*seat,nod:.55*press},true);
+    const side=1-2*turn;
+    const wrist=x-(22-5*seat)*side-10*pace*Math.cos(n*Math.PI);
+    const hy=y-63-3*pace+4*seat;
+    a.reach(x-16.8*side,y-105,wrist+(347-wrist)*press,hy+(314-hy)*press,23,shirt,skin,-1);
+  }
 }
 // A handoff is a breath, not a missing section of the line. Keep the
 // four-second row clock, but only advance the highlight over sung time.
@@ -280,11 +324,9 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     box('#5bffe2',148,row-17,5,34,2);
     text('#ffe079','▶',456,row,17);
     box('#231933',178,331,282,12,4);box('#55deb2',202,331,104,3);
-    const press=fade((u-9.64)/.46)-fade((u-10.26)/.39);
-    person(399,414,1.05,'#7f82de',3,t,{free:1,look:.95,down:-.7+2.45*press,nod:.55*press},true);
+    const press=kioskTrip(set,set.picker).press;
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
-    reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',-1);
     text('#ffedc0',select===1?'待唱：'+songs[set.next][0]:'選擇下一首',245,316,14);
   }else if(q===2){
     // People at the back do not all perform the same reaction.
@@ -294,7 +336,6 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     const glanceAcross=set.share?fade((u-11.7)/.67)-fade((u-13.8)/.74):0;
     person(199,405,.96,'#68bcdc',3,t+.3,{seated:true,look:.85,yaw:.86-.55*check,down:2.75*check-.42,lean:4*check,free:1});
     person(367,406,.92,'#fed265',2,t+.8,{seated:true,look:.85-1.6*glanceAcross,yaw:.45+.47*glance-.98*glanceAcross,down:.7*glance-.38,lean:2+3*glance},true);
-    person(489,413,1.05,'#4b94db',0,t+.4,{look:.82,yaw:.84,lean:-2,down:.5,smile:glanceAcross*.44},true);
     const px=221+9*check,py=374-42*check;
     forward(214+4*check,335,px,py,22,'#68bcdc','#f9bc93');
     at(px,py,1,()=>{
@@ -326,4 +367,5 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     text('#ffe5ab','08',319,224,37);
     glow('#ff5aa660',320,165,98);
   }
+  if(q===1||q===2)kioskGuests({person,reach},set,t,q);
 }

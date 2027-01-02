@@ -24,6 +24,18 @@ export function startCoast(canvas,motion,camera,marketSphere,art){
   return renderCoast(d,canvas,motion,camera,marketSphere,art);
 }
 
+// A gull banks behind the stern, skims the freshly disturbed water and
+// climbs clear. Keep the wake clock independent of camera / worker lifetime.
+export function skimAt(t){
+  const distance=390+t*8,leg=Math.floor(distance/880);
+  const ship=-80+distance%880;
+  const age=(ship-310)/8-[5.8,11.4,7.3,15.5][leg%4];
+  if(age< -5.4||age>6.3||leg%5===3)return null;
+  const contact=ship-8*age-33;
+  const x=contact+age*(17-.44*age);
+  const rise=age<0?5.9:4.4;
+  return {x,age,contact,ship,height:Math.min(170,rise*age*age)};
+}
 function renderCoast(d,canvas,motion,camera,marketSphere,art){
   const {sin,cos,PI,min,max,abs,floor,round}=Math;
   const W=2048, H=640, horizon=304, top=190, bottom=482;
@@ -560,6 +572,36 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       }
     }
   }
+  function skim(lo,hi){
+    const g=skimAt(time);
+    if(!g)return;
+    const {x,age,contact,height}=g;
+    if(age>=0&&age<1.6&&lo<contact+21&&hi>contact-21){
+      c.save();c.globalAlpha=1-age/1.6;
+      const y=course(contact).y;
+      for(let i=0;i<5;i++){
+        const lag=age*(1.5+.16*i);
+        if(lag<1)dot('#fffeea',contact+(i-2)*6*lag,y-19*lag*(1-lag),1.2-lag);
+      }
+      c.beginPath();c.ellipse(contact,y,2+11*age,.8+1.5*age,0,0,PI*2);
+      c.lineWidth=1;c.strokeStyle='#fffde4';c.stroke();c.restore();
+    }
+    if(x<lo-22||x>hi+22)return;
+    const y=course(contact).y-3-height;
+    // Emerge from the haze as a speck, not a clipped wing along the
+    // dynamic strip boundary. Full scale at the water.
+    const size=ease(clamp((y-209)/83));
+    if(!size)return;
+    c.save();c.globalAlpha=size;c.translate(x,y);c.scale(.22+.78*size,.22+.78*size);c.translate(-x,-y);
+    const flap=-4+sin(age*6.3)*7*ease(clamp((age+.12)/1.5));
+    const tilt=clamp(-age)*3;
+    path('#233d50',[x-12,y-1,x,y-2,x+5,y-4+tilt,x+7,y+tilt,x+2,y+2,x-5,y+2]);
+    path('#f5eed9',[x-10,y-2,x,y-3,x+4,y-5+tilt,x+6,y-1+tilt,x+1,y+1]);
+    path('#f3ae4b',[x+5,y-3+tilt,x+10,y-1+tilt,x+5,y+tilt]);
+    path('#233d50',[x,y-1,x-7,y+flap-3,x-19,y+1.6*flap,x-6,y+flap+1,x+1,y+1]);
+    path('#fffbe5',[x,y-1,x-7,y+flap-3,x-14,y+1.53*flap,x-7,y+flap,x,y+1]);
+    c.restore();
+  }
   function birds(lo,hi){
     for(let i=0;i<13;i++){
       const x=(252+i*21+time*(17+i%4)+floor(i/4)*526)%W;
@@ -657,6 +699,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       splash(461,382,-1,lo,hi);splash(595,402,1,lo,hi);
     }
     trawler(lo,hi);
+    if(lo<610)skim(lo,hi);
     c.drawImage(land,0,0,W,H);
     if(lo<896&&hi>576)harbour();
     if(lo<512){

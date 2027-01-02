@@ -582,11 +582,12 @@ export const cues=teams.flatMap(({q,delay})=>{
   return events.map(([at,sound,sector=0])=>
     [period,(delay+realTime(at))%period,sound,320+640*((q+sector)%4)]);
 });
-let raceLength=0;
+let raceLength=0,raceLaps=0;
 const stints=[3,7,4,6,8,5].map(extra=>{
-  const start=raceLength;
+  const start=raceLength,completed=raceLaps;
   raceLength+=period+extra*lapTime;
-  return {start,extra};
+  raceLaps+=extra+2;
+  return {start,extra,completed};
 });
 export const timeline=[];
 for(const {start,extra} of stints){
@@ -598,6 +599,15 @@ for(const {start,extra} of stints){
     if(i%10>=6)for(let j=1;j<=extra;j++)add(local+j*lapTime,x);
   }
 }
+// The timing line is the centre of sector 2, not the pit stall.
+// Undo both the flying-lap wrap and the distance reset during service.
+function finishIndex(t,team,index,loops,pose,u){
+  const round=Math.floor((t-team.delay)/raceLength);
+  const along=pose.along-(u<2.8?total:0);
+  return round*raceLaps+stints[index].completed+loops+
+    Math.floor((along+(team.q-2)*640)/lap);
+}
+const grid=[];
 export function field(t,team){
   const time=((t-team.delay)%raceLength+raceLength)%raceLength;
   const index=stints.findLastIndex(s=>s.start<=time);
@@ -607,10 +617,13 @@ export function field(t,team){
   const u=trackTime-loops*lapTime;
   const pose=route(u);
   const set=index%2, compounds=['#ffdb5d','#f24242'];
-  return {...team,...pose,u,age,remaining:period+extra*lapTime-age,bay:index%2?-1:1,x:(320+team.q*640+pose.along)%lap,
+  const crossing=finishIndex(t,team,index,loops,pose,u);
+  const laps=crossing-(grid[team.q]??0);
+  return {...team,...pose,u,age,laps,remaining:period+extra*lapTime-age,bay:index%2?-1:1,x:(320+team.q*640+pose.along)%lap,
     lift:ease((u-.99)/.12)-ease((u-2.36)/.15),
     rim:compounds[set],fresh:compounds[1-set]};
 }
+for(const team of teams)grid[team.q]=field(0,team).laps;
 // Follow the actual car, including its braking and acceleration curves.
 export function source(name,time,sourceX,owner){
   // Identify the scheduled event, not whichever car happens to be nearest.
@@ -653,14 +666,16 @@ export function live(a,q,t,left,right){
     }
   }
   for(const d of drivers)if(d.y<325)draw(d);
-  if(q===2&&left<519&&right>121){
+  if(q===2&&left<572&&right>121){
     // Telemetry from the same wrapped positions used for the race and
     // pass-by sound. Each row follows one car; centre mark = finish line.
-    a.box('#0c1a29',124,455,392,94,8);
-    text('#b5cadd','TRACK POSITION     /     LIVE',320,469,12);
+    a.box('#0c1a29',124,455,445,94,8);
+    text('#b5cadd','TRACK POSITION     /     LIVE',301,469,12);
+    text('#ffe3a1','圈數',536,469,12);
     for(let i=0;i<teams.length;i++){
       const team=teams[i],car=drivers.find(d=>d.num===team.num),y=489+21*i;
       const x=191+302*((car.x-320+lap)%lap)/lap;
+      text('#f2fbff',String(car.laps),536,y,14);
       text(team.color,team.num,156,y,14);
       a.box('#3b5366',191,y-1,302,2);
       for(let k=0;k<=4;k++)a.box(k===2?'#ffe3a1':'#758597',190+75.5*k,y-5,2,10);
@@ -672,7 +687,7 @@ export function live(a,q,t,left,right){
   const visible=home&&right>126&&left<514;
   if(visible&&right>234&&left<406){
     const {u}=home,ready=u>=2.8&&u<4.8,stop=u>=.8&&u<2.8;
-    const label=ready?'GO   ››':stop?(realTime(u)-.8).toFixed(2)+' SEC':u<.8||u>=15?'BOX  BOX':'ON TRACK';
+    const label=ready?'GO   ››':stop?(realTime(u)-.8).toFixed(2)+' SEC':u<.8||u>=15?'BOX  BOX':home.remaining<6?'IN LAP':'LAP  '+(home.laps+1);
     text(ready?lime:stop?'#ffce79':'#fff',label,320,205,19);
     for(let i=0;i<4;i++){
       const [k,side]=corners[i],x=266+i*36;

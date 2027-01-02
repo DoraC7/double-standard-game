@@ -17,6 +17,15 @@ export function trainPosition(seconds){
   }
   return -1200;
 }
+// The window belongs to the house, not the bridge. The resident only
+// appears after delivery; the lamp stays on when the return walk ends.
+export function replyAt(age){
+  const rise=(at,len)=>{const n=Math.max(0,Math.min(1,(age-at)/len));return n*n*(3-2*n)};
+  const light=rise(.13,.38);
+  const open=rise(.54,.57)-rise(4.33,.72);
+  const wave=rise(1.22,.43)-rise(3.52,.52);
+  return {light,open,wave};
+}
 export function startPaper(canvas,motion,poster,row,view){
   const g=canvas.getContext('2d',{alpha:false});
   const {sin,cos,PI}=Math;
@@ -363,8 +372,37 @@ export function startPaper(canvas,motion,poster,row,view){
     for(const [x,y,k] of [[-322,2,1.17],[-207,12,.84],[162,5,1],[207,9,.68],[350,6,1.2],[-161,17,1.1]])
       draw(trees[Math.abs(x)%3],x,y,26,k,rise(.57+Math.abs(x)*.001),true);
     draw(hall,0,16,31,1,rise(.83),true);
-    draw(wing,-99,38,36,.94,rise(1.03),true);
-    draw(wing,99,38,36,.94,rise(1.18),true);
+    const homeX=wrap(-center-pan*31)+146*.32;
+    if(started&&Math.abs(homeX)<half+15){
+      const age=progress*finish-delivery,{light,open,wave}=replyAt(age);
+      if(light){
+        g.save();g.translate(homeX,16-32);
+        g.globalAlpha=light;
+        rect('#ffda7c',-8,0,16,18);
+        if(open){
+          g.save();g.beginPath();g.rect(-8*open,0,16*open,18);g.clip();
+          rect('#844132',-8,0,16,18);
+          const y=8+.64*sin(PI*wave);
+          oval('#376378',-2,18,6,6);oval(ink,-2,y-1,5,5.6);
+          oval('#ffd198',-2,y+1,4.2,4.4);
+          for(const k of [-1,1])oval(ink,-2+k*1.8,y+.8,.58);
+          line('#a44236',-3,y+2.5,-2,y+3,1);line('#a44236',-2,y+3,-1,y+2.5,1);
+          const hand=5+1.3*wave*sin(6*(age-1.22));
+          line('#376378',1,15,4,14-wave*2,2.4);
+          line('#ffd198',4,14-wave*2,hand,16-wave*10,1.8);
+          oval('#ffd198',hand,16-wave*10,1.6);
+          g.restore();
+        }
+        for(const k of [-1,1]){
+          const edge=8*open;
+          rect('#ab5b33',k*edge-.7,0,1.4,18);
+          rect('#bf7145',k>0?edge:-8,8,8-edge,1);
+        }
+        g.restore();
+      }
+    }
+    draw(wing,-133,38,36,.94,rise(1.03),true);
+    draw(wing,133,38,36,.94,rise(1.18),true);
     draw(canal,0,103,40,1,rise(.65));
     for(const x of [552,-646,1210])draw(footbridge,x,104,40,1,rise(.95));
     // The flag reaches x=41. Only skip the artwork, never the delivery clock.

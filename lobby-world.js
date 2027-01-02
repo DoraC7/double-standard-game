@@ -691,6 +691,7 @@
       ventTime=t;
     }
     const workPass = world === 7 && gl.getUniformLocation(program, 'uWorkPass');
+    const haul=workPass&&gl.getUniformLocation(program,'uHaul');
     // X, Z, and landing time. Keep all splash rings clear of the bund.
     const leap = workPass && gl.getUniformLocation(program, 'uLeap');
     const landings = [[9.7,-14.6,2.8],[14.5,-19,8.9],[11.8,-28,16.2],
@@ -715,8 +716,26 @@
       }
       lastPondTime = t;
     }
-    // Only the loader rests between passes. After pass three the truck leaves.
+    // The first load leaves by the causeway. The truck is beyond even
+    // the far clip before returning empty, backing onto the same marks.
+    // The second bank has been in view all along; neither pile resets.
+    function haulAt(t) {
+      const second=t>=99;
+      const ramp=(at,len)=>{const v=Math.max(0,Math.min(1,(t-at)/len));return v*v*(3-2*v)};
+      const yaw=.58+.90*ramp(44,5);
+      const drive=second?(t<173?t-173:Math.max(0,t-225.4)):Math.max(0,t-41.9);
+      const park=ramp(49,3)-ramp(169,3)+ramp(227,4);
+      const d=Math.abs(drive);
+      const travel=(drive<0?1.9:2.8)*(d-1+Math.exp(-d));
+      return {second,yaw,drive,travel,park};
+    }
     function loaderClock(t) {
+      if(t>=99){
+        if(t<177)return 0;
+        if(t<195)return Math.min(1,(t-177)/10);
+        if(t<217)return 1+Math.min(1,(t-195)/8.5);
+        return 2+(t-217)/8;
+      }
       if (t < 14) return Math.min(1, t / 8);
       if (t < 34) return 1 + Math.min(1, (t - 14) / 9.5);
       if (t < 41.5) return 2 + (t - 34) / 7.5;
@@ -729,11 +748,38 @@
       if (next === contact) return;
       contact = next;
       // Mirror workPile(WorkYaws.x/y) in the shader.
-      const z=-10.8-(next==='dig'?1:-1)*3.44*Math.sin(.58);
-      const angle=pondAngle(.4+3.44*Math.cos(.58),z,elapsed);
+      const yaw=next==='dig'?haulAt(elapsed).yaw:-.58;
+      const angle=pondAngle(.4+3.44*Math.cos(yaw),-10.8-3.44*Math.sin(yaw),elapsed);
       document.dispatchEvent(new CustomEvent('pond-contact', {detail:next?{action:next,angle}:null}));
     }
+    // Opposite hotel forecourts: one guest comes out to meet a friend,
+    // the second follows, and they head back through separate glass panels.
+    // Derive the four steps and the door sensor once, not for every pixel.
+    function hotelAt(t,guests,doors) {
+      const smooth=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v)};
+      for(let side=0;side<2;side++){
+        const clock=(t+(side?2.6:11))%139;
+        const round=clock<28?0:clock<74?1:clock<110?2:3;
+        const at=clock-[0,28,74,110][round];
+        doors[side]=0;
+        for(let i=0;i<2;i++){
+          const start=i*[4,6,3,5][round],exit=[15,27,18,13][round]+(1-i)*2.4;
+          const u=at-start;
+          const advance=smooth(u/2.4),back=smooth((at-exit)/2.4);
+          const n=4*(advance-back),base=side*8+4*i;
+          guests[base]=back>0?-n:n;
+          guests[base+1]=((round*7+side*11+i*4)%17+.5)/17;
+          const wave=at-start-((round+side)%2===i?3:5.8);
+          guests[base+2]=smooth(wave/.55)*smooth((2.1-wave)/.56)*(.88+.12*Math.sin(7*wave));
+          guests[base+3]=smooth((at-exit+.84)/.78);
+          const sensor=d=>smooth((d+.12)/.62)*smooth((2.68-d)/.65);
+          doors[side]=Math.max(doors[side],sensor(u),sensor(at-exit));
+        }
+      }
+    }
     const traffic = world === 8 ? {
+      guests:new Float32Array(16), doors:new Float32Array(2),
+      people:gl.getUniformLocation(program,'uHotel[0]'), lobby:gl.getUniformLocation(program,'uLobby'),
       positions: new Float32Array(24), braking: new Float32Array(24),
       cars: gl.getUniformLocation(program, 'uCars[0]'),
       brakes: gl.getUniformLocation(program, 'uBrakes[0]')
@@ -984,11 +1030,16 @@
       if(vent)eruption(elapsed,still);
       const pass = workPass && loaderClock(elapsed);
       if (workPass) {
+        const {second,yaw,travel,park}=haulAt(elapsed);
+        gl.uniform4f(haul,+second,travel,yaw,park);
         gl.uniform1f(workPass, pass);
         drawLeap(elapsed, still);
       }
       if (traffic) {
         stripTraffic(elapsed, traffic.positions, traffic.braking);
+        hotelAt(elapsed,traffic.guests,traffic.doors);
+        gl.uniform4fv(traffic.people,traffic.guests);
+        gl.uniform2fv(traffic.lobby,traffic.doors);
         gl.uniform4fv(traffic.cars, traffic.positions);
         gl.uniform4fv(traffic.brakes, traffic.braking);
       }
@@ -1144,7 +1195,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=17')
+    import('./lobby-paper.js?v=18')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -1160,7 +1211,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=15'), import('./lobby-taiwan.js?v=40')])
+    Promise.all([import('./lobby-coast.js?v=16'), import('./lobby-taiwan.js?v=41')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -1170,26 +1221,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=22').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=23').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=40'),flat?import('./lobby-ring.js?v=28'):null])
+    Promise.all([import('./lobby-taiwan.js?v=41'),flat?import('./lobby-ring.js?v=29'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=10'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=28')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=10'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=29')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=145', scriptURL))
+  fetch(new URL('lobby-world.frag?v=146', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

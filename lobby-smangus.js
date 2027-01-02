@@ -459,6 +459,10 @@ function bulbul(a,u,count=2){
   });
   c.globalAlpha=1;
 }
+// The insects leave the landing patch at slightly different times.
+export function scatterAt(u,i){
+  return smooth((u-2.58-i*.18)/.78)*(1-smooth((u-9.68-.54*i)/2.7));
+}
 export function live(a,q,t,left,right){
   const {ctx,oval,path,at}=a,c=ctx();
   c.globalAlpha=q===1?.19:.42;
@@ -468,14 +472,18 @@ export function live(a,q,t,left,right){
   }
   c.globalAlpha=1;
   if(!q){
+    const age=t%201;
+    const [start,count]=visits.findLast(([at])=>age>=at);
     // Butterflies linger over the flower bed; wings fold around the body.
     for(let i=0;i<3;i++){
       // Hover over one cluster, move on to another, then glide.
       const wind=t*(.137+.021*i)+i*3;
       const phase=t*(.67+i*.17)+i*3+.9*sin(wind);
       const lift=smooth((sin(wind*.73+i)+.63)/.86);
-      const x=274+37*sin(wind)+lift*(38*sin(phase)+10*sin(phase*1.78));
-      const y=355-16*lift+lift*(14*cos(phase*2)+5*sin(phase*4));
+      const flee=scatterAt(age-start,i);
+      const home=274+37*sin(wind)+lift*(38*sin(phase)+10*sin(phase*1.78));
+      const x=home+flee*([175,402,221][i]+17*sin(phase)-home);
+      const y=355-16*lift+lift*(14*cos(phase*2)+5*sin(phase*4))-flee*(25+13*i+9*cos(phase));
       if(x<left-10||x>right+10)continue;
       const span=1+(1+2.8*lift)*Math.abs(sin(phase*14));
       for(const k of [-1,1]){
@@ -484,8 +492,6 @@ export function live(a,q,t,left,right){
       }
       oval('#332433',x,y,1,3);
     }
-    const age=t%201;
-    const [start,count]=visits.findLast(([at])=>age>=at);
     bulbul(a,age-start,count);
   }
   if(q===1){

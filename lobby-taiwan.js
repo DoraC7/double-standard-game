@@ -1,17 +1,22 @@
 // Derive each possession from the scene clock. The worker and the main
 // thread receive the same seed, even after a pause, resize or camera cut.
+const possessions=[0,10,20,35,47,65,76,89,106,118,133,144];
+function resultAt(seed,group,n){
+  const v=Math.sin(seed+group*173.31+n)*43758.5453;
+  return v-Math.floor(v);
+}
 function basketball(cycle,seed){
   // Add whole bounces between possessions. Never stretch flight or change
   // the ball velocity when the next possession starts.
-  const starts=[0,10,20,35,47,65,76,89,106,118,133,144];
+  const starts=possessions;
   const clock=cycle%160,index=starts.findLastIndex(at=>at<=clock);
   const group=Math.floor(cycle/160)*starts.length+index;
-  const roll=n=>{const v=Math.sin(seed+group*173.31+n)*43758.5453;return v-Math.floor(v)};
+  const roll=n=>resultAt(seed,group,n);
   const start=Math.floor(cycle/160)*160+starts[index]+2.5+Math.floor(4*roll(1));
   const made=roll(2)<.66;
   const u=(cycle-start)/1.42, end=(made?3:4)/1.42;
   const f=cycle%1, home=402.9;
-  const normal={x:home,y:290-120*f*(1-f),hit:Math.floor(cycle),rim:group+(u>end?1:0),
+  const normal={group,start,x:home,y:290-120*f*(1-f),hit:Math.floor(cycle),rim:group+(u>end?1:0),
     prepare:u<0?u:-1,pose:0,reach:0,look:0,net:0,made,spin:cycle*1.1};
   if(u<0||u>end)return normal;
   const ease=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
@@ -52,8 +57,24 @@ function basketball(cycle,seed){
   }
   const netTime=(u-rim-.04)/.28;
   const net=made&&netTime>0&&netTime<1?Math.sin(Math.PI*netTime)**2:0;
-  return {x,y,hit:Math.floor(start)+(u>=floorTime?Math.round(end*1.42):0),rim:group+(u>=rim?1:0),
+  return {group,start,x,y,hit:Math.floor(start)+(u>=floorTime?Math.round(end*1.42):0),rim:group+(u>=rim?1:0),
     u,end,floorTime,catchTime,pushX,pushY,made,pose,reach,look,net,spin:cycle*1.1-Math.PI*2*ease((u-.42)/(catchTime-.42))};
+}
+
+// Six attempts per card. Reconstruct the marks from the same seed on
+// both renderers. A miss must visibly kick away (a make clear the net)
+// before the scorer reacts; the pencil arrives later still.
+function practiceAt(cycle,seed,shot){
+  const slot=shot.group%6,base=shot.group-slot;
+  const age=(cycle-shot.start)/1.42-(shot.made?1.53:1.62);
+  const ramp=(at,len)=>{const v=Math.min(1,Math.max(0,(age-at)/len));return v*v*(3-2*v)};
+  const mark=ramp(.73,.27),write=ramp(.38,.35)-ramp(1.05,.41);
+  const until=(shot.group%12===5?possessions[6]:160)-cycle%160;
+  const turn=slot===5?Math.max(0,Math.min(1,1-until/1.38)):0;
+  let marks=0;
+  const count=slot+Number(mark>0);
+  for(let j=0;j<count;j++)if(resultAt(seed,base+j,2)<.66)marks|=1<<j;
+  return {slot,count,marks,turn,mark,write,react:ramp(.09,.23)-ramp(.42,.38)};
 }
 
 // Midpoint of two equal links. Knees and elbows bend in opposite directions.
@@ -837,6 +858,61 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.restore();
   }
 
+  function scorer(cycle,shot){
+    const {slot,count,marks,turn,mark,write,react}=practiceAt(cycle,shotSeed,shot);
+    // A student seated at the sideline, clear of the return and the track.
+    const rise=react*(shot.made?3:-1.4),breath=.62*sin(t*2.3);
+    const shoulderY=244+breath-rise;
+    const sx=281+write*2;
+    const face=shoulderY-14+4*write-3*shot.look;
+    oval(275,297,43,4,'#47344065');
+    path('#3a4557',3,246,295,246,272,304,272,304,295);
+    box(240,268,71,6,'#b56c3b');
+    for(const k of [-1,1]){
+      const x=272+k*9;
+      path('#20304e',8,x,263,x+5,271,x+3+k*3,291);
+      path('#f5efce',6,x+k*3,294,x+k*3+10,294);
+    }
+    path('#294e72',3,274,265,277,246);
+    path('#215167',0,255,267,258,shoulderY+1,268,shoulderY-5,sx+5,shoulderY-1,289,266);
+    path('#ec9f39',0,257,265,260,shoulderY+1,268,shoulderY-4,sx+3,shoulderY,287,265);
+    path('#ffdeb0',4,271,shoulderY-2,273,face+6);
+    oval(272,face-1,12,12,'#292039');oval(262,face-5,5,6,'#292039');
+    oval(275,face+1,9.2,9.9,'#f3af77');
+    path('#32243a',0,264,face+1,264,face-9,278,face-12,285,face-4,272,face-6,269,face);
+    const eyeY=face+1+1.7*write-.9*shot.look;
+    oval(280-3*write,eyeY,1.4,1.65,'#372135');
+    path('#913d38',1.3,277,face+6,280,face+6+.55*rise,282,face+5.5);
+    // The near hand steadies the board, the other writes the next cell.
+    path('#ffd982',7,260,shoulderY,250,256);
+    path('#f3af77',5,250,256,247,265-6*sin(turn*PI));
+    box(245,261,56,18,'#30364a');box(247,263,52,14,'#fff0c6');
+    for(let i=0;i<6;i++){
+      const cx=252+i*8.4;
+      if(i)box(cx-4.5,263,1,14,'#b8aa83');
+      if(i>=count)continue;
+      const amount=i===slot?mark:1;
+      if(marks&(1<<i)){
+        c.beginPath();c.arc(cx,270,2.8,-1.57,-1.57+amount*tau);c.lineWidth=1.7;c.strokeStyle='#087c65';c.stroke();
+      }else path('#be4536',2,cx-2.5,273,cx-2.5+5*amount,273-6*amount);
+    }
+    // Peel the completed card up to expose a clean grid.
+    const page=sin(turn*PI);
+    if(turn>0){
+      const top=277-14*turn;
+      box(247,top,52,277-top,'#fff0c6');
+      for(let i=1;i<6;i++)box(247.5+8.4*i,top,1,277-top,'#b8aa83');
+      path('#fffbdf',0,247,top,299,top,298,top-page*6,251,top-9*page);
+      path('#a38965',.75,247,top,299,top);
+    }
+    oval(247,266-6*page,3,4,'#f3af77');
+    const hx=299+(255+slot*8.4-299)*write,hy=254+9*write-6*Math.max(0,rise)/3;
+    const [ex,ey]=joint(sx,shoulderY,hx,hy,19,1);
+    path('#ffce63',7,sx,shoulderY,ex,ey);
+    path('#f3af77',5,ex,ey,hx,hy);
+    path('#31405c',2,hx+3,hy-6,hx-3+2*sin(PI*mark*2),hy+7);
+    oval(hx,hy,3.5,3.2,'#f3af77');
+  }
   function court(){
     for(let i=0;i<3;i++){
       const rate=[1.38,1.84,1.12][i],base=[6,9,5][i];
@@ -863,6 +939,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const cycle=t*1.42;
     const shot=basketball(cycle,shotSeed);
     const {x:ballX,y:by,hit,net}=shot;
+    scorer(cycle,shot);
     const player=shooter(cycle,shot);
     const lift=Math.min(1,(290-by)/34), squash=.15*Math.max(0,1-(290-by)/6);
     c.save();c.globalAlpha=1-.76*lift;

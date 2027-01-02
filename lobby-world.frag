@@ -25,7 +25,10 @@ vec3 turnCamera(vec3 f){
 vec3 cameraArc(vec3 f){
   return vec3(0.);
 }
+uniform vec4 uHotel[4];
+uniform vec2 uLobby;
 uniform float uWorkPass;
+uniform vec4 uHaul; // bank, truck distance, dig azimuth, parked arm
 uniform vec4 uLeap; // landing XZ, seconds from impact, direction
 uniform sampler2D uTerrain;
 uniform bool uTerrainReady;
@@ -104,6 +107,7 @@ float pondEdge(vec2 p){
 }
 const vec3 WorkMachine=vec3(.4,.51,-10.8);
 const vec2 WorkYaws=vec2(.58,-.58);
+const float WestBank=1.48;
 const float WorkReach=3.14;
 vec2 workAxis(float yaw){return vec2(cos(yaw),-sin(yaw));}
 vec2 workPile(float yaw){return WorkMachine.xz+workAxis(yaw)*(WorkReach+.30);}
@@ -134,8 +138,7 @@ float workBase(vec2 p){
   return mix(.11,mix(mud+bund,flats,far),smoothstep(-.35,.24,edge));
 }
 
-// Three passes from one bank into one waiting truck. The site does not
-// rewind: at the end the truck leaves and the remaining bank stays low.
+// Three passes per bank. A new load starts only beyond the far clip.
 vec4 earthCycle(){
   float cycle=min(uWorkPass,3.);
   float passIndex=min(2.,floor(cycle));
@@ -149,19 +152,27 @@ float pileShape(vec2 near,vec2 axis){
   return 1.-smoothstep(.12,1.24,d);
 }
 vec4 workPhase;
-float workBankHeight;
+vec2 workBankHeight;
 float workDigHeight;
 float workLoad;
 void prepareEarthWork(){
   workPhase=earthCycle();
-  workBankHeight=bankHeight(workPhase);
-  workDigHeight=workBase(workPile(WorkYaws.x))+workBankHeight-WorkMachine.y;
+  float level=bankHeight(workPhase);
+  workBankHeight=mix(vec2(level,.75),vec2(.24,level),uHaul.x);
+  // The parked bucket is already above the next bank before the empty
+  // truck turns back. Switching loads must not lift it a second time.
+  workDigHeight=(uHaul.z>1.
+    ? workBase(workPile(WestBank))+workBankHeight.y
+    : workBase(workPile(WorkYaws.x))+workBankHeight.x)-WorkMachine.y;
   workLoad=truckLoad(workPhase);
 }
 float workGround(vec2 p){
   float height=workBase(p);
-  if(p.x<1.6||p.x>5.2||abs(p.y-WorkMachine.z)>3.28)return height;
-  return height+workBankHeight*pileShape(p-workPile(WorkYaws.x),workAxis(WorkYaws.x));
+  if(p.x<-.65||p.x>4.55||p.y< -15.5||p.y> -11.4)return height;
+  bool west=p.x<1.96;
+  vec2 axis=west?workAxis(WestBank):workAxis(WorkYaws.x);
+  vec2 near=p-(WorkMachine.xz+axis*(WorkReach+.30));
+  return height+(west?workBankHeight.y:workBankHeight.x)*pileShape(near,axis);
 }
 float ground(vec2 p){
   if(mode(7.))return workGround(p);
@@ -479,7 +490,7 @@ vec3 elbow;
 void prepareWorkMachine(){
   vec4 cycle=workPhase;
   float f=cycle.x;
-  float from=WorkYaws.x,to=WorkYaws.y;
+  float from=uHaul.z,to=WorkYaws.y;
   float swing=smoothstep(.395,.585,f);
   float back=smoothstep(.808,1.,f);
   float yaw=mix(from,to,swing*(1.-back));
@@ -498,6 +509,7 @@ void prepareWorkMachine(){
   elevation=mix(elevation,2.42,raised);
   elevation=mix(elevation,dumpY+1.05,smoothstep(.585,.65,f));
   elevation=mix(elevation,1.49,settle);
+  elevation=mix(elevation,digY+.36,uHaul.w);
   wrist=vec3(reach,elevation,-.19);
   // Two fixed lengths; solve the elbow instead of stretching either link.
   vec2 delta=wrist.xy-pivot.xy;
@@ -589,8 +601,7 @@ vec2 workMachine(vec3 p){
 
 
 float workTruckTravel(){
-  float drive=max(0.,uWorkPass-3.4);
-  return drive*2.8-2.8*(1.-exp(-drive));
+  return uHaul.y;
 }
 vec3 workTruckPosition(){
   float travel=workTruckTravel();
@@ -694,7 +705,8 @@ vec3 workPaint(vec3 p,vec3 n,float id,float pixel){
     float dirt=filteredFbm(p.xz*2.8,pixel*2.8);
     float rut=1.-smoothstep(.14,.48,workRuts(p.xz));
     float track=(.5+.5*cos(p.z*28.+p.x*5.))*rut*(1.-smoothstep(.013,.052,pixel));
-    float pile=pileShape(p.xz-workPile(WorkYaws.x),workAxis(WorkYaws.x));
+    vec2 axis=p.x<1.96?workAxis(WestBank):workAxis(WorkYaws.x);
+    float pile=pileShape(p.xz-(WorkMachine.xz+axis*(WorkReach+.30)),axis);
     vec3 wet=mix(vec3(.24,.15,.095),vec3(.52,.36,.23),dirt)*(.98-.25*rut-.09*track);
     if(p.z>1.){
       float offset=abs(haulOffset(p.xz));
@@ -2397,14 +2409,17 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
     float arch=lobby.y-1.21+pow(abs(lobby.x)/width,2.)*.48;
     float top=arcade?(1.-smoothstep(.62,.68,arch)):(1.-smoothstep(1.72,1.88,lobby.y));
     float entry=vegasLine(lobby.x,width,aa)*smoothstep(.10,.23,lobby.y)*top;
-    float pane=abs(fract(lobby.x/(arcade?1.07:.58))-.5);
+    float door=abs(lo.z+9.)<.01?(lo.x<0.?uLobby.x:uLobby.y):0.;
+    float pane=abs(fract((abs(lobby.x)-.85*door)/(arcade?1.07:.58))-.5);
     float division=vegasLine(pane,.045,aa*.3);
     vec3 tone=arcade?vec3(.61,.36,.18):vec3(.19,.46,.63);
     vec3 foyer=mix(vec3(.102,.074,.083),tone,smoothstep(.24,1.8,lobby.y));
     float transom=vegasLine(lobby.y-1.26,.025,aa);
     float downlight=exp(-abs(lobby.y-1.47)*5.)*pow(1.-pane,6.);
     foyer+=vec3(1.,.72,.42)*downlight*.82;
-    col=mix(col,foyer*(1.-.77*max(division,transom)),entry);
+    vec3 glass=foyer*(1.-.77*max(division,transom));
+    float gap=1.-smoothstep(.85*door,.85*door+aa,abs(lobby.x)+aa);
+    col=mix(col,mix(glass,vec3(.25,.111,.048)+.26*tone*lobby.y,gap),entry);
     float awning=arcade?vegasLine(arch-.65,.046,aa):vegasLine(lobby.y-2.05,.072,aa);
     float canopy=vegasLine(lobby.x,width+.21,aa)*awning;
     col+=canopy*(tone+neon*.34);
@@ -2710,8 +2725,8 @@ vec2 vegasStep(float t,float side,float seed,float leg){
   float lift=4.*swing*(1.-swing);
   return vec2(z,lift*lift*(1.38-.76*swing));
 }
-vec2 vegasDropOff(float inner,float entrance,float index){
-  return vec2(inner-.43-.34*index,entrance+.84-.61*index);
+vec2 vegasDropOff(float inner,float entrance,float index,vec4 visit){
+  return vec2(inner+.48-.28*abs(visit.x),entrance+.36-.72*index);
 }
 float vegasLimb(vec2 p,vec2 a,vec2 b,float width,float aa){
   vec2 v=b-a;
@@ -2721,7 +2736,7 @@ float vegasLimb(vec2 p,vec2 a,vec2 b,float width,float aa){
 float guestVisibility(float z){
   return smoothstep(-26.,-22.,z)*(1.-smoothstep(39.,48.,z));
 }
-void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
+void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,vec4 visit,
                 inout float depth,inout vec3 col){
   // A vertical plane facing the viewer keeps the silhouette intact
   // when looking straight across the pavement, not just down the strip.
@@ -2738,18 +2753,22 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   if(abs(p.x)>.59||p.y<-.17||p.y>1.46)return;
   float aa=clamp(d/uSize.y*1.08,.011,.05);
   float phase=t*(5.05+.85*seed)+seed*6.2831853;
-  float stride=moving?cos(phase-.17):0.;
+  float steps=abs(visit.x),mark=floor(steps+.5);
+  float progress=mark==0.?steps*2.:mark==4.?1.+(steps-4.)*2.:steps-mark+.5;
+  float stride=moving?cos(phase-.17):sin(steps*3.14159265);
+  float gateSide=sign(foot.x);
   float rest=moving?0.:seed-.5;
-  float facing=foot.x<0.?1.:-1.;
+  float facing=moving?-gateSide:gateSide*(2.*visit.w-1.);
   float idle=sin(t*(.83+.38*seed)+seed*13.);
-  float bob=moving?.015*cos(2.*phase-.57):.005*idle;
+  float bob=moving?.015*cos(2.*phase-.57):.005*idle+.018*stride*stride;
   float lean=moving?.018*sin(phase):rest*.078+.021*idle;
   vec2 hip=vec2(lean,.63-bob);
   vec2 neck=vec2(lean*.54-rest*.042,1.10-bob);
   vec2 projection=vec2(right.y,-normal.y*ray.y/max(.001,dot(ray.xz,normal)));
-  float profile=moving?abs(right.y):0.;
+  if(!moving)projection=vec2(right.x,-normal.x*ray.y/max(.001,dot(ray.xz,normal)));
+  float profile=moving?abs(right.y):abs(right.x*facing)*(.64+.25*abs(stride));
   float breadth=1.-.78*profile;
-  float forward=right.y*facing;
+  float forward=projection.x*facing;
   float frontHand=0.,bag=0.;
   float leg=0.,arm=0.,shoe=0.,hands=0.,sleeve=0.,crease=0.,forearm=0.;
   for(int i=0;i<2;i++){
@@ -2760,7 +2779,12 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     float roll=moving?.028*s*facing*cos(phase+.06):.005*s*idle;
     // Project the foot along the boulevard, including the change in screen
     // height. Lift the returning shoe and bend that knee ahead of the hip.
-    vec2 stepPose=moving?vegasStep(t,foot.x,seed,s):vec2(rest*s*.17,0.);
+    vec2 stepPose=vec2(0.);
+    if(moving)stepPose=vegasStep(t,foot.x,seed,s);
+    else if(mod(mark,2.)==float(i)){
+      float anchor=mix(max(0.,mark-1.),min(4.,mark+1.),smoothstep(0.,1.,progress));
+      stepPose=vec2((steps-anchor)*.28*gateSide,4.*progress*(1.-progress));
+    }else stepPose.x=(steps-mark)*.28*gateSide;
     float swing=stepPose.y;
     vec2 ankle=vec2(s*(.068*breadth+abs(rest)*.044),.048+.102*swing)+projection*(stepPose.x/scale);
     float reach=stepPose.x/scale;
@@ -2773,9 +2797,15 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     shoe=max(shoe,vegasLimb(p,ankle,ankle+vec2(.014*s,-.017)+projection*.097*facing-vec2(0.,.035*swing),.033,aa));
     vec2 elbow=hip+vec2(.174*breadth*s-stepZ*projection.x*.091,.229);
     vec2 hand=hip+vec2(.183*breadth*s-swingArm*projection.x*.175,.042+.061*stepZ*stepZ-.019*stride*s);
+    if(!moving){
+      hand.x+=.065*stride*s;
+      elbow.x+=.033*stride*s;
+    }
     if(!moving&&s*rest>0.){
       elbow.x+=s*.048;
       hand=hip+vec2(.096*s,.254+rest*.08+.011*idle);
+      elbow=mix(elbow,hip+vec2(.283*s,.38),visit.z);
+      hand=mix(hand,hip+vec2(.31*s,.61),visit.z);
     }
     vec2 shoulder=neck+vec2(.113*breadth*s,-.074+.36*roll)+projection*roll;
     sleeve=max(sleeve,vegasLimb(p,shoulder,mix(shoulder,elbow,.61),.062,aa));
@@ -2801,7 +2831,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
     locks=max(locks,vegasLimb(p,neck+vec2(-.072,.15),neck+vec2(-.084,-.004),.042,aa));
   }
   float light=exp(-abs(lampSpan(foot.y))*.65);
-  float front=moving?smoothstep(-.27,.27,-normal.y*facing):1.;
+  float front=moving?smoothstep(-.27,.27,-normal.y*facing):1.-visit.w;
   hair=mix(1.,hair,front);
   if(moving){
     hair=mix(hair,max(1.-smoothstep(-.028,.012,face.x*forward),
@@ -2886,6 +2916,7 @@ void vegasGuest(vec3 eye,vec3 ray,vec2 foot,float seed,float t,bool moving,
   clothing+=vec3(1.,.68,.39)*(.115+.23*light)*(shoulderLight+.59*sideLight*head);
   clothing+=vec3(.17,.109,.052)*light*smoothstep(.64,1.2,p.y);
   float alpha=smoothstep(.06,.92,shape)*guestVisibility(foot.y);
+  if(!moving)alpha*=smoothstep(1.34,2.04,steps);
   col=mix(col,clothing,alpha);
   if(alpha>.5)depth=min(depth,d);
 }
@@ -3082,9 +3113,11 @@ vec3 vegasStrip(vec2 uv){
         c*=1.-.72*exp(-postDistance*7.);
         if(block==0.){
           for(int i=0;i<2;i++){
-            vec2 foot=vegasDropOff(inner,entrance,float(i));
+            vec4 visit=side<0.?uHotel[i]:uHotel[i+2];
+            if(abs(visit.x)<1.34)continue;
+            vec2 foot=vegasDropOff(inner,entrance,float(i),visit);
             vec2 delta=(vec2(abs(p.x),p.z)-foot)*vec2(4.8,3.);
-            c*=1.-.65*exp(-dot(delta,delta));
+            c*=1.-.65*exp(-dot(delta,delta))*smoothstep(1.34,2.04,abs(visit.x));
           }
         }
       }
@@ -3258,7 +3291,7 @@ vec3 vegasStrip(vec2 uv){
        (depth+.53)*abs(ray.x)>5.06-side*eye.x){
       vec2 walk=vegasWalker(eye.z+ray.z*path,side,t);
       if(pathY<1.98&&walk.x> -26.&&walk.x<48.)
-        vegasGuest(eye,ray,vec2(side*5.67,walk.x),walk.y,t,true,depth,c);
+        vegasGuest(eye,ray,vec2(side*5.67,walk.x),walk.y,t,true,vec4(0.),depth,c);
       // Both waiting guests are on block zero, between z=-4.82 and -.60.
       // Reject rays which cannot reach the frontage at that depth.
       float slope=abs(ray.x)/(-ray.z);
@@ -3268,8 +3301,10 @@ vec3 vegasStrip(vec2 uv){
         float entrance=-9.+12.*mix(.33,.63,kind);
         for(int i=0;i<2;i++){
           float j=float(i);
-          vec2 foot=vegasDropOff(inner,entrance,j)*vec2(side,1.);
-          vegasGuest(eye,ray,foot,hash(vec2(j+1.,side)),t,false,depth,c);
+          vec4 visit=side<0.?uHotel[i]:uHotel[i+2];
+          if(abs(visit.x)<1.34)continue;
+          vec2 foot=vegasDropOff(inner,entrance,j,visit)*vec2(side,1.);
+          vegasGuest(eye,ray,foot,visit.y,t,false,visit,depth,c);
         }
       }
     }
