@@ -26,9 +26,10 @@ const visits=schedule(18,i=>{
   const wait=.55+Math.random()*(browse?5:2.4),pace=.93+Math.random()*.19;
   const depart=browse?16.3:20.4;
   const extra=rider?1.9:1.6;
-  const end=rider?17.7:depart+4.85+wait+extra;
-  return {rider,browse,id:(i+firstGuest)%4,slot:pick(3),wait,pace,depart,extra,
-    entry:rider?3.55:3.7,exitDoor:extra+(rider?10.05:depart-1.5+wait),
+  const tender=rider||browse?0:2.58+.12*(i%4);
+  const end=rider?17.7:depart+4.85+wait+extra+tender;
+  return {rider,browse,id:(i+firstGuest)%4,slot:pick(3),wait,pace,depart,extra,tender,
+    entry:rider?3.55:3.7,exitDoor:extra+(rider?10.05:depart-1.5+wait+tender),
     duration:end*pace+1.5+Math.random()*5};
 });
 const traffic=schedule(9,()=>({color:pick(4),speed:135+pick(85),duration:7+Math.random()*6}));
@@ -40,22 +41,29 @@ function current(plan,t){
   const slot=plan.slots.findLast(s=>s.start<=time);
   return {...slot,u:(time-slot.start)/(slot.pace||1)};
 }
+// Scan the can first. Pause the walking clock while that hand is free to
+// fetch a card, tap the reader, stow the card and re-grip the purchase.
+const setDown=17.16,tapAt=.51;
 export const cues=[[2,.05,'rain']];
 for(const v of visits.slots){
   const cue=(at,name)=>cues.push([visits.period,v.start+at*v.pace,name]);
   cue(v.entry,'door');
   cue(v.exitDoor,'door');
   if(!v.browse)cue(v.extra+(v.rider?5.05:16.8+v.wait),'scan');
+  if(v.tender)cue(v.extra+v.wait+setDown+tapAt*v.tender,'tap');
 }
 for(const o of orders.slots)cues.push([orders.period,o.start+6.5*o.pace,'ding']);
 
 const {sin,cos,PI}=Math;
 // The coffee counter is one panel to the right of the till.
 export function source(name){
-  const x={scan:581,ding:640+383,door:320}[name];
+  const x={scan:581,tap:467,ding:640+383,door:320}[name];
   if(x!==undefined)return {angle:(x-320)*PI/1280};
 }
 const goods=['#ff7433','#a3da63','#fad757','#f54e5a','#69c8da','#894f86'];
+// Front cans in the third row of the last cooler. The shelf, the
+// customer's hand and the till all resolve the same slot.
+const drinks=[{color:goods[5],price:35},{color:goods[2],price:25},{color:goods[5],price:35}];
 export function back(a,q){
   const {box,grad,glow,oval,path,text,rand}=a;
   box(grad(0,680,sky,'#9faeb3','#d5decb','#648486',floor),0,0,640,680);
@@ -126,7 +134,14 @@ export function back(a,q){
           box('#ffffff56',x+2,y-h+2,2,h-4);
         }
         box('#efeed6',16+i*125,y,110,5);
-        for(let k=0;k<3;k++){
+        if(q===3&&j===2&&i===3){
+          for(let k=0;k<6;k++){
+            const x=29+i*125+k*17;
+            const price=drinks[k-2]?.price??25+5*((i+j+(k>>1))%4);
+            box('#ffd678',x-7,y,14,7);
+            text('#341834',String(price),x,y+4,6);
+          }
+        }else for(let k=0;k<3;k++){
           box('#ffd678',20+i*125+k*34,y,18,7);
           text('#341834',String(25+5*((i+j+k)%4)),29+i*125+k*34,y+4,6);
         }
@@ -326,17 +341,19 @@ export function visit(t){
   const info=current(visits,t),{u,wait,rider,slot,browse,depart,extra}=info;
   const entry=rider?2.8:3.25,exit=rider?11.1:depart;
   // Extra pavement time accounts for the shorter projected stride outside.
-  const atDoor=entry+extra,atExit=exit+extra+(rider?0:wait);
+  const atDoor=entry+extra,atExit=exit+extra+(rider?0:wait+info.tender);
   const normal=u<atDoor?u*entry/atDoor:u-extra;
+  const shopping=normal-Math.min(wait,Math.max(0,normal-10));
+  const register=shopping-setDown;
   const phase=u>atExit?exit+(u-atExit)*(rider?2.8/4.7:3.6/4.85):
-    rider?normal:normal-Math.min(wait,Math.max(0,normal-10));
+    rider?normal:shopping-Math.min(info.tender,Math.max(0,register));
   const since=at=>(t%visits.period-(info.start+at*info.pace))/info.pace;
   const gate=(at,until)=>smooth(since(at)/.64)-smooth(since(until)/.73);
   const open=gate(info.entry,atDoor+1.02)+gate(info.exitDoor,atExit+1.32);
-  const scan=rider?phase-5.05:browse?-100:phase-16.8;
+  const scan=rider?phase-5.05:browse?-100:shopping-16.8;
   const shelf=438+17*slot-640;
   const pos=route({...info,shelf},phase);
-  return {...info,phase,open,scan,shelf,...pos,outside:phase<entry||phase>exit};
+  return {...info,phase,open,scan,register,shelf,...pos,outside:phase<entry||phase>exit};
 }
 
 // Sample each sole at its stance point in world coordinates, not relative
@@ -418,6 +435,16 @@ function posture(m,side){
   const shoulder=side*(13-18*m.pace+3*m.swing)+9*(1-side*side);
   return {width,lean,shoulder};
 }
+function checkout(v){
+  if(!v.tender||v.register<-.36||v.phase>=17.67)return null;
+  const u=v.register/v.tender;
+  const go=(start,end)=>smooth((u-start)/(end-start));
+  const place=smooth((v.register+.36)/.36)-smooth((v.phase-setDown)/.51);
+  const free=go(.02,.24)-go(.76,.98),tap=go(.28,.48)-go(.56,.75);
+  // Local to the stopped customer at (438,418): the can rests at (486,348),
+  // and the card touches the separate pad at (467,352).
+  return {place,free,tap,card:go(.21,.27)-go(.75,.81),paid:u>=tapAt};
+}
 function shopper(a,q,t,v){
   const {id,phase:p,x,y,slot,scale}=v;
   const dx=x+(q?640:0);
@@ -455,16 +482,32 @@ function shopper(a,q,t,v){
       const nearX=tilt+shoulder;
       const wrist=nearX+17*swing+side*(8-3*m.pace);
       const grip=side*(26+11*pay)+3*swing+17*(1-side*side);
-      const hx=mix(mix(mix(wrist,-49,reach),-27,hold),grip,carry);
-      const hy=-59-6*swing*swing*(1-take)-33*hold-69*reach-14*carry-9*pay;
+      const sale=checkout(v);
+      let hx=mix(mix(mix(wrist,-49,reach),-27,hold),grip,carry);
+      let hy=-59-6*swing*swing*(1-take)-33*hold-69*reach-14*carry-9*pay;
+      if(sale){
+        hx=mix(hx,48,sale.place);hy=mix(hy,-70,sale.place);
+        can(a,hx,hy,drinks[slot].color,0);
+        hx=mix(hx,14,sale.free)+10*sale.tap;
+        hy=mix(hy,-58,sale.free)-12*sale.tap;
+      }
       a.forward(nearX,-100,hx,hy,24,shirt,skin,-2.2*side);
       if(take<1){
         const curl=1-take;
         path(skin,[hx,hy,hx+side*2*curl,hy+5*curl],6);
         path('#78362b4d',[hx+2*side,hy,hx+3*side,hy+2*curl],1.2);
       }
-      if(holding(v)){
-        can(a,hx,hy,goods[(5+slot*3)%6],-.28*hold+.075*swing*carry);
+      if(sale){
+        if(sale.card)at(hx,hy,1,()=>{
+          const c=ctx();
+          c.rotate(.8*(1-sale.tap));
+          if(sale.card<1){c.beginPath();c.rect(-2,-7,16*sale.card,11);c.clip()}
+          box('#253655',-2,-7,16,11,2);box('#59d8df',-1,-6,14,9,1);
+          box('#fde399',7,-4,4,3);box('#228292',1,1,10,1);
+        });
+        a.fingers(hx,hy,0,skin);
+      }else if(holding(v)){
+        can(a,hx,hy,drinks[slot].color,-.28*hold+.075*swing*carry);
         a.fingers(hx,hy,0,skin);
       }
     });
@@ -739,14 +782,20 @@ export function live(a,q,t,left=0,right=640){
     }
 
     // The next parcel is lifted from below the shelf, behind the fascia.
-    person(530,404,1,'#1c9182',3,t,{free:-1,look:v.rider?-1+1.9*ease((u-7.2)/.6)-1.9*ease((u-12.86)/.95):-.76+.42*sin(t*.92),lean:0,down:v.rider?1.6*(1-release+withdraw):1.5*ease(1-Math.abs(scan)),clerk:true});
+    const confirm=v.tender?ease((v.register-tapAt*v.tender)/.23)-ease((v.register-tapAt*v.tender-.24)/.42):0;
+    person(530,404,1,'#1c9182',3,t,{free:-1,look:v.rider?-1+1.9*ease((u-7.2)/.6)-1.9*ease((u-12.86)/.95):-.76+.42*sin(t*.92),lean:0,down:v.rider?1.6*(1-release+withdraw):1.5*ease(1-Math.abs(scan))+2*confirm,clerk:true});
     box('#e2e9ec',485,364,120,65,4);box('#167665',485,374,120,38);
-    text('#fff9e2','取 貨',545,393,18);
+    text('#fff9e2','結帳・取貨',545,393,16);
     box('#243448',477,358,135,9,3);
     box('#344057',561,320,40,38,4);
-    const scanned=scan>=0&&scan<(v.rider?2.9:1.38);
-    box(scanned?'#8efad0':'#263747',565,325,32,19);
-    text(scanned?'#184355':'#e3f9f5',scanned?'OK':'···',581,335,10);
+    const scanned=scan>=0&&(v.rider?scan<2.9:v.phase<18.18);
+    const settled=scanned&&(v.rider||checkout(v)?.paid||v.phase>=17.67);
+    const price='$'+drinks[v.slot].price;
+    box(settled?'#8efad0':scanned?'#ffe589':'#263747',565,325,32,19);
+    text(scanned?'#184355':'#e3f9f5',settled?'OK':scanned?price:'···',581,335,10);
+    box('#243448',455,358,40,8,2);
+    box('#354c5a',456,350,21,10,3);
+    box(settled&&!v.rider?'#6dffba':'#98d0ed',459,351,15,4,1);
     if(v.rider&&Math.abs(scan)<.13)path('#ff3838',[563,332,501,339],1.5);
     function parcel(x,y,size){
       at(x,y,size,()=>{
@@ -802,7 +851,16 @@ export function live(a,q,t,left=0,right=640){
     for(let j=0;j<4;j++)glow('#80fffa30',137*j+94,242,68);
     compare(a,t);
     for(let k=0;k<3;k++){
-      if(!holding(v)||k!==v.slot)can(a,438+17*k,290,goods[(5+k*3)%6]);
+      const feed=k===v.slot&&holding(v)?smooth((v.phase-10.96)/.64):1;
+      if(feed){
+        // A gravity-fed row advances only after the customer walks away.
+        const x=438+17*k;
+        if(feed<1){
+          ctx().save();ctx().beginPath();ctx().rect(x-8,277,16,25);ctx().clip();
+        }
+        can(a,x,290-25*(1-feed),drinks[k].color);
+        if(feed<1)ctx().restore();
+      }
     }
     if(!v.outside)shopper(a,q,t,v);
   }

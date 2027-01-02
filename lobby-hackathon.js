@@ -423,19 +423,24 @@ export function startHackathon(canvas,motion,camera){
     c.restore();
   }
   // Standing teammates lean over a console and point at a design together.
-  function reviewer(x,y,dir,id){
+  // The middle row has two desks per squad. Keep the badge, owner's
+  // monitor, review and submission on the same squad in every bay.
+  const seats=[0,8,9,1];
+  const bench=(q,j)=>24+2*q+seats[j];
+  function reviewer(x,y,dir,owner){
+    const id=owner%8;
     const p=t*(1.29+rnd(id))+id*3.79;
     const s=t%42;
     const ease=x=>{x=max(0,min(1,x));return x*x*(3-2*x)};
     const point=at=>ease((s-at)/.46)-ease((s-at-1.18)/.69);
     // Point out a failed test to its owner, or review a teammate's work
     // just before submission. Do not keep pointing at a finished screen.
-    const issue=id===urgent&&incident(s);
+    const issue=id===urgent&&incident(s)?point(s<15?2.35:26.42):0;
     const review=(round+id)%3===1?0:point(finish[id]-2.32-.48*rnd(id+round));
-    const lift=issue?point(s<15?2.35:26.42):review;
+    const lift=max(issue,review);
     const ack=point(finish[id]+.15);
     const nod=.42*sin(p)+1.2*lift+ack*sin(7*(s-finish[id]));
-    const hue=colors[(id+1)%4],skin=id%2?'#b96d54':'#efac7e';
+    const hue=colors[id%4],skin=id%2?'#b96d54':'#efac7e';
     c.save();c.translate(x,y);c.scale(dir,1);
     line(ink,11,-8,0,-12,46);line(ink,10,4,0,10,46);
     poly('#1b2446',-18,1,-14,-36,1+nod,-48,14+nod,-41,16,2);
@@ -447,14 +452,14 @@ export function startHackathon(canvas,motion,camera){
     dot(14+nod,-56+nod,1,1.4,ink);
     line(ice,1,1+nod,-43,8,-26,11,-40);
     box(4,-26,8,10,hue);box(5,-24,6,2,ink);
-    const sx=-6+nod,sy=-34-2*lift,wx=27+9*lift,wy=-4-14*lift;
+    const sx=-6+nod+7*lift,sy=-34-2*lift,wx=15+19*lift,wy=8-13*lift;
     const dx=wx-sx,dy=wy-sy,bend=Math.sqrt(max(0,25**2/(dx*dx+dy*dy)-.25));
     const ex=sx+dx/2-dy*bend,ey=sy+dy/2+dx*bend;
     line('#344374',11,sx,sy,ex,ey);
     line(skin,5,ex,ey,wx,wy);
     line('#344374',9,ex,ey,ex+.4*(wx-ex),ey+.4*(wy-ey));
     dot(wx,wy,3.6,2.9,skin,-.35*lift);
-    line(skin,2,wx-1,wy-1,wx+3+4*lift,wy-3*lift);
+    line(skin,2,wx-1,wy-1,wx+2+5*lift,wy+3-5*lift);
     c.restore();
   }
   // One continuous route through the four aisles, also across the 0° seam.
@@ -516,6 +521,12 @@ export function startHackathon(canvas,motion,camera){
     line('#ff8448',9,-3+3*read,-69+6*read,-4,-52+3*read,16,-57);
     poly(ink,11,-66,36,-72,31,-55,9,-51);
     line(cyan,2,12,-65,35,-71,31,-56);
+    // The floor lead checks the same live build state as the wall.
+    const sec=t%42,alert=failed(sec),sent=finish.filter(at=>sec>=at).length;
+    for(let j=0;j<8;j++){
+      const x=14+2.2*j,y=-63-.5*j;
+      line(alert?pink:j<sent?lime:'#476180',1.3,x,y,x-1,y+5);
+    }
     dot(14,-55,4,3,'#ffce95');
     c.restore();
     c.restore();
@@ -550,9 +561,13 @@ export function startHackathon(canvas,motion,camera){
     const s=t%42;
     board(q,s);
     for(let j=0;j<6;j++)desk(45+84*j,345+(j%2)*4,.59,q*6+j,j%2?-1:1,s);
-    if(visibleLeft<175&&visibleRight>98)reviewer(148,367,-1,q*2);
-    if(visibleLeft<415&&visibleRight>335)reviewer(362,370,1,q*2+1);
-    for(let j=0;j<4;j++)desk(66+126*j,389+(j%2)*4,.88,24+q*4+j,j%2?-1:1,s);
+    // Point across the outer monitors. The inner desks still hide the
+    // standing teammates' lower legs at the aisle edge.
+    const station=j=>desk(66+126*j,389+(j%2)*4,.88,bench(q,j),j%2?-1:1,s);
+    station(0);station(3);
+    if(visibleLeft<159&&visibleRight>83)reviewer(135,367,-1,bench(q,0));
+    if(visibleLeft<427&&visibleRight>351)reviewer(375,371,1,bench(q,3));
+    station(1);station(2);
     courier(q);
     // Leave a centre aisle between the two nearest work pods.
     desk(136,446,1.32,40+q*2,1,s);

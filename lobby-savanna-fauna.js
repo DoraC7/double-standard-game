@@ -21,6 +21,32 @@
     return t*t*(3-2*t);
   }
 
+  // One gather per grazing bout. Uncurl before reaching, pinch the tuft,
+  // then bring it to the jaw before letting the trunk swing freely again.
+  function gather(age,stay,scan){
+    const again=stay>7&&age>scan+1.4;
+    const start=again?scan+1.76:0;
+    const end=stay>7&&!again?scan+1:stay;
+    const u=clamp((age-start)/Math.min(4,end-start));
+    return {lower:ease(u/.28)*(1-ease((u-.82)/.18)),curl:ease((u-.36)/.39),
+      grass:ease((u-.35)/.035)*(1-ease((u-.75)/.07)),
+      press:ease((u-.26)/.07)*(1-ease((u-.52)/.15))};
+  }
+  function trunkAngle(s,curl){
+    const reach=.13+.53*s**9;
+    const fold=.67-3.594*ease((s-.172)/.766);
+    return reach+(fold-reach)*curl+.29*Math.sin(Math.PI*curl);
+  }
+  const rippleInterval=.67;
+  function watering(feed,beat,wave){
+    const contact=ease((feed-.72)/.22);
+    const angle=.66*feed+(.02*feed*Math.sin(beat)+.037*wave-.14*(1-feed))*(1-contact);
+    // The muzzle is offset from the neck pivot (31,-62) by (48,30.5).
+    const x=31+48*Math.cos(angle)-30.5*Math.sin(angle);
+    const gap=62-48*Math.sin(angle)-30.5*Math.cos(angle);
+    return {angle,x,drop:gap*contact};
+  }
+
   globalThis.savannaPose = function(species,time) {
     const [distance,duration,start,hold,rest,root,lift]=gait[species];
     // Linger at the water or scan from the bank. Never rescale a planted step.
@@ -49,10 +75,24 @@
     // Finish the fourth footfall before lowering the head. Lift it again
     // before backing out. Long visits allow a second bite after a lookout.
     const age=t-duration;
-    const feed=ease(age/.82)*ease((stay-age)/.78);
+    // Even the shortest drink needs some time at the surface.
+    const feed=species==='buffalo'?ease(age/.71)*ease((stay-age)/.71):ease(age/.82)*ease((stay-age)/.78);
     const scan=2.3+.21*(root%7);
     const look=stay>7?ease((age-scan)/.94)*ease((scan+2.7-age)/.83):0;
-    return {offset,feet,root,reach:offset/distance,feed:feed*(1-look)};
+    let sip;
+    if(species==='buffalo'){
+      const second=stay>7&&age>scan+1.5;
+      const start=second?scan+2.7:.71,end=stay>7&&!second?scan:stay-.71;
+      // Only launch a ripple while drinking. Let it travel after he lifts
+      // his head, even if the view was turned away at the instant of contact.
+      const span=rippleInterval,elapsed=age-start;
+      if(elapsed>=0&&age<end+2*span){
+        const last=Math.floor((Math.min(age,end)-start)/span);
+        sip={age:elapsed-last*span,second:last>0};
+      }
+    }
+    return {offset,feet,root,reach:offset/distance,feed:feed*(1-look),sip,
+      bite:species==='elephant'?gather(age,stay,scan):null};
   };
 
   // Parse only the absolute M/L/Q/C/Z leg outlines, once. Bend each
@@ -180,7 +220,20 @@
       c.restore();
     }
 
+    function blades(x,y,length,color,count){
+      const tuft=new Path2D();
+      for(let j=0;j<count;j++){
+        const a=j/(count-1)-.5;
+        tuft.moveTo(x+6*a,y);
+        tuft.quadraticCurveTo(x+7*a,y-length*.65,x+22*a,y-length*(1+.29*Math.sin(j*7)));
+      }
+      line(tuft,color,1.55);
+    }
     function elephant() {
+      const {lower,curl:fold,grass,press}=pose.bite;
+      const patch=85+31-pose.offset;
+      blades(patch,0,8,'#6a5327',8);
+      blades(patch,0,13-4*press,'#bf9737',6);
       const skin = wash(-138,-44,'#e7a565','#986653','#694948','#39272e');
       switchTail(-69,-108,62);
       fill(legs('M-57 -80 L-49 -36 L-52 -5 Q-49 -2 -31 -4 L-33 -46 L-27 -79 M3 -77 L11 -39 L8 -4 L29 -4 L25 -34 L26 -72',true), '#39252a');
@@ -198,14 +251,15 @@
       }
       line('M-72 -91 Q-69 -116 -49 -114 M-69 -80 Q-65 -55 -57 -53 M-35 -129 Q-10 -120 13 -130',glint,2);
       line('M-35 -90 Q-33 -73 -46 -60 M-27 -93 Q-28 -69 -34 -62 M-23 -77 L-26 -65 M-12 -81 Q-9 -57 -2 -54 M-6 -83 Q-4 -64 2 -61',shade,1.3);
-      pivot(27,-96,.075*wave-.04);
+      pivot(27,-96,(.075*wave-.04)*(1-lower));
       fill('M53 -86 Q74 -60 98 -92 Q83 -58 54 -75','#bf926b');
       fill('M12 -111 Q18 -141 46 -139 Q65 -138 68 -117 L76 -104 L79 -78 L66 -75 L58 -80 Q40 -74 27 -85Z',skin);
       // Curl from the base out, tapering towards a prehensile tip.
-      const curl=(.59+.12*wave+.09*Math.sin(time*.56))*(1-feed)+.04*feed;
+      const curl=.59+.12*wave+.09*Math.sin(time*.56);
       let x=69,y=-94;
       for(let i=0;i<26;i++) {
-        const s=i/25, angle=.27*wave+curl*(.53+3.3*s*s)+(1.68-curl)*s**10;
+        const s=i/25,free=.27*wave+curl*(.53+3.3*s*s)+(1.68-curl)*s**10;
+        const angle=lower?free+(trunkAngle((i+.5)/26,fold)-free)*lower:free;
         const dx=3.45*Math.sin(angle), dy=3.45*Math.cos(angle);
         const part=new Path2D();
         part.moveTo(x,y);
@@ -214,6 +268,11 @@
         line(part,'#754e47',17-11*s);
         if (!compact || i%3===0) spot(x+dy*(1.66-s),y-dx*(1.66-s),1.4,2.2,glint,-angle);
         if(!compact && i%3===1) spot(x,y,4-2*s,.75,shade,-angle);
+      }
+      if(grass){
+        c.save();c.translate(x,y);c.rotate(-.96*fold);c.scale(grass,grass);
+        blades(0,3,14,'#d7ab40',6);blades(-1,2,11,'#83652c',4);
+        spot(0,0,3.6,2.9,'#754e47');c.restore();
       }
       fill('M48 -92 Q66 -62 96 -78 Q74 -53 47 -81Z',wash(-91,-67,'#a57758','#ffefbf','#dcaa70'));
       eye(58,-106);
@@ -245,11 +304,25 @@
         line('M2 -6 L4 -1 M7 -4 L8 -1',glint);
         c.restore();
       }
-      const graze=feed*(.96+.04*Math.sin(time*(rhino?2.3:2.9)));
-      const dip=graze*(rhino ? .58 : .65)+.037*wave;
-      pivot(31,-62,dip-.14*(1-graze));
       if(rhino){
         line('M-38 -85 Q-30 -64 -42 -39 M-33 -82 Q-26 -57 -36 -44 M8 -91 Q-4 -71 10 -36 M14 -87 Q4 -66 14 -48 M39 -78 Q32 -61 44 -45',shade,2);
+        blades(61+37-pose.offset,0,13-4*feed,'#9c772c',8);
+        const graze=feed*(.96+.04*Math.sin(time*2.3));
+        pivot(31,-62,graze*.58+.037*wave-.14*(1-graze));
+      }else{
+        const {angle,drop}=watering(feed,time*2.9,wave);
+        if(pose.sip)for(let j=0;j<(pose.sip.second?2:1);j++){
+          const u=pose.sip.age/(2*rippleInterval)+j*.5;
+          if(u>=1)break;
+          const ring=new Path2D();
+          const x=watering(1,0,0).x+31-pose.offset;
+          ring.ellipse(x,0,6+25*u,1+4.6*u,0,.08,Math.PI*1.95);
+          line(ring,'rgba(255,244,185,'+.8*Math.sin(Math.PI*u)+')',1.7);
+        }
+        pivot(31,-62+drop,angle);
+        c.translate(0,drop);
+      }
+      if(rhino){
         pivot(46,-79,.36*flick);
         fill('M42 -77 Q27 -91 37 -101 Q46 -99 47 -83 L57 -96 Q63 -85 52 -76',muscle);
         c.restore();

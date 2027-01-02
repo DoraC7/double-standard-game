@@ -25,6 +25,36 @@ export function programAt(t){
   return {track,next,title:song[0],line:song[row],following:song[row+1]??songs[next][1],
     requestAge:age-request,phoneAge:age-[3,99,13,19,99,4][i],share:i===0||i===3};
 }
+// A handoff is a breath, not a missing section of the line. Keep the
+// four-second row clock, but only advance the highlight over sung time.
+const exchanges=[[0,0,0],[28,12,0],[64,4,12]];
+const passes=exchanges.flatMap(([start,first,second])=>[start+first+7,start+first+second+14]);
+const breath=1.75;
+export function vocalAt(t){
+  const age=t%112,start=age-age%4;
+  const i=passes.findLastIndex(at=>age>=at);
+  const singer=i<0?0:age<passes[i]+breath?-1:(i+1)%2;
+  const sung=at=>{
+    let length=at-start;
+    for(const p of passes)length-=Math.max(0,Math.min(at,p+breath)-Math.max(start,p));
+    return length;
+  };
+  return {singer,progress:sung(age)/sung(start+4)};
+}
+// A friend sometimes joins for the penultimate line. Skip it if the two
+// leads will trade the mic or the friend would still be applauding.
+const refrains=sets.map(({start,track})=>start+(songs[track].length-3)*4);
+export function harmonyAt(t){
+  const age=t%program;
+  const mark=refrains.find(at=>age>=at-1.46&&age<at+5.46);
+  if(mark===undefined)return;
+  const u=age-mark,line=(t-u)%112;
+  if(passes.some(at=>at>line-3.5&&at<line+5.5))return;
+  const ease=(at,d)=>{const f=Math.max(0,Math.min(1,(u-at)/d));return f*f*(3-2*f)};
+  const grip=ease(-1.46,.59)-ease(4.87,.59);
+  const lift=ease(-.74,.68)-ease(4.08,.67);
+  return {grip,lift,singing:u>=0&&u<4};
+}
 const colors=['#ff569c','#39ebff','#ffce62','#bd86fa'];
 let table;
 export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
@@ -49,7 +79,6 @@ export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at
       }
       oval('#342139',371,447,33,8);oval('#e3b589',370,444,33,7);
       for(let i=0;i<20;i++)oval(i%2?'#ffbd43':'#ffeb9d',370+24*Math.sin(i*8),441+4*Math.cos(i*7),4,3);
-      at(315,446,.8,()=>{path('#181731',[-42,0,8,0],10);oval('#a3b5d9',12,0,10)});
     });
   }
   box(grad(0,680,sky,'#3a194a','#582957','#261531',floor),0,0,640,680);
@@ -152,9 +181,9 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   }
   if(right<80||left>560)return;
 
-  const set=programAt(t);
+  const set=programAt(t),voice=!q&&vocalAt(t);
   if(!q){
-    const {title,line,following}=set,u=t%4/4;
+    const {title,line,following}=set,u=voice.progress;
     box('#271b41',200,145,240,22,5);
     text('#fff2de','原創練唱    /    '+title,320,159,14);
     text('#ffe9cb',following,320,286,11);
@@ -165,8 +194,7 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   }
   const fade=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
   // Leave the mic with its current singer for whole extra lines.
-  const age=t%112,start=[0,28,64].findLast(at=>age>=at);
-  const first=start===0?0:start===28?12:4,second=start===64?12:0;
+  const age=t%112,[start,first,second]=exchanges.findLast(([at])=>age>=at);
   const local=age-start;
   const u=q===1?set.requestAge+10:q===2?set.phoneAge+3.18:
     local<first?0:local<first+10?local-first:Math.min(16,Math.max(10,local-first-second));
@@ -182,8 +210,8 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     const glance=ramp(6.43,.52)-ramp(8.7,.71)+ramp(13.61,.44)-ramp(15.38,.6);
     const leftGrip=1-ramp(7.88,.27)+ramp(14.4,.27);
     const rightGrip=ramp(7.32,.36)-ramp(14.74,.3);
-    person(153,433,1,colors[0],0,t,{free:1,singing:out<.15,look:.6+.4*glance,yaw:.46+.42*glance,lean:1.6*middle,down:1.6*middle-.65*(1-glance),smile:.34*across});
-    person(249,433,1,colors[3],1,t+.37,{free:1,singing:across>.85,look:.61+.39*glance,yaw:.49+.39*glance,lean:1.4*middle,down:1.55*middle-.73*(1-glance),smile:.25*(1-out)},true);
+    person(153,433,1,colors[0],0,t,{free:1,singing:voice.singer===0,look:.6+.4*glance,yaw:.46+.42*glance,lean:1.6*middle,down:1.6*middle-.65*(1-glance),smile:.34*across});
+    person(249,433,1,colors[3],1,t+.37,{free:1,singing:voice.singer===1,look:.61+.39*glance,yaw:.49+.39*glance,lean:1.4*middle,down:1.55*middle-.73*(1-glance),smile:.25*(1-out)},true);
     for(const side of [-1,1]){
       const grip=side<0?leftGrip:rightGrip,dy=side*6*middle;
       const x=mx-dy*Math.sin(angle),y=my+dy*Math.cos(angle);
@@ -211,7 +239,33 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
       if(leftGrip>.97)fingers(0,-6*middle,0,'#edaa7d');
       if(rightGrip>.97)fingers(0,6*middle,0,'#ffca92',-1);
     });
-    person(407,405,.98,'#f38f52',1,t,u>=13.75&&u<15.75?{seated:true,applause:u}:'sit',true);
+    // The spare mic lives on the armrest, not across the drinks table.
+    const join=harmonyAt(t),lift=join?.lift??0;
+    const lean=join?1.26+4.7*join.grip-3.9*lift:1.26;
+    const seat=join?{seated:true,free:1,lean,down:2*join.grip-2.5*lift,singing:join.singing}:
+      u>=13.75&&u<15.75?{seated:true,applause:u}:'sit';
+    person(407,405,.98,'#f38f52',1,t,seat,true);
+    box('#442840',345,368,32,26,7);oval('#734063',361,370,16,5);
+    oval('#1c1934',361,370,8,3);
+    const x=361+18*lift,y=358-23*lift-6*Math.sin(Math.PI*lift);
+    if(join){
+      const breath=.63*Math.sin(t*1.45+2.6+.3*Math.sin(t*.57));
+      const hx=387+(x-387)*join.grip,hy=377+(y-377)*join.grip;
+      reach(407-.98*(16+lean),405+.98*(breath-73),hx,hy,23,'#f38f52','#ffca92',-1);
+      if(join.grip<.97)at(hx,hy,1,()=>{
+        c.rotate(.92*join.grip);
+        for(let j=-1;j<=1;j++)path('#ffca92',[j*2.4,2,j*3,10-6*join.grip-Math.abs(j)],2.5);
+      });
+    }
+    at(x,y,1,()=>{
+      c.rotate(.82*lift);
+      box('#19172b',-4,-15,8,28,2);
+      oval('#8aa9d2',0,-17,8);oval('#d9e7fc',-1,-18,6,5);
+      for(let i=-1;i<=1;i++)path('#454568b8',[-5,-18+i*3,5,-18+i*3],1);
+      box('#64efff',-4,-9,8,3);
+      if(join?.grip>.97)fingers(0,0,0,'#ffca92',-1);
+    });
+    box('#502b50',352,370,18,4,2);box(lift?'#824e76':'#80ffbd',359,371,4,2,1);
     person(493,420,.96,colors[1],2,t,{shake:age-shakes.findLast(at=>age>=at)});
     table(152,378);
   }else if(q===1){

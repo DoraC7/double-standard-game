@@ -815,6 +815,9 @@
           case 'plate': case 'lid': case 'ding':
             for(const h of [1200,1943,2711])send(wave(h),t,.44,.03,.002,h*.99,source||.63);
             break;
+          case 'car-door':
+            send(band(1260,1.2),t,.68,.077,.095,420,source);
+            send(band(370,1.3),t+.75,.096,.145,.004,150,source);break;
           case 'whistle':
             for(const h of [510,641]){
               send(wave(h),t,1.24,.045,.16,h*.94,source);
@@ -842,6 +845,9 @@
             send(wave(990),t,.34,.049,.01,990,local(0));
             send(wave(742),t+.23,.57,.044,.01,742,local(0));
             break;
+          case 'tap':
+            send(band(870,1.1),t,.046,.13,.002,560,source);
+            send(wave(1240),t+.032,.095,.031,.003,1240,source);break;
           case 'scan':send(wave(1720),t,.101,.035,.003,1720,source||.85);break;
         }
       }
