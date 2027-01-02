@@ -186,7 +186,9 @@ float ground(vec2 p){
 }
 
 // Taipei 101's eight upward-flared modules sit between a broad shaft and a slim crown.
-const vec3 Taipei101 = vec3(-.8,-.6,-39.);
+// The rotated podium reaches 4.56 units either side. Keep it on the
+// west pavement, clear of the avenue, its drains and both vehicle lanes.
+const vec3 Taipei101 = vec3(-8.,-.6,-39.);
 const float tierBase = 6.8;
 const float tierHeight = 3.0;
 
@@ -845,7 +847,9 @@ vec2 scene(vec3 p){
     float crossStreet=abs(mod(p.z+3.5,7.)-3.5);
     float sidewalk=max(max(2.94-abs(p.x),crossStreet-2.65),p.y+.49)*.75;
     if(sidewalk<hit.x)hit=vec2(sidewalk,11.);
-    if(abs(id.x)>.1 && id.y>=-7. && length(id-vec2(0,-5))>1.45){
+    // Reserve the lots under the podium and the forecourt in front.
+    bool plaza=abs(id.x+1.5)<1. && abs(id.y+5.)<1.5;
+    if(abs(id.x)>.1 && id.y>=-7. && !plaza){
       vec3 buildingP=vec3(q.x,p.y+.6,q.y);
       if(abs(id.x)==1.&&id.y>=-4.&&mod(id.y+id.x,3.)!=0.){
         vec2 building=streetHouse(buildingP,id);
@@ -3733,7 +3737,8 @@ void main(){
     // Keep the crown in the upper part of the viewfinder and away from the title.
     float wide=smoothstep(.78,1.55,aspect);
     target=vec3(-.8,9.6,-39.);
-    uv.x-=mix(.038,.32,wide);
+    // Reframe the off-axis tower without steering the street or its audio.
+    uv.x-=mix(.11,.45,wide);
     // Include the intersection without clipping the spire on tall phones.
     uv*=mix(1.87,1.,wide);
     uv.y-=mix(.78,-.115,wide);

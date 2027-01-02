@@ -1144,7 +1144,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=16')
+    import('./lobby-paper.js?v=17')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -1160,7 +1160,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=15'), import('./lobby-taiwan.js?v=38')])
+    Promise.all([import('./lobby-coast.js?v=15'), import('./lobby-taiwan.js?v=39')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -1170,26 +1170,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=19').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=20').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=38'),flat?import('./lobby-ring.js?v=25'):null])
+    Promise.all([import('./lobby-taiwan.js?v=39'),flat?import('./lobby-ring.js?v=26'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=9'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=25')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=9'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=26')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=144', scriptURL))
+  fetch(new URL('lobby-world.frag?v=145', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

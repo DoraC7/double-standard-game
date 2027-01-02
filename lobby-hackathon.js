@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=38';
+import {marketSphere} from './lobby-taiwan.js?v=39';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -28,7 +28,6 @@ export function startHackathon(canvas,motion,camera){
   }
   const wall=sheet(2048*ratio,640*ratio);
   const strips=new Map();
-  const roof=sheet(1024,512);
   let c,t=0,raf=0,previous=0,due=0,keysAt=.32,lost=false;
   let framing=0;
   function view(){
@@ -134,6 +133,7 @@ export function startHackathon(canvas,motion,camera){
   }
   function build(){
     areas.length=0;
+    const roof=sheet(1024,512);
     c=roof.getContext('2d');box(0,0,1024,512,'#0b1024');
     for(let j=0;j<=16;j++){
       const i=j*32;

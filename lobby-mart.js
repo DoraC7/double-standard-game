@@ -564,29 +564,46 @@ function oden(a,t){
   if(lift)onRoute(a,walk,bowl);else bowl();
   onRoute(a,walk,()=>fingers(hx,hy,0,skin,-1));
 }
+function passingCar({box,oval,glow,path},t,left,right){
+  const car=current(traffic,t),x=770-car.u*car.speed;
+  // Include the headlight halo and the last streak on the wet road.
+  if(x-49>right||x+118<left)return;
+  const paint=['#243655','#824750','#838484','#477277'][car.color];
+  oval('#0c162568',x+51,333,53,3);
+  box(paint,x+17,288,63,20,6);
+  box('#15283c',x+22,291,23,12,3);box('#23364a',x+48,291,27,12,3);
+  box(paint,x,300,100,24,6);
+  box('#b4cad541',x+7,302,84,2);
+  // The axles sit nine units above the road; leftward travel rolls CCW.
+  const roll=(x-770)/9,dx=3.5*cos(roll),dy=3.5*sin(roll);
+  for(const axle of [x+19,x+80]){
+    oval('#111929',axle,324,9);
+    oval('#546379',axle,324,5);
+    path('#b6c3ce',[axle-dx,324-dy,axle+dx,324+dy],1.4);
+  }
+  box('#ffefbb',x,307,12,5);glow('#ffe6a38c',x,310,48);
+  box('#ff3256',x+93,305,7,6);box('#ffb57266',x-33,333,46,3);
+  for(let i=0;i<7;i++){
+    const r=x-3+sin(i*13+t*9)*8;
+    box('#ffe6a143',r,329+i*5,15+(i%3)*6,2);
+    box('#ff655744',r+89,331+i*5,10+i*2,1.6);
+  }
+}
 export function live(a,q,t,left=0,right=640){
   const {box,grad,text,path,oval,glow,person,ctx,at}=a;
   const v=visit(t),{open,scan}=v;
   const u=v.rider?Math.min(14,v.phase):0;
   if(q>=2&&left<152)endcap(a,q);
   if(!q){
-    const gust=sin(t*1.35);
+    const drift=t*174+32*sin(t*1.35),wind=174+32*1.35*cos(t*1.35);
     const c=ctx();c.save();c.beginPath();c.rect(0,169,640,206);c.clip();
-    const car=current(traffic,t);
-    const x=770-car.u*car.speed;
-    box(['#243655','#824750','#838484','#477277'][car.color],x,300,100,24,6);box('#3a526f',x+17,288,63,20,6);
-    box('#ffefbb',x,307,12,5);glow('#ffe6a38c',x,310,48);
-    box('#ff3256',x+93,305,7,6);box('#ffb57266',x-33,333,46,3);
-    for(let i=0;i<7;i++){
-      const r=x-3+Math.sin(i*13+t*9)*8;
-      box('#ffe6a143',r,329+i*5,15+(i%3)*6,2);
-      box('#ff655744',r+89,331+i*5,10+i*2,1.6);
-    }
+    passingCar(a,t,left,right);
     c.beginPath();
     for(let i=0;i<163;i++){
-      const h=10+(i%7)*2,px=(i*111+t*174+32*gust)%684-34,py=136+(i*79+t*(244+i%5*32))%245;
-      if(px>right+1||px+27<left)continue;
-      c.moveTo(px,py);c.lineTo(px+h*(.61+.24*gust),py+h);
+      const px=(i*111+drift)%684-34;
+      if(px>right+1||px+21<left)continue;
+      const fall=244+i%5*32,h=10+(i%7)*2,py=136+(i*79+t*fall)%245;
+      c.moveTo(px,py);c.lineTo(px+h*wind/fall,py+h);
     }
     c.lineWidth=1;c.strokeStyle='#c9ecff74';c.stroke();c.restore();
     for(let i=0;i<12;i++){

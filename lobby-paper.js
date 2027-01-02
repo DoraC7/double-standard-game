@@ -317,6 +317,7 @@ export function startPaper(canvas,motion,poster,row,view){
     for(let q=1;q<4;q++)for(let i=0;i<4;i++){
       const phase=t*(.31+i*.014)+q*2+i*.23+.28*sin(t*.21+q);
       const x=wrap(q*quarter+98*sin(phase)+i*17-24-center-pan*7);
+      if(Math.abs(x)>half+13)continue;
       const y=-158+12*cos(phase*2)+i*5,flap=2+(6+2*cos(phase))*(.5+.5*sin(t*.93+i+q))*sin(4.5*t+i*.92);
       cut(ink,x-11,y-flap,x,y,x+10,y-flap*.9,x,y+4);
       cut(cream,x-11,y-flap,x,y,x,y+2);
@@ -329,7 +330,9 @@ export function startPaper(canvas,motion,poster,row,view){
     g.translate(0,-29);g.scale(1,unfold);g.translate(0,29);
     draw(fields,0,1031,20);
     for(const x of [552,-646,1210]){
-      g.save();g.translate(wrap(x-center-pan*40),0);
+      const dx=wrap(x-center-pan*40);
+      if(Math.abs(dx)>half+290)continue;
+      g.save();g.translate(dx,0);
       const bend=x===552?124:x<0?-68:0;
       cut('#cfac67',-16,102,16,102,bend+34,207,bend+164,412,bend+152,1031,
         bend-105,1031,bend+29,412,bend-31,211);
@@ -339,10 +342,13 @@ export function startPaper(canvas,motion,poster,row,view){
       cut('#ddb974',-14,44,14,44,village+10,end,village-10,end);
       g.restore();
     }
-    g.save();g.translate(wrap(-center-pan*40),0);
-    cut('#ebc07d',-12,16,12,16,21,44,-21,44);
-    cut('#e8b875',-22,101,22,101,147,460,5,1031,-218,1031,-42,460);
-    g.restore();
+    const crossing=wrap(-center-pan*40);
+    if(Math.abs(crossing)<=half+220){
+      g.save();g.translate(crossing,0);
+      cut('#ebc07d',-12,16,12,16,21,44,-21,44);
+      cut('#e8b875',-22,101,22,101,147,460,5,1031,-218,1031,-42,460);
+      g.restore();
+    }
     draw(rail,0,-20,22);
     draw(station,1200,-28,22,1,rise(.32));
     draw(train,trainPosition(t),-29,22,1,rise(.38));
@@ -361,7 +367,16 @@ export function startPaper(canvas,motion,poster,row,view){
     draw(wing,99,38,36,.94,rise(1.18),true);
     draw(canal,0,103,40,1,rise(.65));
     for(const x of [552,-646,1210])draw(footbridge,x,104,40,1,rise(.95));
-    g.save();g.translate(wrap(-center-pan*40),0);
+    // The flag reaches x=41. Only skip the artwork, never the delivery clock.
+    if(Math.abs(crossing)<=half+46)drawDelivery(crossing);
+    for(const x of [-967,-222,267,941]){
+      draw(pole,x,132,58,1,rise(1.37),true);
+    }
+    draw(rice,0,201,40,1,rise(1.47));
+    g.restore();
+  }
+  function drawDelivery(crossing){
+    g.save();g.translate(crossing,0);
     const elapsed=progress*finish;
     const f=ease(clamp(elapsed/bridge));
     for(const sign of [-1,1]){
@@ -443,11 +458,6 @@ export function startPaper(canvas,motion,poster,row,view){
     }
     oval('#ffd198',handX+1,handY+2,2.2);
     g.restore();
-    g.restore();
-    for(const x of [-967,-222,267,941]){
-      draw(pole,x,132,58,1,rise(1.37),true);
-    }
-    draw(rice,0,201,40,1,rise(1.47));
     g.restore();
   }
   function resize(){

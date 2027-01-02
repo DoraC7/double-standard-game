@@ -959,22 +959,33 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       }
     }
   }
-  // A strip of reusable poses per walker. Translation remains continuous.
-  const poses=new Map();
+  // Keep nearby walkers hot, not every identity to have crossed the street.
+  // Limit the RGBA area of the two far lanes and middle crowd to 12 MiB.
+  const poses=new Map(),poseCount=24,poseWidth=40,poseHeight=82;
+  const poseLimit=Math.floor(12*1024*1024/(4*poseWidth*poseHeight*poseCount));
+  function poseStrip(id){
+    let sheet=poses.get(id);
+    if(sheet)poses.delete(id);
+    else if(poses.size>=poseLimit){
+      const oldest=poses.keys().next().value;
+      sheet=poses.get(oldest);poses.delete(oldest);
+      sheet.done.clear();
+      sheet.getContext('2d').clearRect(0,0,sheet.width,sheet.height);
+    }else{
+      sheet=surface();
+      sheet.width=poseWidth*poseCount;sheet.height=poseHeight;
+      sheet.done=new Set();
+    }
+    poses.set(id,sheet);
+    return sheet;
+  }
   function walker(x,y,k,i,pace,umbrella,dir,stride){
     const action=umbrella?'umbrella':'walk';
     // Nearest pedestrians need the exact stance phase: quantising it slides
     // the planted shoe and separates the hand from the moving umbrella shaft.
     if(!market||!sphere||k>1.5)return person(x,y,k,i,pace,action,dir,stride);
-    const id=i+(umbrella?101:0);
-    let sheet=poses.get(id);
-    const n=24,w=market?40:48,h=82;
-    if(!sheet){
-      sheet=surface();
-      sheet.width=w*n;sheet.height=h;
-      sheet.done=new Set();
-      poses.set(id,sheet);
-    }
+    const sheet=poseStrip(i+(umbrella?101:0));
+    const n=poseCount,w=poseWidth,h=poseHeight;
     const j=Math.round(pace/tau*n)%n;
     if(!sheet.done.has(j)){
       const dest=c;
@@ -1070,7 +1081,12 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const d=scroll+gap*(.14*sin(i*13+t*(.41+.04*(i%5)))
           +.16*cos(i*3)+.076*sin(t*.19-i*1.7));
         const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
-        if(sphere && behind(ox+x,size>1.5?150:65))continue;
+        if(sphere){
+          // Cached people cannot extend beyond their half-cell. The two
+          // distant lanes are also masked by the fixed alley opening.
+          const reach=size>1.5?150:poseWidth*k/2+2;
+          if(behind(ox+x,reach)||size<1&&(x+reach<177||x-reach>383))continue;
+        }
         const stride=33+5*cos(i*5);
         const pace=((d/(stride*k)+i*.37)%1+1)*tau;
         const umbrella=size>1.5&&i%2===0;
@@ -1174,6 +1190,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     sphere.draw(false,null,true);
     belt.drawImage(projection,0,0);
     belt.drawImage(projection,2048,0);
+    // Only the level atlas needs the unrolled 2048x1024 image. A tilt
+    // allocates a viewport-sized buffer and redraws it from the GL textures.
+    projection.width=projection.height=1;
     lens=coverage=null;
   }
   function streetLens(w,h,z){

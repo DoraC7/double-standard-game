@@ -109,7 +109,8 @@ export function startStage(canvas,motion,poster,camera,scene){
       oval(hair,-19*yaw,-19,9,9.5);
       oval('#ffffff20',-19*yaw-2,-22,5,2,-.5);
     }
-    const key=style+':'+!!chef;
+    // Hair colour varies independently of the cut, including on a ponytail.
+    const key=style+':'+!!chef+':'+hair;
     if(!portraits.has(key))portraits.set(key,layer(60,72,()=>{
       c.translate(30,46);
       oval(hair,0,-5,18.7,20.2);
@@ -415,12 +416,14 @@ export function startStage(canvas,motion,poster,camera,scene){
       c.beginPath();c.rect(Math.round(left),0,Math.round(right)-Math.round(left),h);c.clip();
       c.drawImage(map,left,y-headroom*k,right-left,(680+headroom)*k);c.restore();
     }
-    for(let i=start-1;i<=end+1;i++){
-      if(i*640>x+(w-cx)/k+scene.pad||(i+1)*640<x-cx/k-scene.pad)continue;
+    for(let i=start-1;i<=end;i++){
       const sector=(i%4+4)%4;
+      const width=640+(scene.rightOverlap?.[sector]??0);
+      // Only an actual right-hand overlap can survive the panel clip.
+      if(i*640+width<x-cx/k)continue;
       at(i*640,0,1,()=>{
         // An actor may continue behind the next sector's foreground.
-        c.beginPath();c.rect(0,0,640+(scene.rightOverlap?.[sector]??0),680);c.clip();
+        c.beginPath();c.rect(0,0,width,680);c.clip();
         visibleLeft=x-cx/k-i*640;
         visibleRight=x+(w-cx)/k-i*640;
         scene.live(art,sector,time,visibleLeft,visibleRight);
