@@ -714,13 +714,15 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   function paint(animated=false,frame=null){
     if(lost)return;
-    if(!canvas.swash||time-canvas.swash.at>=.08){
+    const {a,b,z,x,half,lo,hi}=region(compact?32:0);
+    // Use the same breaking front as the column under the view centre.
+    const index=((round(x/step)%samples)+samples)%samples;
+    if(canvas.swash?.index!==index||time-canvas.swash.at>=.08){
       clock=phaseClock(time);
-      const mid=columns[samples/2],u=localClock(mid);
-      canvas.swash={at:time,phase:u-floor(u),strength:height(floor(u),mid)/28};
+      const mid=columns[index],u=localClock(mid);
+      canvas.swash={at:time,index,phase:u-floor(u),strength:height(floor(u),mid)/28};
       document.dispatchEvent(new Event('coast-wash'));
     }
-    const {a,b,z,x,half,lo,hi}=region(compact?32:0);
     // A camera refresh between swells can reuse the uploaded belt. Keep
     // the unwrapped bounds so a turn across zero is not a cache miss.
     const offset=coverage?x-coverage.center:0;

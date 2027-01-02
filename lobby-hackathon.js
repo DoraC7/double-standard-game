@@ -443,7 +443,7 @@ export function startHackathon(canvas,motion,camera){
   // One continuous route through the four aisles, also across the 0° seam.
   // Pause in an aisle, on a complete double-support step. Integrate
   // velocity ramps instead of freezing a walking pose halfway through.
-  const stepLength=2048/48;
+  const steps=16,stepLength=512/steps;
   let tour=0;
   const visits=[4,2,8,3,1,6,2,7,3,5,2,4].map((wait,i)=>{
     const start=tour,travel=[5.4,4.9,6.1,5.2,5.7][i%5];
@@ -460,16 +460,24 @@ export function startHackathon(canvas,motion,camera){
     const read=min(1,max(0,(dt-travel)*3),max(0,((visits[n+1]?.start??tour)-age)*3));
     const x=(distance+2304-512*q)%2048-256;
     if(x+48<visibleLeft||x-48>visibleRight)return;
-    const stride=distance*PI/stepLength;
+    const stride=steps*progress/(travel-ramp);
+    const step=Math.round(stride);
+    const u=step===0?2*stride:step===steps?1+2*(stride-steps):stride-step+.5;
+    // Shorten the first and last step. Both shoes meet at a stop, while
+    // the supporting foot remains stationary even during acceleration.
+    const mark=i=>max(0,min(steps,i));
     c.save();c.translate(x,442);
     dot(0,0,28,4,'#04071a88');
-    const bounce=3*abs(sin(stride));
+    const bounce=2.3*sin(PI*u)**2;
     for(const side of [-1,1]){
-      const step=(distance/stepLength+6+(side>0?0:1))%2;
-      const foot=step<1?stepLength*(.5-step):-.5*stepLength*cos(PI*(step-1));
-      const lift=step<1?0:13*sin(PI*(step-1));
-      const knee=foot*.5+5+lift*.4;
-      line(side>0?'#293864':'#131837',9,-3,-40-bounce,knee,-23-lift*.35,foot,-4-lift);
+      const swing=(step%2===0)===(side>0);
+      const position=swing?mark(step-1)+(mark(step+1)-mark(step-1))*u*u*(3-2*u):mark(step);
+      const foot=(position-stride)*stepLength+side*3-2;
+      const lift=swing?10*sin(PI*u)**2:0;
+      const hip=side*3-2,dx=foot-hip,dy=36+bounce-lift;
+      const bend=.7*Math.sqrt(max(0,23**2/(dx*dx+dy*dy)-.25));
+      line(side>0?'#293864':'#131837',9,hip,-40-bounce,
+        hip+dx/2+dy*bend,-40-bounce+dy/2-dx*bend,foot,-4-lift);
       line(ice,4,foot-2,-3-lift,foot+7,-3-lift);
     }
     c.translate(0,-bounce);
@@ -487,10 +495,12 @@ export function startHackathon(canvas,motion,camera){
     c.restore();
     line('#fff1c9',1.2,-4,-77,5,-66,11,-75);
     box(0,-68,8,7,ice);box(2,-66,4,2,ink);
-    line('#ff8448',9,-3,-69,-4,-52,16,-57);
+    c.save();c.translate(-3*read,-6*read);
+    line('#ff8448',9,-3+3*read,-69+6*read,-4,-52+3*read,16,-57);
     poly(ink,11,-66,36,-72,31,-55,9,-51);
     line(cyan,2,12,-65,35,-71,31,-56);
     dot(14,-55,4,3,'#ffce95');
+    c.restore();
     c.restore();
   }
   function uploadTrails(q,s){
@@ -533,10 +543,12 @@ export function startHackathon(canvas,motion,camera){
     uploadTrails(q,s);
     if(s>=36){
       for(let j=0;j<58;j++){
-        const u=(s-36)*.26+rnd(j);
+        const u=(s-36-rnd(j)*1.65)/(3.2+.95*rnd(j+32));
+        if(u<=0||u>=1)continue;
         const x=24+460*rnd(j+63)+12*sin(t*3+j);
-        const y=193+270*(u%1);
-        c.save();c.translate(x,y);c.rotate(j+u*8);
+        const y=186+266*u;
+        c.save();c.globalAlpha=min(1,12*u,6*(1-u));
+        c.translate(x,y);c.rotate(j+u*8);
         box(-1.4,-3,2.8,6,colors[j%4]);c.restore();
       }
     }

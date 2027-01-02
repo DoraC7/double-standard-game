@@ -456,17 +456,23 @@ function holding(v){
 function compare(a,t){
   const {u,slot,share}=current(choices,t);
   const step=(start,d)=>smooth((u-start)/d);
-  const show=step(1.1,.75)-step(share?7.7:4.8,.8);
+  // Leave the can in the basket between comparisons. Release it before
+  // looking away instead of holding a rigid grip for the rest of the slot.
+  const done=share?8.5:5.6;
+  const grip=step(.42,.6)-step(done+.06,.64);
+  const show=step(1.1,.75)-step(done-.8,.8);
   const offer=share?step(2.42,.9)-step(6.9,.72):0;
   const accept=share?step(2.75,.63)-step(6.85,.72):0;
   const read=share?step(3.65,.9)-step(5.62,.86):0;
   const x=153+5*show+24*offer+27*read,y=360-50*show-18*read;
   const tilt=-.23*show+.23*offer+.29*read;
   const release=share?step(3.44,.7)-step(5.94,.76):0;
-  const ax=mix(x-6,149,release),ay=mix(y,349,release);
+  const ax=mix(135,mix(x-6,149,release),grip);
+  const ay=mix(353,mix(y,349,release),grip)-5*sin(PI*grip);
+  const glance=step(done+1.4,.71)-step(done+3.24,.8);
   const bx=mix(217,x+6,accept),by=mix(355,y,accept);
-  a.person(124,416,1.02,'#ffc551',1,t,{free:1,look:.8,lean:3*offer,down:1.8-show+.45*read});
-  a.person(240,414,1.03,'#ac719e',3,t,{free:1,look:.75,lean:3*accept,down:1.6-accept,nod:share?sin(PI*step(5,.52)):0},true);
+  a.person(124,416,1.02,'#ffc551',1,t,{free:1,look:.8-1.4*glance,lean:3*offer,down:1.8*grip-show+.45*read});
+  a.person(240,414,1.03,'#ac719e',3,t,{free:1,look:.75-.87*glance,lean:3*accept,down:1.6*grip-accept,nod:share?sin(PI*step(5,.52)):0},true);
   a.forward(140+3*offer,314,ax,ay,24,'#ffc551',skins[1]);
   a.forward(224-3*accept,311,bx,by,24,'#ac719e',skins[3]);
   can(a,x,y,goods[slot*3],tilt);

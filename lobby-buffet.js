@@ -27,10 +27,13 @@ const mealClocks=offset.map((dt,q)=>{
   }
   return t=>{
     const time=(t+dt)%period;
-    const {start,pauses}=rounds.findLast(r=>r.start<=time);
+    const {start,pauses,wall}=rounds.findLast(r=>r.start<=time);
     let age=time-start;
     for(const [at,wait] of pauses)if(age>at)age=Math.max(at,age-wait);
-    return {u:age,kitchen:Math.min(cycle,time-start)};
+    // Wall time since the utensil returned to the plate. The diner can
+    // finish chewing without starting another bite or moving the dish.
+    const mark=pauses.findLast(([at])=>at===age);
+    return {u:age,kitchen:Math.min(cycle,time-start),pause:mark?time-wall(age):0};
   };
 });
 // Three separate portions: what leaves on the utensil is no longer on the plate.
@@ -208,7 +211,7 @@ function transfer(u,times,from,to,home,end){
 // One pose drives the guest's hands, the dish and the cook's serving tool.
 // Both endpoints are the same standing pose with an empty plate.
 export function service(q,t){
-  const {u,kitchen}=mealClocks[q](t);
+  const {u,kitchen,pause}=mealClocks[q](t);
   const travel=ease(u/2.25),turn=ease((u-6.06)/.87)-ease((u-16.8)/1.12),leave=ease((u-6.99)/1.69);
   const x=416+105*(1-travel+leave);
   const distance=105*(travel+leave),stride=distance*Math.PI/35;
@@ -252,7 +255,8 @@ export function service(q,t){
   const ready=ease((u-9.63)/(times[0]-9.63));
   const nod=ease((age-.15)/.21)-ease((age-.51)/.29);
   const chew=ease((age-.31)/.06)-ease((age-.45)/.07);
-  const jaw=(ease((age-.49)/.1)-ease((age-.85)/.14))*(1-Math.cos((age-.49)*Math.PI*9));
+  const settle=u>times[0]?ease(pause/.22)*(1-ease((pause-.8)/.38)):0;
+  const jaw=settle*(.8-.8*Math.cos(pause*(11+.7*q)))+(ease((age-.49)/.1)-ease((age-.85)/.14))*(1-Math.cos((age-.49)*Math.PI*9));
   const glance=sit*(1-ease((age-.21)/.14)+ease((age-.63)/.23));
   const mouthX=x+18+7*nod,mouthY=318+bob+5*nod;
   const restX=573,restY=415;

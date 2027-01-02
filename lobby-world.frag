@@ -7,6 +7,7 @@ uniform vec4 uBrakes[6];
 uniform vec2 uSize;
 uniform vec3 uLens; // virtual viewport offset in pixels, optical zoom
 uniform float uTime;
+uniform vec2 uVent;
 uniform float uView;
 uniform float uPitch;
 
@@ -4164,7 +4165,8 @@ void main(){
     vec3 vent=origin+ray*((-40.-origin.z)/ray.z)-vec3(0.,15.,-40.);
     float ventDepth=(-40.-origin.z)/ray.z;
     float halo=dot(vent.xy*vec2(.19,.27),vent.xy*vec2(.19,.27));
-    col+=vec3(.85,.176,.012)*exp(-halo)*(id==0.?1.:smoothstep(ventDepth-8.,ventDepth,depth));
+    float flare=uVent.y*smoothstep(0.,.34,uVent.x)*(1.-smoothstep(.5,2.5,uVent.x));
+    col+=vec3(.85,.176,.012)*(1.+1.35*flare)*exp(-halo)*(id==0.?1.:smoothstep(ventDepth-8.,ventDepth,depth));
     // Composite three world-space slices back to front. Each rises from the
     // same vent, spreading and bending downwind as it gains altitude.
     for(int layer=0;layer<3;layer++){
@@ -4174,7 +4176,10 @@ void main(){
         vec3 at=origin+ray*plane;
         float rise=at.y-13.15;
         float lift=max(0.,rise);
-        float spread=1.96+lift*.48;
+        // A single denser puff moves up after the glow, not the whole sky.
+        float delay=uVent.x-lift*.29;
+        float puff=uVent.y*smoothstep(0.,.58,delay)*(1.-smoothstep(.72,2.4,delay));
+        float spread=(1.96+lift*.48)*(1.+.32*puff);
         float drift=lift*.58+.53*sin(lift*.41-t*.39)*smoothstep(0.,3.,lift);
         float side=(at.x-drift)/spread;
         float envelope=1.-smoothstep(.18,1.12,abs(side-slice*.12));
@@ -4188,9 +4193,9 @@ void main(){
           float sunward=filteredFbm(uv-vec2(.28,-.16),pixel*.78);
           float rim=smoothstep(-.04,.21,density-sunward);
           vec3 ash=mix(vec3(.126,.087,.084),vec3(.50,.285,.188),rim*.66);
-          ash+=vec3(.72,.161,.012)*(1.-smoothstep(.0,6.2,lift));
+          ash+=vec3(.72,.161,.012)*(1.+1.55*puff)*(1.-smoothstep(.0,6.2,lift));
           float occlusion=id==0.?1.:smoothstep(-.2,.3,depth-plane);
-          float alpha=envelope*fade*smoothstep(.24,.67,density)*(.78-.10*abs(slice))*occlusion;
+          float alpha=envelope*fade*smoothstep(.24,.67,density+.17*puff)*(.78-.10*abs(slice))*occlusion;
           col=mix(col,ash,alpha);
         }
       }

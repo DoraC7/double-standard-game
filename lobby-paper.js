@@ -368,7 +368,15 @@ export function startPaper(canvas,motion,poster,row,view){
       const dt=last?Math.min(.1,(now-last)/1000):0;
       last=now;t+=dt;
       if(started&&progress<1){
+        const before=progress*delivery;
         progress=Math.min(1,progress+dt/delivery);
+        const after=progress*delivery;
+        const steps=v=>Math.max(0,Math.min(13,Math.floor((v-bridge)/stepTime)));
+        if(steps(after)>steps(before)){
+          document.dispatchEvent(new CustomEvent('paper-contact',{detail:steps(after)}));
+        }
+        if(before<arrival+.89&&after>=arrival+.89)
+          document.dispatchEvent(new CustomEvent('paper-contact',{detail:'post'}));
         if(progress===1)title();
       }
       if(!canvas.outOfView)render();
@@ -378,6 +386,7 @@ export function startPaper(canvas,motion,poster,row,view){
   let paused=still();
   function sync(){
     paused=still();
+    if(paused||document.hidden)document.dispatchEvent(new Event('paper-rest'));
     cancelAnimationFrame(frame);last=0;
     if(motion.matches){
       t=Math.max(t,2.5);

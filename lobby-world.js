@@ -563,6 +563,18 @@
     const lens = gl.getUniformLocation(program, 'uLens');
     const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
+    const vent = world===2 && gl.getUniformLocation(program,'uVent');
+    const surges=[1.8,15,23.4,48,65.7,92,104,130.6,169];
+    let ventTime=resumeAt;
+    function eruption(t,still){
+      const age=t%191;
+      const i=surges.findLastIndex(at=>age>=at);
+      const dt=age-(surges[i]??-22),strength=.55+.45*Math.cos(i*2.3)**2;
+      gl.uniform2f(vent,dt,strength);
+      if(!still&&dt>=0&&dt<.4&&t-ventTime>dt)
+        document.dispatchEvent(new CustomEvent('vent-burst',{detail:strength}));
+      ventTime=t;
+    }
     const workPass = world === 7 && gl.getUniformLocation(program, 'uWorkPass');
     // X, Z, and landing time. Keep all splash rings clear of the bund.
     const leap = workPass && gl.getUniformLocation(program, 'uLeap');
@@ -820,6 +832,7 @@
       gl.uniform1f(view, bearing());
       gl.uniform1f(pitch, tilt);
       gl.uniform1f(time, elapsed);
+      if(vent)eruption(elapsed,still);
       const pass = workPass && loaderClock(elapsed);
       if (workPass) {
         gl.uniform1f(workPass, pass);
@@ -929,6 +942,7 @@
       sampleStart = samples = stable = 0;
       if (!active()) {
         soundContact(0);
+        if(vent)document.dispatchEvent(new Event('vent-rest'));
         if (workPass) document.dispatchEvent(new Event('pond-rest'));
         if (world===3||traffic) document.dispatchEvent(new Event('strip-rest'));
       }
@@ -972,7 +986,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=12')
+    import('./lobby-paper.js?v=13')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -988,7 +1002,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=12'), import('./lobby-taiwan.js?v=35')])
+    Promise.all([import('./lobby-coast.js?v=13'), import('./lobby-taiwan.js?v=35')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -998,7 +1012,7 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=15').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=16').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
@@ -1011,13 +1025,13 @@
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=7'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=21')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=8'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=21')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=139', scriptURL))
+  fetch(new URL('lobby-world.frag?v=140', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

@@ -188,6 +188,15 @@ export function flock(path,q,t,left,right){
     path('#3c3144',[x-9,y+h,x,y,x+9,y+h],2);
   }
 }
+// One drifting bank around the whole valley. Repeat the same ellipse
+// across the panel cut, including the 270° to 0° join.
+export function mist(oval,q,t,left,right){
+  for(let i=0;i<40;i++){
+    const x=(i*577+t*(3+i%3)+2656-q*640)%2560-96;
+    if(x+87<left||x-87>right)continue;
+    oval('#fff2e24d',x,274+sin(i*8)*21+2*sin(.19*t+i),87,4+i%7);
+  }
+}
 export function live(a,q,t,left=0,right=640){
   const {box,oval,path,glow,text,person,at}=a;
   if(!q){
@@ -206,10 +215,7 @@ export function live(a,q,t,left=0,right=640){
     c.restore();
   }
   flock(path,q,t,left,right);
-  for(let i=0;i<13;i++){
-    const x=(i*127+t*(3+i%3))%840-100;
-    oval('#fff2e24d',x,274+sin(i*8)*21,87,4+i%7);
-  }
+  mist(oval,q,t,left,right);
   const u=t%32;
   // A closed line through the forest. Slow near the platform, accelerate out.
   const lead=head(u)%2560;

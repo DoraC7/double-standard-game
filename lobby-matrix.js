@@ -9,8 +9,14 @@ export const cues=[...[.18,2.54,10,16,18.3,31,43,47,54,60,75,89].map(at=>[97,at,
 const {cos,sin,PI}=Math, tau=PI*2;
 // The four cars occupy x=-31..691 on the strip. Pan the midpoint
 // of the visible section instead of sending a drone across the window.
+const probeX=age=>-133+(age-1.18)/2.85*906;
 const trainX=age=>(age-1)*398-725;
 export function source(name,t){
+  if(name==='probe'){
+    const age=t%173-probes.findLast(at=>t%173>=at);
+    const angleAt=dt=>(probeX(age+dt)-320)*PI/1280;
+    return {angle:angleAt(0),angleAt};
+  }
   if(name!=='metro')return;
   const age=t%179-trains.findLast(at=>t%179>=at);
   const angleAt=dt=>{
@@ -329,7 +335,7 @@ export function live(a,q,t,left,right){
       }
       c.restore();
     }
-    const progress=(u-1.18)/2.85, dx=-133+progress*906;
+    const progress=(u-1.18)/2.85, dx=probeX(u);
     if(dx+120>left&&dx-120<right)drone(a,progress);
   }
   for(let i=0;i<10;i++){

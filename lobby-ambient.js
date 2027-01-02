@@ -254,17 +254,31 @@
       atmosphere(196,2450,.062,.31,.65); // vent hiss above the rumble
       layer(band(88, .76), 1.1, .21, .65);
       layer(band(330, 1), .25, .39);
-      repeat(3.5, 12, t => {
-        // Rock fragments bounce with shorter intervals and less energy.
-        const rock = random(245, 410);
-        [0,.31,.5,.61].slice(0,Math.floor(random(1,5))).forEach((delay,i) =>
-          event(wave(rock+i*22,'triangle'), t+.48+delay, .16, .09/(1+i), .004, rock*.42, .33));
-        if(Math.random()<.38)return;
-        event(band(180, .65), t, 1.7, .64, .18, 58);
-        event(wave(124, 'triangle'), t, .8, .072, .052, 39);
-        for (let i = 0; i < 5; i++)
-          event(band(random(950, 2900), 1), t + random(.12, 1), random(.07, .19), .19, .004, 450);
-      });
+      const fragments=new Set();
+      function hush(){for(const node of fragments)node.stop();fragments.clear()}
+      function erupt({detail:strength}){
+        const t=ctx.currentTime;
+        function burst(src,dt,duration,gain,attack,hz){
+          const node=event(src,t+dt,duration,gain*strength,attack,hz,{angle:0});
+          fragments.add(node);
+          node.addEventListener('ended',()=>fragments.delete(node),{once:true});
+        }
+        burst(band(180,.65),0,1.7,.64,.18,58);
+        burst(wave(124,'triangle'),.04,.8,.072,.052,39);
+        const rock=random(245,410);
+        for(const [i,delay] of [.48,.79,.98,1.09].entries()){
+          burst(wave(rock+i*22,'triangle'),delay,.16,.09/(1+i),.004,rock*.42);
+          burst(band(random(950,2900),1),delay,.13,.14,.004,450);
+        }
+      }
+      document.addEventListener('vent-burst',erupt);
+      document.addEventListener('vent-rest',hush);
+      const release=releaseScene;
+      releaseScene=()=>{
+        hush();release();
+        document.removeEventListener('vent-burst',erupt);
+        document.removeEventListener('vent-rest',hush);
+      };
     }
 
     // Harmonics fall together as a vehicle passes, without a broadband wash.
@@ -307,10 +321,36 @@
 
     function countryside() {
       atmosphere(330,1790,.06,.13,.92); // reeds along the canal
+      const actions=new Set();
+      function contact(...args){
+        const node=event(...args);
+        actions.add(node);
+        node.addEventListener('ended',()=>actions.delete(node),{once:true});
+      }
+      function hush(){for(const node of actions)node.stop();actions.clear()}
+      function land({detail}){
+        if(document.hidden||ctx.state!=='running')return;
+        const at=ctx.currentTime;
+        if(detail==='post'){
+          contact(band(1830,1.3),at,.16,.092,.017,710,{angle:.065});
+          contact(band(530,2),at+.07,.09,.078,.004,230,{angle:.065});
+        }else{
+          const wood=detail>=3&&detail<=10;
+          contact(band(wood?640:1190,wood?2:.8),at,.09,wood?.105:.071,.004,wood?270:480,{angle:0});
+        }
+      }
+      document.addEventListener('paper-contact',land);
+      document.addEventListener('paper-rest',hush);
+      const release=releaseScene;
+      releaseScene=()=>{
+        hush();release();
+        document.removeEventListener('paper-contact',land);
+        document.removeEventListener('paper-rest',hush);
+      };
       paperFold=()=>{
         const at=ctx.currentTime;
-        event(band(1450,.9),at,.32,.12,.08,560);
-        event(band(2400,1.4),at+.24,.18,.08,.03,820);
+        contact(band(1450,.9),at,.32,.12,.08,560);
+        contact(band(2400,1.4),at+.24,.18,.08,.03,820);
       };
       document.addEventListener('paper-fold',paperFold);
       layer(band(650, .8), .21, .19);

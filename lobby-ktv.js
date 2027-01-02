@@ -68,9 +68,7 @@ export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at
   }else if(q===1){
     box('#100e27',121,119,398,207,14);box('#37235c',131,128,378,190,8);
     text(accent,'點歌台    /    NEXT UP',320,154,22);
-    ['01   城市的星光','02   橘子汽水','03   夜車往南'].forEach((v,i)=>{
-      box(i?'#221738':'#72368f',148,176+i*44,344,38,7);text('#fff',v,170,194+i*44,18,275,'left');
-    });
+    for(let i=0;i<3;i++)box('#221738',148,176+i*44,344,38,7);
   }else if(q===2){
     for(let i=0;i<5;i++){
       box('#162045',100+i*90,148,77,146,10);
@@ -194,8 +192,15 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     person(493,420,.96,colors[1],2,t,{shake:age-shakes.findLast(at=>age>=at)});
     table(152,378);
   }else if(q===1){
-    const select=fade((u-10)/.44)-fade((u-15.48)/.52);
-    const row=195+44*select;
+    // Move the highlight and pointer together. A confirmed request stays
+    // selected until the next visit to the controls.
+    const order=[0,1,2,0,2,1],visit=Math.floor(t/73)%order.length;
+    const select=fade((u-10)/.44);
+    const row=195+44*(order[visit]+(order[(visit+1)%order.length]-order[visit])*select);
+    box('#72368f',148,row-19,344,38,7);
+    ['01   城市的星光','02   橘子汽水','03   夜車往南'].forEach((v,i)=>{
+      text('#fff',v,170,194+i*44,18,275,'left');
+    });
     box('#5bffe2',148,row-17,5,34,2);
     text('#ffe079','▶',456,row,17);
     box('#231933',178,331,282,12,4);box('#55deb2',202,331,104,3);
@@ -204,7 +209,7 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
     reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',-1);
-    text('#ffedc0',select>.8?'已加入待唱':'選擇下一首',245,316,14);
+    text('#ffedc0',select===1&&u<15.48?'已加入待唱':'選擇下一首',245,316,14);
   }else if(q===2){
     // People at the back do not all perform the same reaction.
     // One checks a phone while a friend glances over at the screen.

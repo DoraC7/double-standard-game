@@ -42,7 +42,12 @@
       // World contact point stays fixed outside the swing interval.
       return {dx:travel(ease(swing))-offset, up:lift*Math.sin(Math.PI*swing)**2};
     });
-    return {offset,feet,root,reach:offset/distance};
+    // Finish the fourth footfall before lowering the head. Lift it again
+    // before backing out. Long visits allow a second bite after a lookout.
+    const age=t-duration;
+    const feed=ease(age/.82)*ease((stay-age)/.78);
+    const look=stay>7?ease((age-3.2)/.94)*ease((5.9-age)/.83):0;
+    return {offset,feet,root,reach:offset/distance,feed:feed*(1-look)};
   };
 
   // Parse only the absolute M/L/Q/C/Z leg outlines, once. Bend each
@@ -82,7 +87,7 @@
 
   globalThis.drawSavannaAnimal = function (c, species, time = 0, pose=globalThis.savannaPose(species,time), compact=false) {
     const ink = '#241619', light = '#ffd692', shade = '#27141b66', glint = '#ffcd885e';
-    const {feet,root,reach}=pose;
+    const {feet,root,reach,feed}=pose;
     const beat=time*(1.12+root*.009)+root;
     const wave=Math.sin(beat+.42*Math.sin(time*.87)), flick=Math.sin(beat*1.67)**9;
     function joint(x,y,far=false) {
@@ -192,7 +197,7 @@
       fill('M53 -86 Q74 -60 98 -92 Q83 -58 54 -75','#bf926b');
       fill('M12 -111 Q18 -141 46 -139 Q65 -138 68 -117 L76 -104 L79 -78 L66 -75 L58 -80 Q40 -74 27 -85Z',skin);
       // Curl from the base out, tapering towards a prehensile tip.
-      const curl=ease(.48+.61*Math.sin(time*1.38-.98)+.12*wave);
+      const curl=(.59+.12*wave+.09*Math.sin(time*.56))*(1-feed)+.04*feed;
       let x=69,y=-94;
       for(let i=0;i<26;i++) {
         const s=i/25, angle=.27*wave+curl*(.53+3.3*s*s)+(1.68-curl)*s**10;
@@ -235,7 +240,7 @@
         line('M2 -6 L4 -1 M7 -4 L8 -1',glint);
         c.restore();
       }
-      const graze=ease(.55+.64*Math.sin(time*(rhino?1.22:1.59)+(rhino ? .15 : 2.4)));
+      const graze=feed*(.96+.04*Math.sin(time*(rhino?2.3:2.9)));
       const dip=graze*(rhino ? .58 : .65)+.037*wave;
       pivot(31,-62,dip-.14*(1-graze));
       if(rhino){
