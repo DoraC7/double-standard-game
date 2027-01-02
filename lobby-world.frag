@@ -61,9 +61,13 @@ float hash(vec2 p){
   return fract(p.x*p.y);
 }
 float noise(vec2 p){
-  vec2 i=floor(p),f=fract(p);
+  // Derive both ends directly. Some mobile compilers distribute the
+  // scale in hash across (i+1), rounding shared corners differently.
+  // At an exact integer the upper weight is zero, so ceil is safe there.
+  vec2 lo=floor(p),hi=ceil(p),f=fract(p);
   f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+  return mix(mix(hash(lo),hash(vec2(hi.x,lo.y)),f.x),
+             mix(hash(vec2(lo.x,hi.y)),hash(hi),f.x),f.y);
 }
 float fbm(vec2 p){return .57*noise(p)+.29*noise(p*2.03)+.14*noise(p*4.13);}
 // Fade each noise band toward its mean before detail becomes subpixel.
@@ -3705,6 +3709,35 @@ void main(){
           }
         }
         nearDepth+=1.45;
+      }
+      // A narrow crest can fall between the 1.45-unit samples. Refine
+      // only near misses, before computing silhouette coverage, so the
+      // sample spacing doesn't leave a comb of sky cuts along the ridge.
+      if(id==0.&&closest<2.5){
+        float stepSize=.725;
+        for(int j=0;j<4;j++){
+          float center=closestDepth;
+          for(int side=-1;side<=1;side+=2){
+            float probe=center+float(side)*stepSize;
+            vec3 q=origin+ray*probe;
+            float gap=q.y-ground(q.xz);
+            if(gap<closest){
+              closest=gap;
+              closestDepth=probe;
+            }
+          }
+          stepSize*=.5;
+        }
+        if(closest<=0.){
+          float lo=max(.3,closestDepth-1.45),hi=closestDepth;
+          for(int j=0;j<6;j++){
+            float mid=(lo+hi)*.5;
+            vec3 q=origin+ray*mid;
+            if(q.y>ground(q.xz))lo=mid;else hi=mid;
+          }
+          id=1.;
+          depth=hi;
+        }
       }
       // Approximate partial pixel coverage where the ray just grazes the
       // skyline. Preserve the edge, not a bright one-pixel halo.
