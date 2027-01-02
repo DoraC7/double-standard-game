@@ -195,8 +195,11 @@ export function startStage(canvas,motion,poster,camera,scene){
           // turns from the counter. Keep the ankle on the aisle surface.
           const bend=Math.sqrt(Math.max(0,33**2/(dx*dx+dy*dy)-.25));
           const facing=1-2*pose.turn;
-          const knee=(x+k*8)/2+dy*bend*facing;
-          path('#242337',[k*8,-62,knee,(ankle-62)/2-dx*bend*facing,x,ankle],14);
+          // Most of the knee bend points into depth. In double support
+          // straighten the legs instead of holding a deep squat.
+          const flex=bend*(.18+.49*pose.pace)*facing;
+          const knee=(x+k*8)/2+dy*flex;
+          path('#242337',[k*8,-62,knee,(ankle-62)/2-dx*flex,x,ankle],14);
           path('#fff0dd',[x-6+facing,ankle+1,x+6+facing,ankle+1],7);
         }
       }else costume((sit?'seated':'standing')+id,72,82,-36,-74,()=>{
@@ -327,12 +330,15 @@ export function startStage(canvas,motion,poster,camera,scene){
             // Counter-swing the free arm, not the hand carrying the cup.
             const walk=pose.walk===undefined?0:pose.pace*Math.cos(pose.walk*Math.PI/28);
             const lag=Math.sin(t*(1.32+.13*id)+2.6*id-.46+k*.28);
-            const ex=k*22+.55*lag-4*walk,ey=-79-.8*lag*lag;
-            const wx=k*23+lag-9*walk,wy=-58+beat-3*walk*walk;
-            sleeveTo(k*16,-100,ex,ey,wx,wy,shirt,skin);
+            // The carrying hand is drawn over the item. Rotate the free
+            // shoulder with it, keeping the elbow on the other side.
+            const side=k*(1-2*(pose.turn||0));
+            const ex=side*22+.55*lag-4*walk,ey=-79-.8*lag*lag;
+            const wx=side*23+lag-9*walk,wy=-58+beat-3*walk*walk;
+            sleeveTo(side*16,-100,ex,ey,wx,wy,shirt,skin);
             oval(skin,wx,wy+1,4.5,5.6);
-            path(skin,[wx-k*2,wy-2,wx-k*5,wy+2],3);
-            for(let n=-1;n<=1;n++)path(skin,[wx+n*2.3,wy+1,wx+n*2.2-k,wy+7-Math.abs(n)],2.3);
+            path(skin,[wx-side*2,wy-2,wx-side*5,wy+2],3);
+            for(let n=-1;n<=1;n++)path(skin,[wx+n*2.3,wy+1,wx+n*2.2-side,wy+7-Math.abs(n)],2.3);
           }else{
             const sy=-100-Math.max(0,-95-b)*.11;
             const [ex,ey]=elbow(k*16,sy,a,b,23,k*.67);

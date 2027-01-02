@@ -335,12 +335,14 @@
       for(let i=0;i<7;i++) {
         const px=near(x(.31)+time*unit*.047+i*unit*.046-25);
         if(!visible(px,unit*.012))continue;
-        const py=y(.087+.025*sin(i*7+time*.8)+.014*i);
+        const gust=time*.51+i*.41;
+        const py=y(.087+.025*sin(i*7+time*.8)+.014*i+.016*cos(gust));
         const wing=unit*.011;
+        const stroke=sin(4*time+i)*max(0,min(1,.62+1.35*sin(gust+.53*sin(time*.19))));
         c.beginPath();
-        c.moveTo(px-wing,py-wing*sin(4*time+i));
+        c.moveTo(px-wing,py-wing*stroke);
         c.quadraticCurveTo(px-wing*.4,py-wing*.5,px,py);
-        c.quadraticCurveTo(px+wing*.4,py-wing*.5,px+wing,py-wing*sin(4*time+i));
+        c.quadraticCurveTo(px+wing*.4,py-wing*.5,px+wing,py-wing*stroke);
         c.strokeStyle='#54323c';
         c.lineWidth=max(.9,unit*.0025);
         c.stroke();

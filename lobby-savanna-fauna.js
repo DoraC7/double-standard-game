@@ -25,6 +25,10 @@
     const [distance,duration,start,hold,rest,root,lift]=gait[species];
     // Linger at the water or scan from the bank. Never rescale a planted step.
     const stops=[[0,rest],[3,8],[1,4],[11,6],[4,15],[7,3],[2,13]];
+    const order=(root+Math.floor(distance))%6;
+    // Keep the opening approach, but don't send the whole herd through
+    // the same sequence of long and short visits.
+    stops.push(...stops.splice(1,order));
     const cycle=stops.reduce((sum,[drink,wait])=>sum+duration*2.2+hold+drink+wait,0);
     let t=(time+cycle-start)%cycle,stay;
     for(const [drink,wait] of stops){
@@ -46,7 +50,8 @@
     // before backing out. Long visits allow a second bite after a lookout.
     const age=t-duration;
     const feed=ease(age/.82)*ease((stay-age)/.78);
-    const look=stay>7?ease((age-3.2)/.94)*ease((5.9-age)/.83):0;
+    const scan=2.3+.21*(root%7);
+    const look=stay>7?ease((age-scan)/.94)*ease((scan+2.7-age)/.83):0;
     return {offset,feet,root,reach:offset/distance,feed:feed*(1-look)};
   };
 

@@ -129,6 +129,15 @@ function shootingPose(cycle,shot){
     farPalm:wrist(guide,1.32-2.5*help)};
 }
 
+// Keep the heel behind the hip during recovery. Raising it straight
+// up while passing under the pelvis folds the knee almost completely.
+function runStep(phase,stride){
+  const u=Math.max(0,(phase-.36)/.64),wave=Math.sin(Math.PI*u);
+  const heel=wave*wave;
+  return {x:stride*(.18-phase+u*u*(3-2*u))-5.6*heel*(1.5-u),
+    lift:6.25*heel*(1.65-1.3*u)+(2.4+1.4*(1-u)**3)*wave,tilt:.84*heel*(1.5-1.5*u)};
+}
+
 // Two illustrated street-level views. Stage coordinates follow the lobby poster.
 export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   // A worker only needs the actor painter, not the page or camera.
@@ -247,11 +256,8 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       }else if(run){
         // Plant for 36% of a stride, then fold the heel and drive the knee.
         const phase=(pace/tau+(s<0?.5:0))%1;
-        const u=Math.max(0,(phase-.36)/.64);
-        foot=strideLength*(.18-phase+u*u*(3-2*u));
-        fy=jump-14*sin(PI*u)**2*(1.65-1.3*u)-2.4*sin(PI*u);
-        tilt=.84*sin(PI*u)**2*(1.5-1.5*u);
-        knee=foot*.48+3+9*sin(PI*u);
+        const leg=runStep(phase,strideLength);
+        foot=leg.x;fy=jump-leg.lift;tilt=leg.tilt;
       }else if(skip){
         foot=s*4;fy=Math.min(0,jump)-lift*2;knee=s*(4+lift+load*.65);
       }
@@ -516,7 +522,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     // and planted feet continuous when the camera passes the rear meridian.
     for(let i=0;i<count;i++){
       const id=i+offset,seed=id*2.4+y;
-      const surge=run?gap*(.13*sin(t*(.64+.08*(id%4))+seed)+.09*cos(seed)):23*sin(t*.74+i*3);
+      // Stretch out on a straight, ease back into the group. Bounded
+      // offsets leave room for the next runner even at maximum stride.
+      const surge=run?gap*(.10*sin(t*(.57+.04*(id%4))+seed)+.14*cos(seed)
+        +.105*sin(t*(.18+.015*(id%7))+id*2)):18*sin(t*.5+i*3)+9*cos(t*.17+i);
       const distance=scroll+surge,raw=i*gap+bias+distance;
       const x=raw-circuit*Math.round((raw-center)/circuit);
       if(Math.abs(x-center)>half+size*32)continue;
@@ -999,8 +1008,11 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const starts=[0,6+sector,19+side,25+sector*2,42,55+side,62+sector,75];
     const order=starts.findLastIndex(at=>service>=at);
     const phase=(service-starts[order])*(.87+.07*((order+id)%5));
-    const arc=PI*Math.min(1,phase/3.42),lift=sin(arc)**4*((order+id)%3===1?.18:1);
-    const stir=sin(arc*2)*sin(arc);
+    // Alternate a short stir, checking a portion and a full turn.
+    const check=(order+id)%3===1;
+    const arc=PI*Math.min(1,phase/(check?2.38:3.42));
+    const lift=sin(arc)**4*(check?.18:1);
+    const stir=sin(arc*(check?4:2))*sin(arc)*(check?.7:1);
     const tx=x+dir*7*stir,ty=251-12*lift;
     const hx=tx+dir*(10+2*lift),hy=ty-14;
     const skin=complexions[id%4];
@@ -1057,7 +1069,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const count=sphere&&size>1?Math.round(2048/gap):101;
         const i=((n+offset)%count+count)%count;
         const k=size*(1+.064*sin(i*7));
-        const d=scroll+gap*.16*sin(i*13+t*(.46+.04*(i%5)))+gap*.12*cos(i*3);
+        // People bunch into pairs and leave bigger gaps after them.
+        // Both the gait and position use this same unwrapped distance.
+        const d=scroll+gap*(.14*sin(i*13+t*(.41+.04*(i%5)))
+          +.16*cos(i*3)+.076*sin(t*.19-i*1.7));
         const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
         if(sphere && behind(ox+x,size>1.5?135:65))continue;
         const stride=33+5*cos(i*5);

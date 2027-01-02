@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=36';
+import {marketSphere} from './lobby-taiwan.js?v=37';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -425,8 +425,16 @@ export function startHackathon(canvas,motion,camera){
   // Standing teammates lean over a console and point at a design together.
   function reviewer(x,y,dir,id){
     const p=t*(1.29+rnd(id))+id*3.79;
-    const nod=.74*sin(p),age=t%42-finish[id];
-    const lift=max(0,sin(p*.41))**6*min(1,max(0,-age*2),t%42*2);
+    const s=t%42;
+    const ease=x=>{x=max(0,min(1,x));return x*x*(3-2*x)};
+    const point=at=>ease((s-at)/.46)-ease((s-at-1.18)/.69);
+    // Point out a failed test to its owner, or review a teammate's work
+    // just before submission. Do not keep pointing at a finished screen.
+    const issue=id===urgent&&incident(s);
+    const review=(round+id)%3===1?0:point(finish[id]-2.32-.48*rnd(id+round));
+    const lift=issue?point(s<15?2.35:26.42):review;
+    const ack=point(finish[id]+.15);
+    const nod=.42*sin(p)+1.2*lift+ack*sin(7*(s-finish[id]));
     const hue=colors[(id+1)%4],skin=id%2?'#b96d54':'#efac7e';
     c.save();c.translate(x,y);c.scale(dir,1);
     line(ink,11,-8,0,-12,46);line(ink,10,4,0,10,46);
@@ -439,12 +447,14 @@ export function startHackathon(canvas,motion,camera){
     dot(14+nod,-56+nod,1,1.4,ink);
     line(ice,1,1+nod,-43,8,-26,11,-40);
     box(4,-26,8,10,hue);box(5,-24,6,2,ink);
-    const elbowX=9+3*lift,elbowY=-13-3*lift;
-    line('#344374',11,-6+nod,-34-2*lift,elbowX,elbowY);
-    line('#344374',9,elbowX,elbowY,21,-10-5*lift);
-    line(skin,5,21,-10-5*lift,37,-4-14*lift);
-    dot(37,-4-14*lift,3.6,2.9,skin,-.35*lift);
-    line(skin,2,36,-5-14*lift,43,-6-17*lift);
+    const sx=-6+nod,sy=-34-2*lift,wx=27+9*lift,wy=-4-14*lift;
+    const dx=wx-sx,dy=wy-sy,bend=Math.sqrt(max(0,25**2/(dx*dx+dy*dy)-.25));
+    const ex=sx+dx/2-dy*bend,ey=sy+dy/2+dx*bend;
+    line('#344374',11,sx,sy,ex,ey);
+    line(skin,5,ex,ey,wx,wy);
+    line('#344374',9,ex,ey,ex+.4*(wx-ex),ey+.4*(wy-ey));
+    dot(wx,wy,3.6,2.9,skin,-.35*lift);
+    line(skin,2,wx-1,wy-1,wx+3+4*lift,wy-3*lift);
     c.restore();
   }
   // One continuous route through the four aisles, also across the 0° seam.

@@ -168,8 +168,11 @@ export function counterWalk(origin,progress){
 export function counterFoot(walk,stride,k){
   const distance=stride+Math.max(0,walk.x-545);
   const phase=(distance/56+(k<0?.5:0)+.25)%1;
-  const swing=Math.max(0,2*phase-1);
-  const mark=walk.x-stride+distance+14-56*phase+56*smooth(swing);
+  // The first half-step starts (and ends on arrival) with both soles down.
+  // A periodic gait alone would freeze the trailing foot at peak lift.
+  const swing=k<0&&distance<14?distance/14:Math.max(0,2*phase-1);
+  const mark=walk.x-stride+(k<0&&distance<14?28*smooth(swing):
+    distance+14-56*phase+56*smooth(swing));
   const station=mark-.5*Math.max(0,mark-545);
   const step=counterWalk(station,0);
   return {x:(walk.x-station+k*9*step.size)/walk.size,
@@ -221,13 +224,13 @@ function coffee(a,t,{u,id,hurry}){
   // The cup is below the counter at the cycle boundary. It rests on
   // the shelf throughout the change of grip, then follows the guest.
   const turn=step(hurry?9.61:10.04,hurry?.98:.7);
-  const x=244+139*push+26*lift+4*sip+40*turn+stride*lift;
-  const y=335-29*fetch-5*Math.sin(Math.PI*push)+21*lift-19*sip-bob*lift;
+  const x=244+139*push+26*lift+4*sip+54*turn+stride*lift;
+  const y=335-29*fetch-5*Math.sin(Math.PI*push)+21*lift-19*sip-bob*lift+12*turn;
   const tilt=.39*sip;
   const barX=x-10,barY=y+1;
   const ax=(1-release)*barX+release*(clerk-11);
   const ay=(1-release)*barY+release*343+5*Math.sin(Math.PI*release);
-  const gx=guest-16+31*turn,gy=322-bob;
+  const gx=guest-16+32*turn,gy=322-bob;
   const handX=(guest-21)*(1-accept)+(x+10*Math.cos(tilt)-18*turn)*accept;
   const handY=(364-bob)*(1-accept)+(y+10*Math.sin(tilt))*accept-6*Math.sin(Math.PI*accept);
   person(clerk,404,1,'#178775',2,t,{clerk:true,free:-1,look:1.7*push-.7-1.7*step(7.13,.59),down:1.75*(1-push+step(7.1,.67)),lean:0});
@@ -249,7 +252,7 @@ function coffee(a,t,{u,id,hurry}){
   onRoute(a,walk,()=>{
     person(guest,422-bob,1,shirt,id,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
       walk:stride+Math.max(0,walk.x-545),foot:k=>counterFoot(walk,stride,k),bob,pace:smooth(stride/14)*smooth((307-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
-    forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,shirt,skin,1.5);
+    forward(gx,gy+.63*Math.sin(t*(1.32+.13*id)+2.6*id+.3*Math.sin(t*.57)),handX,handY,23,shirt,skin,1.5);
     if(accept<1)at(handX,handY,1,()=>{
       c.rotate(1.32*accept);
       for(let i=-1;i<=1;i++)path(skin,[i*2.5,1,i*2.5-1,(8-Math.abs(i))*(1-accept)],2.6);
@@ -531,8 +534,8 @@ function oden(a,t){
   const dip=step(3.45,.85),raised=take-drop;
   const tx=mix(339,foodX,dip)+(378-foodX)*drop-40*pull;
   const ty=311+13*dip-23*raised-3*drop-10*pull;
-  const bx=378+12*serve+lift*(19+stride+64*turn);
-  const by=326-6*sin(PI*serve)+lift*(6-bob);
+  const bx=378+12*serve+lift*(19+stride+70*turn);
+  const by=326-6*sin(PI*serve)+lift*(6-bob+6*turn);
   const store=step(6.56,.27);
   const rack=step(5.92,.8);
   const gripX=mix(tx+19,tx-5,dip-rack),gripY=ty-15;
@@ -546,7 +549,7 @@ function oden(a,t){
   onRoute(a,walk,()=>{
     person(x,422-bob,1,shirt,id,t,{walk:stride+Math.max(0,walk.x-545),foot:k=>counterFoot(walk,stride,k),pace:smooth(stride/13)*smooth((297-stride)/13),direction:-1,turn,bob,look:.92,down:1.5*(arrive-lift),free:1,lean:0,
       nod:sin(PI*step(3.22,.72))+.75*sin(PI*step(9.1,.58))},true);
-    forward(x-16+32*turn,322-bob,hx,hy,23,shirt,skin);
+    forward(x-16+32*turn,322-bob+.63*sin(t*(1.32+.13*id)+2.6*id+.3*sin(t*.57)),hx,hy,23,shirt,skin);
   });
   for(let i=0;i<3;i++)box('#faf0da',362,339+i*4,32,3,1);
   const bowl=()=>{

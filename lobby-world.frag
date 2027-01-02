@@ -274,8 +274,15 @@ vec2 streetHouse(vec3 p,vec2 cell){
   float fittings=min(min(canopy,balconies),min(posts,rails));
   return wall<fittings?vec2(wall,16.):vec2(fittings,17.);
 }
+// Empty slots leave real gaps in both the distance field and contact
+// shade. Stop at a conservative cell bound so rays cannot skip a neighbour.
+bool taipeiVehicle(float index,bool bus){
+  return bus?mod(3.*index+1.,11.)<7.:mod(7.*index+3.,19.)<12.;
+}
 vec3 busAxes(vec3 p){
-  return vec3(p.x+1.46,p.y+.60,mod(p.z-uTime*2.5+29.,32.)-16.);
+  float cell=p.z-uTime*2.5+29.;
+  float z=mod(cell,32.)-16.;
+  return vec3(p.x+1.46,p.y+.60,taipeiVehicle(floor(cell/32.),true)?z:13.);
 }
 vec2 streetBus(vec3 q){
   float limit=box(q-vec3(0.,1.02,0.),vec3(.82,1.04,3.05));
@@ -293,7 +300,8 @@ vec2 streetBus(vec3 q){
 
 vec3 carAxes(vec3 p,float lane){
   float trip=lane>0.?16.:22.;
-  float z=mod(p.z+lane*uTime*(lane>0.?4.1:3.3)+trip*.5+(lane>0.?13.:18.),trip)-trip*.5;
+  float cell=p.z+lane*uTime*(lane>0.?4.1:3.3)+trip*.5+(lane>0.?13.:18.);
+  float z=taipeiVehicle(floor(cell/trip),false)?mod(cell,trip)-trip*.5:6.;
   return vec3(p.x-lane*1.43,p.y+.606,-z*lane);
 }
 
@@ -417,18 +425,23 @@ vec3 fishSpace(vec3 p,float school){
   float phase=uTime*pace+.28*sin(uTime*.31+school*2.)+school*.96+.042*sin(beat-.72);
   float span=mix(1.78,2.34,lead);
   float arc=mix(.61,.68,lead)*side;
-  float lane=mix(side*(2.25+school*.63),-1.,lead);
+  // A slow current carries each orbit sideways. Include that drift in
+  // the tangent so a fish entering a turn never slides against its nose.
+  float tide=uTime*(.103+.008*school)+1.77*school;
+  float lane=mix(side*(2.25+school*.63),-1.,lead)+1.24*sin(tide);
+  float speed=pace+.0868*cos(uTime*.31+school*2.)+.042*(4.4+school*.36)*cos(beat-.72);
+  float drift=1.24*(.103+.008*school)*cos(tide)/speed;
   vec3 q=p-vec3(lane+span*sin(phase),
-    4.25+school*.23+side*.62+.47*sin(phase+.55)+.035*sin(beat),
+    4.25+school*.23+side*.62+.47*sin(phase+.55)+.035*sin(beat)+.45*cos(tide),
     -school*6.-1.+arc*cos(phase));
-  vec2 course=vec2(span*cos(phase),-arc*sin(phase));
+  vec2 course=vec2(span*cos(phase)+drift,-arc*sin(phase));
   float run=length(course);
   vec2 heading=course/run;
   q.xz=vec2(-dot(q.xz,heading),dot(q.xz,vec2(heading.y,-heading.x)));
   // Follow the climb or descent relative to forward motion, especially
   // through the turn, rather than nodding at a fixed amplitude.
   // The normalized tangent already contains the cosine and sine of pitch.
-  float rise=clamp(.47*cos(phase+.55),-.3425249*run,.3425249*run);
+  float rise=clamp(.47*cos(phase+.55)-.45*(.103+.008*school)*sin(tide)/speed,-.3425249*run,.3425249*run);
   vec2 pitch=normalize(vec2(run,rise));
   q.xy=mat2(pitch.x,pitch.y,-pitch.y,pitch.x)*q.xy;
   float bank=side*(.24*abs(sin(phase))+.061*sin(beat));
@@ -442,8 +455,11 @@ vec3 fishSpace(vec3 p,float school){
 }
 
 vec2 crownWind(vec2 id){
-  float phase=uTime*.55+id.x+id.y*.27;
-  return vec2(.28*sin(phase),.12*sin(phase*.86+1.1));
+  // Gusts travel across neighbouring crowns with quiet intervals.
+  float wind=uTime*.14+id.x*.43+id.y*.21;
+  float gust=.58+.25*sin(wind)+.17*sin(.57*wind+.43*id.y);
+  float phase=uTime*.55+id.x+id.y*.27+.37*sin(wind);
+  return gust*vec2(.28*sin(phase),.12*sin(phase*.86+1.1));
 }
 
 const vec3 WorkOffice=vec3(-4.45,1.72,-14.5);

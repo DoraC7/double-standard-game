@@ -470,10 +470,14 @@ export function live(a,q,t,left,right){
   if(!q){
     // Butterflies linger over the flower bed; wings fold around the body.
     for(let i=0;i<3;i++){
-      const phase=t*(.67+i*.17)+i*3;
-      const x=279+53*sin(phase)+13*sin(phase*1.78),y=340+14*cos(phase*2)+5*sin(phase*4);
+      // Hover over one cluster, move on to another, then glide.
+      const wind=t*(.137+.021*i)+i*3;
+      const phase=t*(.67+i*.17)+i*3+.9*sin(wind);
+      const lift=smooth((sin(wind*.73+i)+.63)/.86);
+      const x=274+37*sin(wind)+lift*(38*sin(phase)+10*sin(phase*1.78));
+      const y=355-16*lift+lift*(14*cos(phase*2)+5*sin(phase*4));
       if(x<left-10||x>right+10)continue;
-      const span=1+3.8*Math.abs(sin(phase*14));
+      const span=1+(1+2.8*lift)*Math.abs(sin(phase*14));
       for(const k of [-1,1]){
         oval('#392733',x+k*span*.76,y-2,span,4,k*.53);
         oval(i===1?'#a8e2ef':'#ffb23f',x+k*span*.74,y-2,span*.76,3,k*.53);

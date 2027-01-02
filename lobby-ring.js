@@ -146,11 +146,17 @@ export function landmarks(c,school){
       poly(ink,-14,-4,-19,3+3*cos(phase*5),-16,-5);
       // Lower the muzzle, dwell, then lift. Rings start at the actual
       // contact, not at arbitrary points on a perpetually rippling pool.
-      const age=(time+5.4*j+q)%(12.7+2.6*j);
+      // Brief dips, longer drinks and missed turns. One animal can
+      // keep watch while its neighbour drinks.
+      const at=(time+5.4*j+q*1.1+17*j)%113;
+      const drinks=[0,9.4,31,47.1,56,81.2,103];
+      const visit=drinks.findLastIndex(x=>at>=x),age=at-drinks[visit];
+      const hold=[4.1,3.2,6.1,3.8,2.8,5.3,4.8][(visit+2*j+q)%7];
       const ease=v=>.5-.5*cos(PI*Math.max(0,Math.min(1,v)));
-      const bend=ease(age/1.6)-ease((age-4.1)/1.37);
-      if(q===1&&age>1.5&&age<5.6){
-        for(const start of [1.5,2.63,3.92]){
+      const bend=ease(age/1.6)-ease((age-hold)/1.37);
+      if(q===1&&age>1.6&&age<hold+1.63){
+        for(const start of [1.6,2.73,3.92,5.28]){
+          if(start>hold)break;
           const t=(age-start)/1.63;
           if(t<=0||t>=1)continue;
           c.beginPath();c.ellipse(19,20,2+17*t,1+3*t,0,0,2*PI);
@@ -329,11 +335,11 @@ if(typeof document==='undefined'){
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=36');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=37');
         render=startTaiwan(null);
       }else{
-        await import('./lobby-savanna-fauna.js?v=7');
-        await import('./lobby-savanna.js?v=14');
+        await import('./lobby-savanna-fauna.js?v=9');
+        await import('./lobby-savanna.js?v=15');
         render=self.paintHerd;
       }
     }

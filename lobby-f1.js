@@ -409,6 +409,15 @@ export function crewPose(d,k,side){
   const {u,lift,bay}=d,{off,on}=exchange(u,k,side);
   const hx=320+k*half,ground=pit+side*H*track,hy=ground-radius*V;
   const at=u-stagger(k,side);
+  // Stand down only after release. Use elapsed stint time, NOT the
+  // wrapping lap clock: passing traffic must not trigger another crouch.
+  function stand(dir){
+    const since=d.age-4.4,prior=d.remaining;
+    const role=dir*k*side,delay=.6+.24*role+.1*k+.16*side;
+    const relax=ease((since-delay)/1.3)*ease((prior-1.35+delay)/1.52);
+    const shift=.5+.5*Math.cos(since*(.61+.06*role)+k*2+side+role*4);
+    return relax*(.78+.22*shift);
+  }
   function worker(dir,hip,angle,tilt,grip,lean){
     const gun=!dir,cos=Math.cos(angle),sin=Math.sin(angle);
     const project=([x,y,z])=>[hx+(dir||1)*x,ground+side*H*y-V*z];
@@ -430,8 +439,9 @@ export function crewPose(d,k,side){
   }
   const gun=ease((at-.763)/.227)-ease((at-1.02)/.24)
     +ease((at-1.91)/.24)-ease((at-2.27)/.27);
-  const tip=mix([0,49,29],[0,0,radius+6*lift/V],gun);
-  const people=[worker(0,[0,75-8*gun,24-5*gun],-Math.PI/2,.39+.59*gun,
+  const rest=stand(0);
+  const tip=mix([0,49-6*rest,29+6*rest],[0,0,radius+6*lift/V],gun);
+  const people=[worker(0,[0,75-8*gun,24-5*gun+6*rest],-Math.PI/2,.39+.59*gun-.23*rest,
     add(tip,[0,33,0]),gun)];
   for(const remove of [true,false]){
     const dir=(remove?1:-1)*k*bay;
@@ -440,10 +450,11 @@ export function crewPose(d,k,side){
     const f=remove?off:1-on;
     const sweep=ease((f-.2)/.8),out=ease(f/.78);
     const tyre=[32*sweep,22*out/H,radius+6*lift*(1-sweep)/V];
-    const grip=mix([30,19,33],add(tyre,[10,0,10]),active);
-    const hip=mix([48,23,33],[39+13*sweep,23,23+2*sweep],active);
-    const angle=-.24+active*(-.17+1.05*out);
-    people.push(worker(dir,hip,angle,.32+active*(.8-.29*sweep),grip,active));
+    const relax=stand(dir);
+    const grip=mix([30+7*relax,19+3*relax,33+5*relax],add(tyre,[10,0,10]),active);
+    const hip=mix([48-2*relax,23,33+relax],[39+13*sweep,23,23+2*sweep],active);
+    const angle=-.24+active*(-.17+1.05*out)+relax*.27*dir;
+    people.push(worker(dir,hip,angle,.32+active*(.8-.29*sweep)-.23*relax,grip,active));
   }
   const tipY=gun===1?hy-6*lift:people[0].project(tip)[1];
   return {hx,hy,tipY,people,off,on};
@@ -499,19 +510,8 @@ function technician(a,side,color,p){
     path('#89c5e2',[vx-2,vy-1,vx+2,vy-1.5],1.2);
   }
 }
-const waiting=new Map(),signals=new Map();
-function mechanics(a,side,d,left,right){
-  if(d.u>.49&&d.u<2.8)return paintCrew(a,side,d,left,right);
-  const y=side<0?260:360,key=d.num+side+d.rim+(d.u<.8?':ready':':away');
-  if(!waiting.has(key)){
-    waiting.set(key,a.layer(300,155,()=>{
-      a.ctx().translate(-170,-y);
-      paintCrew(a,side,d);
-    }));
-  }
-  waiting.get(key)(170,y);
-}
-function paintCrew(a,side,d,left=0,right=640){
+const signals=new Map();
+function mechanics(a,side,d,left=0,right=640){
   const {path,oval}=a;
   for(const k of [-1,1]){
     if((k<0&&left>332)||(k>0&&right<308))continue;
@@ -583,7 +583,7 @@ export function field(t,team){
   const u=trackTime-loops*lapTime;
   const pose=route(u);
   const set=index%2, compounds=['#ffdb5d','#f24242'];
-  return {...team,...pose,u,bay:index%2?-1:1,x:(320+team.q*640+pose.along)%lap,
+  return {...team,...pose,u,age,remaining:period+extra*lapTime-age,bay:index%2?-1:1,x:(320+team.q*640+pose.along)%lap,
     lift:ease((u-.99)/.12)-ease((u-2.36)/.15),
     rim:compounds[set],fresh:compounds[1-set]};
 }
@@ -601,20 +601,25 @@ let frameTime=-1,drivers;
 export function live(a,q,t,left,right){
   a.ctx().translate(0,-framing);
   const {text,oval,glow}=a;
-  // Supporters on either side leave the pit board and signal lights clear.
-  for(const x of [110,182,436,518]){
-    if(x<left-32||x>right+32)continue;
-    const phase=t*(3.6+x%7*.14)+x;
-    const y=241-x%11,tip=x+6*Math.sin(phase);
-    a.path('#d4dee5',[x,y,tip,y-33],1.4);
-    const team=teams[(x+q)%3];
-    const edge=y-33+3*Math.sin(phase+1);
-    a.path(team.color,[tip,y-33,tip+11,y-35,tip+24,edge,tip+22,edge+13,tip+8,y-22,tip,y-20]);
-    a.path('#ffffff91',[tip,y-30,tip+11,y-32,tip+23,edge+3],1.6);
-  }
   if(frameTime!==t){
     drivers=teams.map(team=>field(t,team)).sort((a,b)=>a.y-b.y);
     frameTime=t;
+  }
+  // Supporters on either side leave the pit board and signal lights clear.
+  for(const x of [110,182,436,518]){
+    if(x<left-32||x>right+32)continue;
+    const team=teams[(x+q)%3];
+    const car=drivers.find(d=>d.num===team.num);
+    const offset=car.x-q*640-x;
+    const distance=Math.abs(offset-lap*Math.round(offset/lap));
+    // A small flutter in the breeze; lift and wave as their own car passes.
+    const cheer=ease((490-distance)/375);
+    const phase=t*(3.6+x%7*.14)+x;
+    const y=249-x%11-8*cheer,tip=x+6*cheer*Math.sin(phase);
+    a.path('#d4dee5',[x,y,tip,y-33],1.4);
+    const edge=y-33+(1+2*cheer)*Math.sin(phase+1);
+    a.path(team.color,[tip,y-33,tip+11,y-35,tip+24,edge,tip+22,edge+13,tip+8,y-22,tip,y-20]);
+    a.path('#ffffff91',[tip,y-30,tip+11,y-32,tip+23,edge+3],1.6);
   }
   function draw(d){
     const local=d.x-q*640;

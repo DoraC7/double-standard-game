@@ -847,6 +847,12 @@
     // Measure passes on the same clock as the rendered road, never a wall timer.
     let lastPass = -10;
     const passed=new Map();
+    // Leave empty slots between groups. Same signed street-lot index
+    // as taipeiVehicle() in the shader, including negative bus indices.
+    function taipeiVehicle(index,bus){
+      const mod=(n,p)=>(n%p+p)%p;
+      return bus?mod(3*index+1,11)<7:mod(7*index+3,19)<12;
+    }
     function roadSound(t,still){
       if(still)return;
       function pass(id,z,dx,dz,speed,duration,hz){
@@ -867,9 +873,13 @@
       }
       if(world===3){
         const eye=12+1.35*Math.sin(t*.19);
-        const near=(z,period)=>z+period*Math.round((eye-z)/period);
-        pass('bus',near(2.5*t-13,32),-1.46,eye,2.5,3.6,86);
-        pass('taxi',near(-4.1*t-13,16),1.43,eye,-4.1,2.2,154);
+        const near=(z,period,bus)=>{
+          const index=Math.floor((eye-z)/period+.5);
+          if(taipeiVehicle(index,bus))
+            pass(bus?'bus':'taxi',z+period*index,bus?-1.46:1.43,eye,bus?2.5:-4.1,bus?3.6:2.2,bus?86:154);
+        };
+        near(2.5*t-13,32,true);
+        near(-4.1*t-13,16,false);
       }else if(traffic){
         for(let i=0;i<24;i+=2){
           // The inbound lanes have finished accelerating before reaching us.
@@ -1068,7 +1078,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=14')
+    import('./lobby-paper.js?v=15')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -1084,7 +1094,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=14'), import('./lobby-taiwan.js?v=36')])
+    Promise.all([import('./lobby-coast.js?v=14'), import('./lobby-taiwan.js?v=37')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -1094,26 +1104,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=17').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=18').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=36'),flat?import('./lobby-ring.js?v=22'):null])
+    Promise.all([import('./lobby-taiwan.js?v=37'),flat?import('./lobby-ring.js?v=23'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=8'), import('./lobby-savanna.js?v=14'),import('./lobby-ring.js?v=22')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=9'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=23')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=142', scriptURL))
+  fetch(new URL('lobby-world.frag?v=143', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

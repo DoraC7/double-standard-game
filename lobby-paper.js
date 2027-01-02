@@ -1,4 +1,22 @@
 // Rice-paper valley. Each cutout is printed once, then hinged along its baseline.
+// A paper train brakes at the station opposite the farmhouse. Distances
+// include both ramps, so it rolls through the pano seam without snapping.
+export function trainPosition(seconds){
+  const waits=[7,13,4,18,9],run=29,ramp=4;
+  const period=waits.reduce((t,w)=>t+run+w,0);
+  let t=(seconds+11.75)%period;
+  for(const wait of waits){
+    if(t<run){
+      const speed=2400/(run-ramp),remaining=run-t;
+      const distance=t<ramp?speed*t*t/(2*ramp):remaining<ramp?
+        2400-speed*remaining*remaining/(2*ramp):speed*(t-ramp/2);
+      return distance-1200;
+    }
+    if(t<run+wait)return 1200;
+    t-=run+wait;
+  }
+  return -1200;
+}
 export function startPaper(canvas,motion,poster,row,view){
   const g=canvas.getContext('2d',{alpha:false});
   const {sin,cos,PI}=Math;
@@ -216,11 +234,12 @@ export function startPaper(canvas,motion,poster,row,view){
   document.querySelector('#world-dial').textContent='稻香郵路';
   // Seconds, not a fraction of the paper fold: give each footfall its own beat.
   const bridge=1.1, stepTime=.46, arrival=bridge+13*stepTime;
-  const delivery=arrival+1.35;
+  const delivery=arrival+1.35,returnStart=delivery+1.02;
+  const finish=returnStart+13*stepTime;
   let t=0,progress=0,started=false,frame,last=0,cx,cy,s;
   const still=()=>motion.matches||document.body.classList.contains('arcade-still');
   function title(){
-    button.textContent=!started?'摺橋送信':progress>=1?'已送達 · 再玩一次':'送信中…';
+    button.textContent=!started?'摺橋送信':progress>=1?'已送達 · 再玩一次':progress*finish>=delivery?'已送達 · 回程中':'送信中…';
     button.disabled=started&&progress<1;
   }
   function render(){
@@ -288,7 +307,7 @@ export function startPaper(canvas,motion,poster,row,view){
     g.restore();
     draw(rail,0,-20,22);
     draw(station,1200,-28,22,1,rise(.32));
-    draw(train,t*93-360,-29,22,1,rise(.38));
+    draw(train,trainPosition(t),-29,22,1,rise(.38));
     draw(wing,491,18,31,1.08,rise(.86),true);
     draw(wing,705,28,31,1.27,rise(.92),true);
     draw(wing,-708,27,31,1.22,rise(.99),true);
@@ -305,7 +324,7 @@ export function startPaper(canvas,motion,poster,row,view){
     draw(canal,0,103,40,1,rise(.65));
     for(const x of [552,-646,1210])draw(footbridge,x,104,40,1,rise(.95));
     g.save();g.translate(wrap(-center-pan*40),0);
-    const elapsed=progress*delivery;
+    const elapsed=progress*finish;
     const f=ease(clamp(elapsed/bridge));
     for(const sign of [-1,1]){
       g.save();g.translate(0,73+sign*30);
@@ -326,9 +345,16 @@ export function startPaper(canvas,motion,poster,row,view){
     rect(ink,17,-3,4,20);rect('#a42f24',10,-12,18,14);
     rect('#f07642',9,-13,20,3);rect(ink,12,-7,14,3);
     // One planted shoe per step; start and finish with feet together.
-    const walk=clamp((elapsed-bridge)/(13*stepTime))*13;
+    const turn=ease(clamp((elapsed-delivery-.15)/.77));
+    const returning=elapsed>=returnStart;
+    const walk=clamp((elapsed-(returning?returnStart:bridge))/(13*stepTime))*13;
     const step=Math.min(12,Math.floor(walk)),u=walk-step;
-    const y=123-106*clamp((walk-.5)/12);
+    const ground=n=>123-106*(returning?12-n:n)/12;
+    const y=ground(clamp((walk-.5)/12)*12);
+    // The letter stays in the box on the return walk.
+    const raised=ease(clamp((elapsed-arrival-.78)/.36));
+    line(ink,26,-4,26+10*(1-raised),-4-12*raised,1.7);
+    rect(gold,25+10*(1-raised),-7-12*raised,6,4);
     const bob=1.2*sin(PI*u)**2,shift=1.25*sin(PI*walk);
     oval('#482a3155',0,y,14,3);
     for(const side of [-1,1]){
@@ -336,7 +362,7 @@ export function startPaper(canvas,motion,poster,row,view){
       const from=Math.max(0,step-1),to=Math.min(12,step+1);
       const planted=swing?from+(to-from)*ease(u):step;
       const lift=swing?3*sin(PI*u)**2:0;
-      const footY=123-106*planted/12-lift,x=side*4;
+      const footY=ground(planted)-lift,x=side*4;
       const kneeX=x+shift*.5+side*lift*.38,kneeY=(y-11-bob+footY)*.5-lift*.5;
       line(ink,x+shift,y-10-bob,kneeX,kneeY,4.6);
       line(ink,kneeX,kneeY,x,footY-1,4);
@@ -345,7 +371,10 @@ export function startPaper(canvas,motion,poster,row,view){
     const atDoor=elapsed-arrival;
     const reach=ease(clamp(atDoor/.48))*(1-ease(clamp((atDoor-.90)/.45)));
     const post=ease(clamp((atDoor-.48)/.42));
-    const sway=shift*1.7,shoulderY=y-bob-18;
+    // Show a profile halfway through the pivot, never reverse the
+    // sprite in one frame. Match the arm swing to the new direction.
+    g.save();g.translate(2*sin(PI*turn),0);g.scale(1-.32*sin(PI*turn),1);
+    const sway=shift*1.7*(1-2*turn),shoulderY=y-bob-18;
     const handX=shift+10+reach*8,handY=y-bob-10-reach*13-sway;
     const leftY=y-bob-9+sway;
     line('#195848',shift-7,shoulderY,shift-11,shoulderY+4,5);
@@ -354,6 +383,17 @@ export function startPaper(canvas,motion,poster,row,view){
     g.save();g.translate(shift,y-bob-8);
     g.rotate(.028*shift+.062*reach);
     g.drawImage(mail.sheet,-mail.w*.83/2,8-mail.h*.83,mail.w*.83,mail.h*.83);
+    if(turn>0){
+      const face=ease(clamp((turn-.24)/.65));
+      const mid=7*(1-face);
+      g.save();g.globalAlpha=face;
+      oval('#ffd198',mid,-26,9,7);
+      for(const k of [-1,1])oval(ink,mid+k*3.8,-27,1,1.3);
+      line(ink,mid-2,-23,mid+2,-23,1);
+      rect('#155e51',mid-11,-35,22,4);
+      cut('#258568',mid-12,-31,mid+12,-31,mid+8,-29,mid-9,-29);
+      g.restore();
+    }
     g.restore();
     const ex=shift+11+4*reach,ey=shoulderY+4-3*reach-.45*sway;
     line('#23735a',shift+7,shoulderY,ex,ey,5);
@@ -364,6 +404,7 @@ export function startPaper(canvas,motion,poster,row,view){
       cut('#e4ab60',handX-6,handY,handX+6,handY,handX,handY+h*.62);
     }
     oval('#ffd198',handX+1,handY+2,2.2);
+    g.restore();
     g.restore();
     for(const x of [-967,-222,267,941]){
       draw(pole,x,132,58,1,rise(1.37),true);
@@ -386,13 +427,15 @@ export function startPaper(canvas,motion,poster,row,view){
       const dt=last?Math.min(.1,(now-last)/1000):0;
       last=now;t+=dt;
       if(started&&progress<1){
-        const before=progress*delivery;
-        progress=Math.min(1,progress+dt/delivery);
-        const after=progress*delivery;
-        const steps=v=>Math.max(0,Math.min(13,Math.floor((v-bridge)/stepTime)));
-        if(steps(after)>steps(before)){
-          document.dispatchEvent(new CustomEvent('paper-contact',{detail:steps(after)}));
+        const before=progress*finish;
+        progress=Math.min(1,progress+dt/finish);
+        const after=progress*finish;
+        for(const start of [bridge,returnStart]){
+          const steps=v=>Math.max(0,Math.min(13,Math.floor((v-start+1e-6)/stepTime)));
+          if(steps(after)>steps(before))
+            document.dispatchEvent(new CustomEvent('paper-contact',{detail:steps(after)}));
         }
+        if(before<delivery&&after>=delivery)title();
         if(before<arrival+.89&&after>=arrival+.89)
           document.dispatchEvent(new CustomEvent('paper-contact',{detail:'post'}));
         if(progress===1)title();

@@ -1,6 +1,30 @@
 export const accent='#ffaddd',sky='#180f32',floor='#130e25',pad=10;
 const shakes=[0,2,10,18,20,34,42,50,52,54,70,78,94,106];
 export const cues=[[.5,.04,'beat'],...shakes.map(at=>[112,at+1.04,'bell']),[112,14,'clap'],[112,54,'clap'],[112,94,'clap']];
+// A selection changes the queue first. The next title and first line
+// only take over when the previous singer finishes the current verse.
+const songs=[
+  ['城市的星光','星光沿著街角亮起','借我一點勇氣','把今天唱給你聽','讓夜風送我們回去',
+    '你把外套掛在椅背','我把雨聲關在門外','螢幕上兩行小字','等我們一起唱完'],
+  ['橘子汽水','橘子汽水冒著泡','杯緣留著一圈夏天','桌上的冰已經融化','笑聲還在打著拍子',
+    '你接住最後一句','我替你輕輕和聲'],
+  ['夜車往南','窗外還有一班車','別急著看時間','再留一首給明天','把副歌交給你',
+    '走廊透進一點光','雨停在下一個路口','夜車沿著海岸往南','夜色還捨不得散','我們慢慢走回家']
+];
+const order=[0,1,2,0,2,1];
+let program=0;
+const sets=order.map((track,i)=>{
+  const start=program;
+  program+=(songs[track].length-1)*4;
+  return {start,track,next:order[(i+1)%order.length],request:[10,14,22,17,8,11][i]};
+});
+export function programAt(t){
+  const clock=t%program,i=sets.findLastIndex(s=>s.start<=clock);
+  const {start,track,next,request}=sets[i],age=clock-start;
+  const row=1+Math.floor(age/4),song=songs[track];
+  return {track,next,title:song[0],line:song[row],following:song[row+1]??songs[next][1],
+    requestAge:age-request,phoneAge:age-[3,99,13,19,99,4][i],share:i===0||i===3};
+}
 const colors=['#ff569c','#39ebff','#ffce62','#bd86fa'];
 let table;
 export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
@@ -64,7 +88,6 @@ export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at
       for(let j=-4;j<=4;j++)box('#ffe496',x+4+j*9,185+Math.abs(j)*7,2,2);
     }
     box('#160f36ce',120,244,400,54);
-    text('#fff2de','MIDNIGHT   •   原創練唱',320,159,14);
   }else if(q===1){
     box('#100e27',121,119,398,207,14);box('#37235c',131,128,378,190,8);
     text(accent,'點歌台    /    NEXT UP',320,154,22);
@@ -129,15 +152,12 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   }
   if(right<80||left>560)return;
 
+  const set=programAt(t);
   if(!q){
-    const words=['星光沿著街角亮起','借我一點勇氣','把今天唱給你聽','讓夜風送我們回去',
-      '你把外套掛在椅背','我把雨聲關在門外','螢幕上兩行小字','等我們一起唱完',
-      '窗外還有一班車','別急著看時間','再留一首給明天','把副歌交給你',
-      '桌上的冰已經融化','笑聲還在打著拍子','你接住最後一句','我替你輕輕和聲',
-      '走廊透進一點光','雨停在下一個路口','夜色還捨不得散','我們慢慢走回家'];
-    const row=Math.floor(t/4)%words.length;
-    text('#ffe9cb',words[(row+1)%words.length],320,286,11);
-    const line=words[row],u=t%4/4;
+    const {title,line,following}=set,u=t%4/4;
+    box('#271b41',200,145,240,22,5);
+    text('#fff2de','原創練唱    /    '+title,320,159,14);
+    text('#ffe9cb',following,320,286,11);
     text('#fff',line,320,260,24);
     c.save();c.beginPath();c.rect(320-line.length*12,245,line.length*24*u,42);c.clip();
     text('#42fafa',line,320,260,24);c.restore();
@@ -148,7 +168,7 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   const age=t%112,start=[0,28,64].findLast(at=>age>=at);
   const first=start===0?0:start===28?12:4,second=start===64?12:0;
   const local=age-start;
-  const u=q===1?t%73:q===2?t%31:
+  const u=q===1?set.requestAge+10:q===2?set.phoneAge+3.18:
     local<first?0:local<first+10?local-first:Math.min(16,Math.max(10,local-first-second));
   if(!q){
     // One microphone for two singers. The next hand arrives before release.
@@ -197,12 +217,11 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   }else if(q===1){
     // Move the highlight and pointer together. A confirmed request stays
     // selected until the next visit to the controls.
-    const order=[0,1,2,0,2,1],visit=Math.floor(t/73)%order.length;
     const select=fade((u-10)/.44);
-    const row=195+44*(order[visit]+(order[(visit+1)%order.length]-order[visit])*select);
+    const row=195+44*(set.track+(set.next-set.track)*select);
     box('#72368f',148,row-19,344,38,7);
-    ['01   城市的星光','02   橘子汽水','03   夜車往南'].forEach((v,i)=>{
-      text('#fff',v,170,194+i*44,18,275,'left');
+    songs.forEach(([title],i)=>{
+      text('#fff','0'+(i+1)+'   '+title,170,194+i*44,18,275,'left');
     });
     box('#5bffe2',148,row-17,5,34,2);
     text('#ffe079','▶',456,row,17);
@@ -212,13 +231,13 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     box('#192237',332,305,31,19,4);
     box(press>.92?'#fcffb0':'#5bffe2',335,308,25,13,2);
     reach(382,309,362-15*press,345-31*press,23,'#7f82de','#f9bc93',-1);
-    text('#ffedc0',select===1&&u<15.48?'已加入待唱':'選擇下一首',245,316,14);
+    text('#ffedc0',select===1?'待唱：'+songs[set.next][0]:'選擇下一首',245,316,14);
   }else if(q===2){
     // People at the back do not all perform the same reaction.
     // One checks a phone while a friend glances over at the screen.
-    const check=fade((u-3.18)/1.04)-fade((u-10.83)/1.24);
-    const glance=fade((u-6.46)/.62)-fade((u-8.03)/.85);
-    const glanceAcross=fade((u-11.7)/.67)-fade((u-13.8)/.74);
+    const check=fade((u-3.18)/1.04)-fade((u-(set.share?10.83:6.88))/1.24);
+    const glance=set.share?fade((u-6.46)/.62)-fade((u-8.03)/.85):0;
+    const glanceAcross=set.share?fade((u-11.7)/.67)-fade((u-13.8)/.74):0;
     person(199,405,.96,'#68bcdc',3,t+.3,{seated:true,look:.85,yaw:.86-.55*check,down:2.75*check-.42,lean:4*check,free:1});
     person(367,406,.92,'#fed265',2,t+.8,{seated:true,look:.85-1.6*glanceAcross,yaw:.45+.47*glance-.98*glanceAcross,down:.7*glance-.38,lean:2+3*glance},true);
     person(489,413,1.05,'#4b94db',0,t+.4,{look:.82,yaw:.84,lean:-2,down:.5,smile:glanceAcross*.44},true);

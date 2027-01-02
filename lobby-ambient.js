@@ -809,12 +809,14 @@
           case 'whistle':
             for(const h of [510,641]){
               send(wave(h),t,1.24,.045,.16,h*.94,source);
-              send(wave(h),t+1.46,.54,.031,.09,h*.97,{angle:source.angle+source.rate*1.46});
+              send(wave(h),t+1.46,.54,.031,.09,h*.97,{angle:source.angleAt(1.46)});
             }
             break;
           case 'rail':
-            for(const delay of [0,.116,.5,.616]){
-              const angle=source.angle+source.rate*delay;
+            // Each event now marks one rail joint; the two axles pass
+            // it farther apart during braking than at cruising speed.
+            for(const delay of [0,Math.min(.24,9/(source.rate*1280/Math.PI))]){
+              const angle=source.angleAt(delay);
               const loud=.06+.15*(.5+.5*Math.cos(angle-bearing()));
               send(band(425,1),t+delay,.14,loud,.004,185,{angle});
               send(wave(159,'triangle'),t+delay,.094,loud*.29,.008,87,{angle});

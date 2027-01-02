@@ -1,10 +1,41 @@
 export const sky='#354378',floor='#112a34',accent='#ffda89',pad=2;
-export const cues=[[160,.55,'whistle'],[160,64.55,'whistle'],[160,96.55,'whistle'],...Array.from({length:32},(_,i)=>[32,i+.08,'rail'])];
-function head(t){return t*80+277-85*sin(t*PI/16)}
+// One timetable for the engine, wheels, vapour, passengers and sound.
+// A through service keeps its entry speed across the station boundary.
+const stops=[3,0,11,7,0,15],runs=[33,38,36,30,34,39],rampTime=6;
+let period=0;
+const services=stops.map((hold,i)=>{
+  const start=period,run=runs[i];
+  const entry=hold?0:76,exit=stops[(i+1)%stops.length]?0:76;
+  const cruise=(2560-rampTime*(entry+exit)/2)/(run-rampTime);
+  period+=hold+run;
+  return {start,hold,run,entry,exit,cruise};
+});
+export function trainAt(t){
+  const cycle=Math.floor(t/period),clock=t-cycle*period;
+  const i=Math.max(0,services.findLastIndex(s=>s.start<=clock));
+  const {start,hold,run,entry,exit,cruise}=services[i],elapsed=clock-start;
+  const dt=Math.max(0,elapsed-hold),a=Math.max(0,rampTime-dt),b=Math.max(0,rampTime+dt-run);
+  const distance=cruise*dt+(entry-cruise)*(rampTime*rampTime-a*a)/(2*rampTime)
+    +(exit-cruise)*b*b/(2*rampTime);
+  const speed=cruise+(entry-cruise)*a/rampTime+(exit-cruise)*b/rampTime;
+  return {x:606+2560*(cycle*services.length+i)+distance,speed,i,elapsed,hold};
+}
+const head=t=>trainAt(t).x;
+export const cues=[];
+for(const {start,hold,run,entry,exit,cruise} of services){
+  if(hold)cues.push([period,start+hold-1.65,'whistle']);
+  // Invert the two constant-acceleration ramps from their nearest ends.
+  const ramp=(v,x)=>2*x/(v+Math.sqrt(v*v+2*(cruise-v)*x/rampTime));
+  const first=rampTime*(entry+cruise)/2,last=rampTime*(exit+cruise)/2;
+  for(let x=20;x<2560;x+=40){
+    const dt=x<first?ramp(entry,x):x>2560-last?run-ramp(exit,2560-x):
+      rampTime+(x-first)/cruise;
+    cues.push([period,start+hold+dt,'rail']);
+  }
+}
 export function source(name,t){
-  // The steam whistle travels with the cab; bogies follow behind it.
-  return {angle:(head(t)-320-(name==='rail'?298:0))*PI/1280,
-    rate:(80-85*PI/16*cos(t*PI/16))*PI/1280};
+  const angleAt=dt=>(head(t+dt)-320-(name==='rail'?298:0))*PI/1280;
+  return {angle:angleAt(0),angleAt,rate:trainAt(t).speed*PI/1280};
 }
 const {sin,cos,PI}=Math;
 function cedar(a,x,y,s){
@@ -229,9 +260,9 @@ export function live(a,q,t,left=0,right=640){
   }
   flock(path,q,t,left,right);
   mist(oval,q,t,left,right);
-  const u=t%32;
+  const {x:position,i:service,elapsed,hold}=trainAt(t);
   // A closed line through the forest. Slow near the platform, accelerate out.
-  const lead=head(u)%2560;
+  const lead=position%2560;
   for(let j=3;j>=0;j--){
     const x=lead-j*202-q*640;
     for(const v of [x,x+2560,x-2560])if(v>=Math.max(0,left)-148&&v<=Math.min(640,right)+(j?106:232)){
@@ -240,11 +271,11 @@ export function live(a,q,t,left=0,right=640){
       const axleY=railY-wheelRadius;
       vehicles[j](v-106,axleY-4-122);
       // Use unwrapped distance so the pins keep turning across the panorama seam.
-      const roll=(head(t)-277)/wheelRadius;
+      const roll=(position-606)/wheelRadius;
       for(const k of axles)oval('#c7bbac',v+k+4*cos(roll+k),axleY+4*sin(roll+k),1.35);
       if(!j)for(let k=0;k<7;k++){
         const p=(t*.65+k/7)%1;
-        oval('rgba(246,225,208,'+(.32*(1-p))+')',v-48-(head(t)-head(t-p/.65))-12*p,251-p*55,5+15*p,5+10*p);
+        oval('rgba(246,225,208,'+(.32*(1-p))+')',v-48-(position-head(t-p/.65))-12*p,251-p*55,5+15*p,5+10*p);
       }
     }
   }
@@ -261,10 +292,12 @@ export function live(a,q,t,left=0,right=640){
     const follow=ramp(-280,260)-ramp(828,226);
     if(!q){
       // One brief greeting to a passing carriage, not a metronome.
-      const wave=Math.floor(t/32)%2?0:ramp(169,65)-ramp(319,72);
+      const smooth=x=>x<0?0:x>1?1:x*x*(3-2*x);
+      const sendOff=elapsed-hold;
+      const wave=hold&&service!==2?smooth(sendOff/.55)-smooth((sendOff-1.82)/.56):0;
       const angle=.17+wave*(2.45+.14*sin(t*5.6));
       // A glance and a delayed response only during the gap between trains.
-      const wait=u-[14,18,15,21,16][Math.floor(t/32)%5];
+      const wait=sendOff-[15,18,17,22,15,19][service];
       const glance=dt=>wait<dt||wait>dt+3.8?0:sin(PI*(wait-dt)/3.8)**2;
       const gaze=follow*Math.tanh((distance-348)/214)-.94*glance(0);
       onPlatform(a,543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5+.82*sin(t*1.43),skin=>{
@@ -282,7 +315,7 @@ export function live(a,q,t,left=0,right=640){
         for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e',skin);
       },true);
     }else{
-      const taking=[true,false,true,false,false][Math.floor(t/32)%5];
+      const taking=[true,false,true,false,false,true][service];
       const focus=taking?ramp(-94,118)-ramp(444,105):0;
       const review=taking?ramp(468,112)-ramp(784,117):0;
       const pan=focus*Math.tanh((distance-154)/215);
