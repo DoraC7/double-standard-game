@@ -754,8 +754,11 @@
             for(let i=0;i<12;i++)send(band(random(1600,3000),1.4),t+i*.24,.35,.093,.065,711,local(random(-.22,.22)));
             break;
           case 'data':
-            send(wave(93,'triangle'),t,2.5,.085,.31,57);
-            for(let j=0;j<6;j++)send(band(3100+j*216,6),t+j*.074,.052,.061,.003,1430,random(-.8,.8));
+            send(wave(93,'triangle'),t,2.5,.085,.31,57,local(0));
+            for(let j=0;j<7;j++){
+              const side=source?.rackAngle?{angle:source.rackAngle(j)}:local(0);
+              send(band(3100+j*216,6),t+j*.115,.052,.052,.003,1430,side);
+            }
             break;
           case 'rift':
             send(band(156,.8),t,1.9,.29,.28,1900,local(0));

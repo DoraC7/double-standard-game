@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=35';
+import {marketSphere} from './lobby-taiwan.js?v=36';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -197,7 +197,7 @@ export function startHackathon(canvas,motion,camera){
         if(q===1){
           for(let i=0;i<5;i++){
             const x=172+42*i,y=241+16*sin(t*1.2+i*1.4);
-            line(hue,2,x,y,x+42,241+16*sin(t*1.2+(i+1)*1.4));
+            if(i<4)line(hue,2,x,y,x+42,241+16*sin(t*1.2+(i+1)*1.4));
             dot(x,y,4,4,ice);
           }
         }else if(q===2){
@@ -207,8 +207,15 @@ export function startHackathon(canvas,motion,camera){
           }
         }else for(let j=0;j<3;j++){
           const x=191+j*65;
-          box(x-24,217,48,52,'#455894');box(x-22,219,44,48,'#0b1639');
-          dot(x,234,9,9,colors[j]);box(x-14,250,28,2,ice);box(x-11,258,22,4,colors[(j+1)%4]);
+          const count=finish.filter(v=>s>=v).length;
+          const active=!done&&j===count%3;
+          box(x-24,217,48,52,done?lime:active?alert?pink:cyan:'#455894');
+          box(x-22,219,44,48,'#0b1639');
+          if(!j)dot(x,234,9,9,colors[j]);
+          else if(j===1)for(let k=0;k<3;k++)box(x-14,226+k*7,28-4*k,4,colors[k]);
+          else line(done?lime:amber,3,x-10,233,x-3,241,x+11,225);
+          box(x-14,250,28,2,ice);box(x-11,258,22,4,'#455894');
+          box(x-11,258,22*count/8,4,done?lime:colors[(j+1)%4]);
         }
       }
     }

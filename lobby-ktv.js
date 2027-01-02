@@ -78,7 +78,10 @@ export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at
     text('#9ae6ff','ROOM   •   08',320,254,17);
   }else{
     box('#291930',229,118,182,294);box('#62364a',240,130,160,273);
-    box('#180e26',270,161,98,134,12);text('#ffdb94','08',320,224,44);
+    box('#180e26',270,161,98,134,12);
+    box(grad(167,122,'#a884b8','#f5997d','#805079'),276,167,86,122,8);
+    path('#fbd9cb45',[242,404,398,404,467,451,261,451]);
+    box('#ffdbac',241,402,157,2);
     box('#ffce89',364,306,8,43,4);
   }
   if(q===0||q===2){
@@ -233,5 +236,21 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
     oval('#322843',282,410,55,11);box('#302144',277,407,10,37);
     box('#db5b84',260,389,42,18,4);
     for(let j=0;j<8;j++)oval('#ffebae',265+j*4.5,389+3*Math.sin(j),5);
-  }else glow('#ff5aa660',320,165,98);
+  }else{
+    // Frosted transom: a passing shadow is visible only inside the
+    // window. Irregular corridor traffic leaves the room at rest between visits.
+    const clock=t%149,pass=[2,19,54,62,104,137];
+    const i=pass.findLastIndex(at=>clock>=at),age=clock-pass[i];
+    const f=age/(1.45+.29*(i%3));
+    if(f>=0&&f<=1){
+      const x=230+178*(i%2?1-f:f),y=197+6*(i%3)+2*Math.sin(13*f);
+      c.save();c.beginPath();c.rect(276,167,86,122);c.clip();
+      oval('#3119317a',x,y,15,19);
+      oval('#3119317a',x,y+56,33,45);
+      c.restore();
+    }
+    box('#240e3373',276,200,86,48);
+    text('#ffe5ab','08',319,224,37);
+    glow('#ff5aa660',320,165,98);
+  }
 }

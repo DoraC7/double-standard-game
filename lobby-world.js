@@ -532,6 +532,87 @@
     return {resize,render};
   }
 
+  // A Cartesian height field, not a strip of skyline. Bake rock folds and
+  // directional shadow once per context; the moving camera traces real slopes.
+  function reliefMap(scene, size) {
+    const data = new Uint8Array(size*size*4);
+    const step = 240/size, shade = new Float32Array(size);
+    const alpine = scene === 6, lava = scene === 2;
+    const clamp = x => Math.max(0,Math.min(1,x));
+    function smooth(x) { x=clamp(x); return x*x*(3-2*x); }
+    const lattice = new Float32Array(256*256);
+    let seed = 1877+scene;
+    for (let i=0;i<lattice.length;i++) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+      lattice[i] = seed/2147483648-1;
+    }
+    function field(x,y) {
+      const i=Math.floor(x), j=Math.floor(y);
+      const u=smooth(x-i), v=smooth(y-j);
+      const a=i&255, b=(i+1)&255, c=(j&255)*256, d=((j+1)&255)*256;
+      return (lattice[a+c]*(1-u)+lattice[b+c]*u)*(1-v)
+            +(lattice[a+d]*(1-u)+lattice[b+d]*u)*v;
+    }
+    // Off-centre massifs with saddles and a lower pass to the southwest.
+    const peaks = [[-36,-76,28],[-16,-62,20],[6,-86,25],[32,-66,31],[51,-40,19],
+      [78,-25,27],[93,10,34],[66,25,18],[50,72,25],[22,66,29],[-4,92,35],
+      [-38,74,21],[-72,60,28],[-58,16,17],[-89,-8,34],[-69,-47,23]];
+    for (let j=0;j<size;j++) {
+      const z=(j+.5)*step-120;
+      let prev=0;
+      for (let i=0;i<size;i++) {
+        const x=(i+.5)*step-120, r=Math.sqrt(x*x+z*z);
+        if (r>119 || r<24) { prev=shade[i]; shade[i]=0; continue; }
+        // Warp drainage lines before adding progressively finer ridged detail.
+        let a=x+8*field(x*.045,z*.045)+2*field(z*.13,x*.13);
+        let b=z+9*field(z*.036+8,x*.036)+2*field(x*.15,z*.15);
+        if (!alpine) { const t=a; a=lava?-b:b; b=t; }
+        let summit=0;
+        for (const peak of peaks) {
+          const dx=a-peak[0], dz=b-peak[1];
+          summit=Math.max(summit,peak[2]-.71*Math.sqrt(dx*dx+dz*dz));
+        }
+        let rib=0, weight=1, scale=1;
+        a*=.072; b*=.072;
+        for (let k=0;k<5;k++) {
+          const crest=1-Math.abs(field(a,b));
+          rib+=scale*(crest*crest-.54)*weight;
+          weight=clamp(.24+1.12*crest);
+          scale*=.51;
+          const u=a; a=1.67*a-1.19*b+9; b=1.19*u+1.67*b-2;
+        }
+        const base=6+3.8*field(x*.045+4,z*.045);
+        let h=Math.max(1,base+Math.max(0,summit-base)*.95+rib*(3+summit*.16));
+        if (alpine) h*=smooth((r-25)/30);
+        else if (lava) h*=.76*smooth((r-36)/29)*(.24+.76*smooth((z+83)/52));
+        else h*=.72*smooth((r-50)/32);
+        h*=1-smooth((r-108)/11);
+        // Sweep downsun along (-.45,.62,-.64). Save direct visibility and
+        // both height bytes; interpolation of packed bytes remains linear.
+        const horizon=.703125*prev+.296875*shade[i]-.96875*step;
+        prev=shade[i]; shade[i]=Math.max(horizon,h);
+        const p=(j*size+i)*4, level=Math.round(h*1024);
+        data[p]=level>>8;
+        data[p+1]=level&255;
+        data[p+2]=Math.round(255*smooth((h-horizon+.58)/.78));
+        data[p+3]=255;
+      }
+    }
+    return data;
+  }
+
+  function uploadRelief(gl, program) {
+    const size=window.innerWidth<640?512:768;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,reliefMap(world,size));
+    gl.uniform1i(gl.getUniformLocation(program,'uRelief'),1);
+  }
+
   function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
@@ -876,6 +957,7 @@
       8: [[3, 'Terrain', 'asphalt_02.webp'], [4, 'Earth', 'earth.webp', 'earth.jpg']]
     }[world] || [];
     gl.useProgram(program);
+    if (world===2 || world===4 || world===6) uploadRelief(gl, program);
     if (world === 8) {
       stripSigns(gl, program);
       stripSkyline(gl, program);
@@ -986,7 +1068,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=13')
+    import('./lobby-paper.js?v=14')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -1002,7 +1084,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=13'), import('./lobby-taiwan.js?v=35')])
+    Promise.all([import('./lobby-coast.js?v=14'), import('./lobby-taiwan.js?v=36')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -1012,26 +1094,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=16').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=17').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=35'),flat?import('./lobby-ring.js?v=21'):null])
+    Promise.all([import('./lobby-taiwan.js?v=36'),flat?import('./lobby-ring.js?v=22'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=8'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=21')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=8'), import('./lobby-savanna.js?v=14'),import('./lobby-ring.js?v=22')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=141', scriptURL))
+  fetch(new URL('lobby-world.frag?v=142', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

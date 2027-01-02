@@ -18,7 +18,10 @@ function cedar(a,x,y,s){
   });
 }
 function ridge(r,k){
-  return 194+29*k+sin(8*r+k)*26+sin(23*r+k*3)*10+cos(75*r)*3+13*sin(5*r);
+  // Integer harmonics meet at the join; each range has its own saddles.
+  const valley=sin(3*r+k*.8)*9+13*sin(5*r);
+  const spine=sin((6+k)*r+k)*22+sin((17+2*k)*r+k*3)*10;
+  return 191+29*k+valley+spine+cos((46+7*k)*r+sin(21*r))*3+sin(113*r+k)*1.7;
 }
 let horizon;
 let vehicles;
@@ -57,7 +60,17 @@ export function back(a,q){
       const x=j*4,r=(x+640*q)*PI/1280;
       points.push(x,ridge(r,k));
     }
-    path(['#99586d','#865570','#795773','#594e67','#35435e'][k],[...points,640,342]);
+    const face=['#99586d','#865570','#795773','#594e67','#35435e'][k];
+    const y=185+29*k;
+    path(grad(y-20,95,face,face,'#f4b295'),[...points,640,342]);
+    // Break the broad folds into smaller spurs, lit from the actual sunrise.
+    for(let j=0;j<160;j++){
+      const x=j*4,a0=points[j*2+3],a1=points[j*2+5],r=(x+640*q)*PI/1280;
+      const light=(a1-a0)*sin(.90-r);
+      const fall=24+14*sin(17*r+k)+8*cos(43*r);
+      const dx=11*sin(9*r-k)+3*cos(31*r);
+      path(light>0?'#ffcb8325':'#341e471a',[x,a0,x+4,a1,x+4+dx,fall+a1+6,x+dx,fall+a0]);
+    }
   }
   for(let i=0;i<95;i++)oval('#fff1dc44',rand()*640,285+rand()*46,23+rand()*64,3+rand()*7);
   for(let i=0;i<42;i++)cedar(a,rand()*640,359,.19+rand()*.25);
@@ -238,8 +251,8 @@ export function live(a,q,t,left=0,right=640){
   if(q===0||q===2){
     for(const x of [87,218])box('#42303a',x,210,6,215);
     box('#24433c',55,193,202,70,4);box('#f1e4c9',59,197,194,52);
-    text('#213532',q?'祝 山':'阿 里 山',156,213,21);
-    text('#844638',q?'ZHUSHAN':'ALISHAN',156,237,13);
+    text('#213532',q?'往 祝 山  →':'阿 里 山',156,213,21);
+    text('#844638',q?'TO ZHUSHAN':'ALISHAN',156,237,13);
     const distance=((lead-q*640-300+1280)%2560+2560)%2560-1280;
     const ramp=(lo,width)=>{
       const v=Math.max(0,Math.min(1,(distance-lo)/width));

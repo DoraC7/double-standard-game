@@ -419,12 +419,19 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     glow(460,28,158,'#fffebcb0');
     for(let i=0;i<65;i++){
       const x=rand()*(circuit-170)-origin+55,y=rand()*170-48;
-      for(let j=0;j<6;j++)oval(x+j*15,y,12+rand()*26,5+rand()*15,'#fffefa66');
+      const size=.32+.58*cos(i*4.12)**2,wide=1.6-.62*size;
+      for(let j=0;j<6;j++){
+        const bulge=sin(j*.63);
+        oval(x+j*13*wide,y-size*bulge*11,10+rand()*22,3+size*(5+rand()*14),
+          j===0||j===5?'#d3e8f36b':'#fffefa8c');
+      }
     }
     // Windows are lit from different sides under the corridor roof.
     for(let j=0;j<2;j++)for(let i=-1200;i<1500;i+=2){
-      const y=145+j*15+18*sin(i*.017+j)+8*sin(i*.035)+rand()*3;
+      const r=tau*(i+origin)/circuit;
+      const y=126+j*18+17*sin((5+j)*r+j)+8*sin(11*r+j)+3*cos(29*r)+rand()*2;
       box(i,y,3,110,j?'#558f80':'#6798a4');
+      box(i,y,3,9+5*cos(17*r+j),sin(6*r+j)>.1?'#ffedc042':'#15426231');
     }
     // Tile-faced classrooms, open corridors, rails and the clock tower.
     box(-800,140,2200,106,'#b96044');
@@ -787,7 +794,14 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   }
   function fishingBoat(){
     plane(1);
-    c.save();c.translate(267+16*sin(t*.35),249+2*sin(t*1.7));c.rotate(.017*sin(t*1.21));
+    const hull=267+16*sin(t*.35),water=249+2*sin(t*1.7),roll=.017*sin(t*1.21);
+    // Anchor both the reflected cabin light and its broken waterline.
+    const lamp=hull-17*cos(roll)+29*sin(roll);
+    for(let j=0;j<13;j++){
+      const x=lamp+sin(j*3+t)*(.9*j+1),w=(15+7*cos(j+t*3))*(1-j*.039);
+      box(x-w/2,water+12+j*1.84,w,1.2,j<5?'#ffce68aa':'#ffd57c72');
+    }
+    c.save();c.translate(hull,water);c.rotate(roll);
     path('#121b38',0,-93,-9,97,-13,73,11,-76,11);
     path('#d74a36',4,-85,1,80,-1);
     box(-51,-38,96,28,'#e3ddc3');box(-57,-42,103,5,'#129197');
@@ -796,7 +810,10 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     box(-6,-69,21,10,'#e76533');
     for(let i=0;i<5;i++)oval(7+i*13,-60+i*12,2,3,'#ffe4a1');
     glow(-17,-29,26,'#ffcd6466');c.restore();
-    for(let j=0;j<13;j++)box(238+sin(j*3+t)*14,260+j*2,14+8*cos(j+t*3),1,'#ffd57c88');
+    for(let j=0;j<9;j++){
+      const x=-67+j*17;
+      box(hull+x,water+10+.8*sin(x*.6+t*2.7)+x*roll,7+3*sin(t+j),1.2,'#c9f7ee85');
+    }
   }
   function night(){
     plane(0);

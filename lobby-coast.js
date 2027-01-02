@@ -228,9 +228,14 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
       const color=['#8793a1','#527892','#396275','#214858'][j];
       for(let x=540;x<1880;x++){
         const depth=min(1,(x-540)/310,(1880-x)/250);
-        const hill=depth*(154-j*21+29*sin(x*.017+j*8)+13*cos(x*.043+j)+6*sin(x*.141));
+        const fold=x*(.012+.0021*j)+j*7;
+        const hill=depth*(154-j*22+27*sin(fold)+14*cos(x*.043+j)+5*sin(x*.141+j)+14*cos(x*.006-j));
         const y=307-hill+rand(-2,1);
         rect(color,x,y,1.3,hill+5);
+        const flank=.5+.5*sin(fold*2+.8*cos(x*.071));
+        const spur=hill*(.25+.22*flank+.08*sin(x*.13));
+        rect(cos(fold)>.08?'#ffe3a81e':'#122f451d',x,y,1.3,spur);
+        rect('#c3dad51b',x,y+spur,1.3,hill-spur+1);
         if(rand()<.45)rect('#a7d6ae24',x,y,1.3,rand(1,12));
       }
     }

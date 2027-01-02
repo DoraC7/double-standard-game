@@ -180,19 +180,7 @@ float ground(vec2 p){
     return mix(valley,rise,far);
   }
   if(mode(5.))return fbm(p*.072)*4.-1.;
-  float background=smoothstep(10.,58.,-p.y);
-  vec2 slope=vec2(p.x*.055+p.y*.013,p.y*.038);
-  // The near slopes keep their rock folds. In the distance gradually
-  // remove the narrow secondary peaks and round the primary crests.
-  float detail=1.-smoothstep(26.,58.,-p.y);
-  float broad=2.*fbm(slope)-1.;
-  float rounded=1.-(sqrt(broad*broad+.012)-.109545);
-  float crest=mix(rounded,1.-abs(broad),detail);
-  // Alternate high summits and broad saddles at valley scale.
-  float secondary=mix(.77,1.,noise(vec2(p.x*.044,p.y*.027)+18.));
-  if(detail>0.)secondary=mix(secondary,.58+.42*ridge(slope*2.7),detail);
-  float folds=crest*crest*crest*secondary;
-  return fbm(p*.04)*3.+background*(4.+24.*folds);
+  return fbm(p*.04)*3.;
 }
 
 // Taipei 101's eight upward-flared modules sit between a broad shaft and a slim crown.
@@ -385,7 +373,7 @@ vec2 terrainProp(vec3 p){
   if(mode(6.)){
     radius*=.88;
     // Talus is anchored to the lower meadow, not repeated across steep distant ridges.
-    if(center.y<-26.)return vec2(100.,14.);
+    if(length(center-vec2(0.,12.))>29.)return vec2(100.,14.);
   }
   float limit=max(abs(local.x),abs(local.y))-(radius+.61);
   if(limit>.42)return vec2(limit,14.);
@@ -865,7 +853,7 @@ vec2 scene(vec3 p){
     vec2 id=floor((p.xz+cell*.5)/cell);
     vec2 q=mod(p.xz+cell*.5,cell)-cell*.5;
     float rand=hash(id);
-    bool nearby=id.y>=-4.;
+    bool nearby=id.y>=-4.&&length(id*cell-vec2(0.,12.))<53.;
     if(abs(id.x)>.1 && rand>.39 && nearby){
       float base=ground(id*cell);
       float h=1.44+rand*.95;
@@ -1102,28 +1090,146 @@ vec3 cityClouds(vec3 col,vec3 ray,float glare){
   return mix(col,bank,(1.-transmission)*smoothstep(-.035,.16,ray.y)*.72);
 }
 
-vec3 atmosphere(vec3 ray){
-  float up=clamp(ray.y*1.65+.16,0.,1.);
-  if(mode(1.)){
-    vec2 s=ray.xy/(1.2-ray.z)*420.;
+// Cartesian, world-space relief. The two height channels interpolate
+// together, including across byte carries. B stores sun visibility.
+uniform highp sampler2D uRelief;
+vec2 rangeUV(vec2 p){return .5+(p-vec2(0.,12.))/240.;}
+float elevationAt(vec2 p){
+  return dot(texture2D(uRelief,rangeUV(p)).rg,vec2(63.75,.2490234375));
+}
+
+float rangeHit(vec3 eye,vec3 ray,float end,float start,out float coverage){
+  coverage=1.;
+  float closest=100.,at=0.,hit=0.;
+  for(int i=0;i<102;i++){
+    float t=start+float(i);
+    vec3 p=eye+ray*t;
+    if(t>end||p.y>44.)break;
+    float gap=p.y-elevationAt(p.xz);
+    if(gap<closest){closest=gap;at=t;}
+    if(gap<=0.){hit=t;break;}
+  }
+  // Resolve a narrow summit between two samples instead of cutting
+  // a regular row of notches in the skyline as the view turns.
+  if(hit==0.&&closest<2.5){
+    float span=.5;
+    for(int i=0;i<4;i++){
+      float center=at;
+      for(int side=-1;side<=1;side+=2){
+        float t=clamp(center+span*float(side),start,end);
+        vec3 q=eye+ray*t;
+        float gap=q.y-elevationAt(q.xz);
+        if(gap<closest){closest=gap;at=t;}
+      }
+      span*=.5;
+    }
+    if(closest<=0.)hit=at;
+    else{
+      float width=at*max(1./uSize.y,.83/uSize.x);
+      coverage=.5*(1.-smoothstep(0.,width,closest));
+      if(coverage>0.)return at;
+    }
+  }
+  if(hit==0.)return 0.;
+  float lo=hit-1.,hi=hit;
+  for(int i=0;i<6;i++){
+    float mid=(lo+hi)*.5;
+    vec3 q=eye+ray*mid;
+    if(q.y>elevationAt(q.xz))lo=mid;else hi=mid;
+  }
+  return hi;
+}
+
+vec3 mountains(vec3 p,float depth,vec3 ray){
+  vec2 e=vec2(.34,0.);
+  vec3 n=normalize(vec3(elevationAt(p.xz-e)-elevationAt(p.xz+e),2.*e.x,
+                        elevationAt(p.xz-e.yx)-elevationAt(p.xz+e.yx)));
+  vec3 sun=normalize(vec3(-.45,.62,-.64));
+  float direct=texture2D(uRelief,rangeUV(p.xz)).b;
+  float lit=max(0.,dot(n,sun))*(.14+.86*direct);
+  float foot=depth*max(1./uSize.y,.83/uSize.x);
+  float cuts=bandNoise(p.xz*1.65+p.y*.91,foot*1.65);
+  float spurs=fbm(p.xz*.27);
+  float shadow=1.-smoothstep(.26,.82,n.y);
+  float low=1.-smoothstep(2.,14.,p.y);
+  vec3 mat,light=vec3(.29,.36,.47)+vec3(.93,.81,.66)*lit;
+  vec3 air=vec3(.59,.71,.81);
+  float mist=.11+.49*smoothstep(38.,112.,depth)+low*.15;
+  if(mode(6.)){
+    // Snow collects on shelves and in shaded couloirs, not on the
+    // exposed faces of every cliff at a single fixed altitude.
+    float bed=bandNoise(vec2(dot(p.xz,vec2(.42,-.26)),p.y*.92+p.x*.39+p.z*.63+spurs*2.1),foot*1.8);
+    vec3 cliff=mix(vec3(.18,.18,.20),vec3(.52,.51,.49),bed*.52+cuts*.48);
+    float line=p.y+spurs*6.+cuts*2.-lit*2.5;
+    float snow=smoothstep(17.,21.,line)*smoothstep(.26,.72,n.y+.32*(bed-.5)+.18*(cuts-.5));
+    vec3 fir=mix(vec3(.054,.116,.092),vec3(.25,.32,.17),cuts);
+    vec3 grass=mix(vec3(.18,.25,.10),vec3(.52,.54,.23),spurs);
+    float forest=smoothstep(.26,.53,noise(.11*p.xz)+.22*(cuts-.5))*(1.-smoothstep(6.,11.,p.y));
+    vec3 hill=mix(grass,fir,forest);
+    mat=mix(hill,cliff,max(shadow,smoothstep(9.,16.,line)));
+    mat=mix(mat,vec3(.94,.96,1.),snow);
+    // Let the pasture continue up the foot of the hills before the tree line.
+    float footGrass=1.-smoothstep(1.6,5.6,p.y+.7*spurs);
+    mat=mix(mat,vec3(.33,.40,.16)*(.74+.47*cuts),footGrass);
+    light=mix(light,vec3(.86,.86,.74),footGrass*.74);
+    light*=.87+.28*smoothstep(.2,.7,noise(.066*p.xz+uTime*vec2(.037,.006)));
+  }else if(mode(2.)){
+    mat=mix(vec3(.107,.074,.076),vec3(.36,.23,.17),.41*cuts+.59*spurs);
+    light=vec3(.42,.35,.39)+vec3(.78,.36,.16)*lit;
+    light+=vec3(1.,.28,.035)*max(0.,dot(n,normalize(vec3(0.,14.,-42.)-p)))*.73;
+    air=vec3(.32,.119,.068);
+    mat=mix(vec3(.26,.20,.17),mat,smoothstep(.3,4.5,p.y));
+    light=mix(vec3(.84,.76,.70),light,smoothstep(.25,3.,p.y));
+  }else{
+    mat=mix(vec3(.08,.17,.135),vec3(.44,.52,.23),spurs*.71+cuts*.29);
+    mat*=.72+.52*cuts;
+    air=vec3(.62,.74,.78);
+    mist+=.09;
+    mat*=.68+.36*smoothstep(1.,4.,p.y+cuts*1.15);
+  }
+  return mix(mat*light,air,mist);
+}
+
+vec3 starChart(vec2 s){
     vec2 cell=floor(s);
     float seed=hash(cell);
     vec2 center=.35+.30*vec2(hash(cell+11.),hash(cell-7.));
     float magnitude=hash(cell+23.);
     float radius=mix(.08,.24,pow(magnitude,2.));
-    float footprint=max(420./uSize.y,420./uSize.x)*.65;
+    float footprint=max(248./uSize.y,248./uSize.x)*.65;
     float widen=min(.32,radius+footprint);
     // Integrate the footprint instead of switching faint stars on and off
     // as camera motion moves them between screen pixels.
-    float star=step(.993,seed)*(1.-smoothstep(0.,widen,length(fract(s)-center)));
+    float star=step(.988,seed)*(1.-smoothstep(0.,widen,length(fract(s)-center)));
     star*=radius*radius/(widen*widen);
     vec3 starlight=mix(vec3(.66,.80,1.),vec3(1.,.85,.69),hash(cell+37.));
+    return star*starlight*mix(.45,2.3,pow(magnitude,3.));
+}
+
+vec3 atmosphere(vec3 ray){
+  float up=clamp(ray.y*1.65+.16,0.,1.);
+  if(mode(1.)){
+    // Equal-area charts overlap at the equator; neither the side nor
+    // the rear can collapse to the old projection's ring of stretched stars.
+    float seam=smoothstep(-.12,.12,ray.z);
+    vec2 front=ray.xy*274.*inversesqrt(max(.86,1.-ray.z));
+    vec2 back=ray.xy*274.*inversesqrt(max(.86,1.+ray.z))+91.;
+    vec3 stars=vec3(0.);
+    vec3 clouds=vec3(0.);
+    if(seam<1.){
+      stars+=(1.-seam)*starChart(front);
+      clouds+=(1.-seam)*vec3(fbm(front*.19),fbm(front*.038),noise(front*1.6));
+    }
+    if(seam>0.){
+      stars+=seam*starChart(back);
+      clouds+=seam*vec3(fbm(back*.19),fbm(back*.038),noise(back*1.6));
+    }
     // A diffuse stellar band cut by a winding, clumpy dust lane.
-    float grain=fbm(s*.19);
+    float grain=clouds.x;
     float lane=ray.y-.26+.48*ray.x+.081*(grain-.5);
-    float dust=exp(-abs(lane)*8.)*(.11+.57*grain)*fbm(s*.038);
+    float dust=exp(-abs(lane)*8.)*(.11+.57*grain)*clouds.y;
     dust*=1.-.81*exp(-abs(lane+.026)*65.);
-    dust+=.042*smoothstep(.77,.98,noise(s*1.6))*exp(-abs(lane)*6.);
+    dust+=.042*smoothstep(.77,.98,clouds.z)*exp(-abs(lane)*6.);
     // A warmer galactic core opposite Earth. Direction space avoids a seam
     // as the camera crosses the rear meridian.
     vec2 core=(ray.xy-vec2(.19,.155))*vec2(1.7,3.9);
@@ -1133,7 +1239,7 @@ vec3 atmosphere(vec3 ray){
     vec3 glow=vec3(.64,.38,.22)*bulge*(.13+grain*.39+dust*1.5);
     glow+=vec3(.083,.104,.205)*halo*grain*(.38+grain);
     return vec3(.011,.019,.051)+glow+dust*vec3(.35,.44,.72)
-      +star*starlight*mix(.45,2.3,pow(magnitude,3.));
+      +stars;
   }
   vec3 a=vec3(.72,.79,.79),b=vec3(.19,.38,.59);
   if(mode(0.)){a=vec3(.025,.18,.24);b=vec3(.13,.53,.6);}
@@ -1261,7 +1367,12 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
   float frame=(1.-smoothstep(.37,.46,f.x))*(1.-smoothstep(.28,.39,f.y));
   float pane=(1.-smoothstep(.28,.38,f.x))*(1.-smoothstep(.20,.29,f.y));
   if(style>1.5){frame=1.;pane=(1.-smoothstep(.39,.49,f.x))*(1.-smoothstep(.38,.49,f.y));}
-  float lit=mix(step(.80,hash(floor(grid)+id*1.7)),.20,smoothstep(.09,.23,aa));
+  // An office suite shares light across a run of bays. In apartments,
+  // each household can leave a different room lit.
+  float room=hash(floor(grid)+id*1.7);
+  float suite=hash(floor(grid*vec2(.3333,1.))+id*7.);
+  float lightOn=style>1.5?step(.62,.82*suite+.18*room):step(.80,room);
+  float lit=mix(lightOn,style>1.5?.35:.20,smoothstep(.09,.23,aa));
   float reflection=smoothstep(-.42,.26,reflect(ray,n).y);
   vec3 glass=mix(vec3(.13,.137,.151),vec3(.22,.36,.43),reflection);
   float shade=1.-seamLine(grid.y*2.-.055,.055,aa*2.);
@@ -1293,6 +1404,15 @@ vec3 cityFacade(vec3 p,vec3 n,vec3 ray,float depth){
     float lip=seamLine(grid.y-.135,.045,aa);
     upper*=1.-.58*fade*seamLine(grid.y-.05,.062,aa);
     upper=mix(upper,wall*1.48,lip*fade*.80);
+  }
+  if(style<.5&&y<h-.2){
+    // Balcony planters sit on the sill; upper rails cast a narrow shadow.
+    float at=fract(grid.y),rail=max(seamLine(grid.y-.43,.024,aa),seamLine(grid.x*3.,.047,aa*3.));
+    float bar=smoothstep(.11,.17,at)*(1.-smoothstep(.40,.48,at));
+    upper=mix(upper,vec3(.105,.116,.128),rail*bar*fade);
+    float pot=step(.68,room)*(1.-smoothstep(.19,.31,f.x));
+    float leaf=1.-smoothstep(.32,.42,at+.086*cos(grid.x*43.));
+    upper=mix(upper,at<.24?vec3(.49,.21,.11):vec3(.114,.265,.113),bar*pot*leaf*fade);
   }
   // Shopfronts have wider bays and one muted sign band, not an array of glowing pixels.
   float bay=abs(fract(side*.93)-.5);
@@ -1700,6 +1820,8 @@ vec3 surface(vec3 p,float id,vec3 n,float pixel,vec3 ray){
     float bankWidth=.86+.31*filteredFbm(vec2(p.z*.48,sign(bank)*2.),pixel*.48);
     float channel=abs(bank)/bankWidth;
     float lava=(1.-smoothstep(.28,1.3,channel))*smoothstep(-52.,-33.,p.z);
+    // The downstream channel disappears beneath a broken, cooling crust.
+    lava*=1.-smoothstep(33.,54.,p.z+4.*noise(p.xz*.81));
     // Positive z is downhill toward the camera. Advect in river coordinates
     // so rafts follow the bends instead of slipping through the banks.
     // Blend independently advected fields instead of multiplying time
@@ -1930,7 +2052,7 @@ vec3 meadowBlades(vec3 col,vec3 hit,vec3 n,vec3 ray,float depth,float pixel,vec3
 
 // Fan-shaped understory plants. Project each rooted leaf onto the local
 // ground tangent, with one ray-plane test per clump rather than SDF steps.
-vec3 rainforestFloor(vec3 col,vec3 p,vec3 n,vec3 ray,float depth,float pixel,vec3 light){
+vec3 rootedLeaves(vec3 col,vec3 p,vec3 n,vec3 ray,float depth,float pixel,vec3 light){
   if(depth>26.||n.y<.58)return col;
   vec2 along=normalize(ray.xz);
   vec2 across=vec2(-along.y,along.x);
@@ -1943,25 +2065,41 @@ vec3 rainforestFloor(vec3 col,vec3 p,vec3 n,vec3 ray,float depth,float pixel,vec
     vec2 root=(cell+.31+.38*vec2(seed,hash(cell+21.)))*1.53;
     float shift=dot(root-p.xz,along)/max(.1,length(ray.xz));
     if(shift>=nearest-depth)continue;
-    float scale=.54+.53*seed;
+    // Different rooted clumps share a projection, not a leaf silhouette.
+    float species=hash(cell+34.);
+    float scale=.47+.72*seed;
+    if(mode(0.)){
+      if(noise(root*.28)<.43)continue;
+      scale*=1.24;
+    }
     float y=(-shift*incidence+.035)/scale;
     float x=dot(p.xz-root,across)/scale;
     if(y>1.||abs(x)>.86)continue;
-    x-=.081*y*y*sin(uTime*1.37+root.x+root.y);
+    float sway=mode(0.)?.22:.075;
+    x-=sway*y*y*sin(uTime*1.37+.47*root.x+.33*root.y-2.*y);
     float aa=clamp(pixel/scale,.01,.09);
     float cover=0.;
     vec3 leaves=vec3(0.);
     for(int k=0;k<5;k++){
-      float angle=(float(k)-2.)*.53+(seed-.5)*.38;
+      float angle=(float(k)-2.)*(mode(0.)?.25:.39+.17*species)+(seed-.5)*.38;
       vec2 axis=vec2(sin(angle),cos(angle));
       float span=.68+.18*sin(seed*26.+float(k)*13.9);
       float arc=dot(vec2(x,y),axis)/span;
       if(arc<=0.||arc>=1.)continue;
       float mid=x*axis.y-y*axis.x-.12*arc*arc*axis.x;
-      float width=.133*sin(3.14159*arc)*smoothstep(.03,.43,arc)+.008;
+      float width=(.086+.079*species)*sin(3.14159*arc)*smoothstep(.03,.43,arc)+.008;
+      if(mode(0.)){
+        mid+=.042*arc*sin(arc*9.+root.x+uTime*1.53);
+        width=(.041+.032*species)*(1.-arc*arc);
+      }else if(species>.62){
+        float cuts=.49+.51*sin((arc-abs(mid)*.61)*61.);
+        width*=mix(.38+.62*cuts,1.,smoothstep(.012,.062,aa));
+      }
       float leaf=1.-smoothstep(width-aa,width+aa,abs(mid));
       float vein=1.-smoothstep(.003,.009+aa,abs(mid));
       vec3 hue=mix(vec3(.012,.064,.022),vec3(.24,.51,.079),arc*(mid<0.?.67:1.));
+      if(mode(0.))hue=mix(vec3(.018,.094,.069),vec3(.29,.58,.24),arc*(.48+.52*species));
+      else hue*=mix(vec3(.7,.9,1.24),vec3(1.22,1.,.78),species);
       leaves=mix(leaves,hue+vec3(.11,.15,.03)*vein,leaf);
       cover=max(cover,leaf);
     }
@@ -1975,11 +2113,69 @@ vec3 rainforestFloor(vec3 col,vec3 p,vec3 n,vec3 ray,float depth,float pixel,vec
 
 // Las Vegas Strip: analytic street, tower, observation wheel and moving traffic.
 float vegasLine(float d,float w,float aa){return 1.-smoothstep(w,w+aa,abs(d));}
-float vegasBoxHit(vec3 eye,vec3 ray,vec3 lo,vec3 hi){
+float buildingHit(vec3 eye,vec3 ray,vec3 lo,vec3 hi){
   vec3 a=(lo-eye)/ray,b=(hi-eye)/ray;
   vec3 near=min(a,b),far=max(a,b);
   float d=max(near.x,max(near.y,near.z));
   return d>0.&&d<=min(far.x,min(far.y,far.z))?d:1e4;
+}
+// Put the pump house beside the eastern pond and material storage on
+// the opposite dry bank. Both volumes stay clear of the haul alignment.
+vec3 siteBanks(vec3 col,vec3 eye,vec3 ray,float end){
+  float pixel=max(1.,.83*uSize.y/uSize.x)/uSize.y;
+  if(abs(ray.x)>.27){
+    bool east=ray.x>0.;
+    vec3 center=east?vec3(22.3,0.,-6.):vec3(-16.,0.,3.);
+    vec3 halfSize=east?vec3(2.1,3.68,5.1):vec3(1.4,3.12,4.28);
+    float d=buildingHit(eye,ray,center-halfSize,center+halfSize);
+    if(d<end){
+      vec3 p=eye+ray*d-center;
+      bool side=abs(p.z)>halfSize.z-.01;
+      float x=side?p.x:p.z,w=side?halfSize.x:halfSize.z;
+      float aa=pixel*d;
+      float seam=seamLine(x*4.,.12,aa*4.);
+      vec3 wall=east?vec3(.58,.65,.61):vec3(.61,.204,.086);
+      wall*=.90-.32*seam+.14*noise(vec2(x,p.y)*4.);
+      float top=halfSize.y;
+      if(p.y>top-.025)wall=east?vec3(.21,.43,.46):vec3(.57,.26,.15);
+      else if(p.y>top-.26||abs(x)>w-.16||p.y<.91)wall*=.54;
+      else if(east){
+        if(!side&&abs(x-2.9)<.78&&p.y<2.95){
+          wall=vec3(.14,.25,.27);
+          if(abs(x-2.43)<.09&&abs(p.y-1.72)<.07)wall=vec3(.99,.73,.23);
+        }else if(abs(x+(side?0.:1.35))<min(2.55,w-.36)&&abs(p.y-2.32)<.52){
+          float frame=seamLine(x*1.16,.056,aa);
+          wall=mix(vec3(.069,.142,.19)+.11*(p.y-1.8),vec3(.61,.59,.52),frame);
+        }
+      }else if(side){
+        if(abs(abs(x)-.74)<.048||abs(x)<.052)wall=vec3(.55,.51,.43);
+      }else if(abs(x-2.81)<.83&&abs(p.y-2.41)<.35){
+        wall=vec3(.91,.72,.26)*(1.-.8*step(.52,fract((x+p.y)*2.)));
+      }
+      float shade=p.y>top-.025?1.06:side?.59:east?.93:.61;
+      col=mix(wall*shade,vec3(.64,.61,.55),.12+.15*smoothstep(15.,33.,d));
+      end=d;
+    }else if(end<41.){
+      vec3 p=eye+end*ray-center;
+      vec2 dist=abs(p.xz-vec2(.61,1.17))-halfSize.xz;
+      col*=.57+.43*smoothstep(-.14,.72,max(dist.x,dist.y));
+    }
+  }
+  if(ray.z>.33){
+    // Reeds on the dry lip, interrupted at the actual road crossing.
+    float d=(23.58-eye.z)/ray.z;
+    vec3 at=eye+ray*d;
+    if(at.x> -26.&&at.x<22.&&at.y>.52&&at.y<2.4&&abs(haulOffset(at.xz))>3.7&&d<end+.31){
+      float y=at.y-workBase(at.xz)+.17;
+      float x=at.x*6.4+y*(1.12*sin(uTime*1.03+at.x)+2.*sin(5.2*at.x));
+      float seed=hash(vec2(floor(x),22.));
+      float height=(.33+.92*seed)*smoothstep(.18,.75,noise(vec2(at.x*.57,1.)));
+      float cover=smoothstep(.0,.14,y)*(1.-smoothstep(height-.11,height+.05,y));
+      cover*=1.-smoothstep(.065,.54,abs(fract(x)-.5)+y*.16);
+      col=mix(col,mix(vec3(.19,.225,.094),vec3(.72,.63,.28),seed*y),cover);
+    }
+  }
+  return col;
 }
 // Resolve all the overlapping hotel volumes first. Only the nearest wall
 // needs to shade its rooms, glazing, shop fronts and exterior lighting.
@@ -1991,7 +2187,7 @@ struct VegasWall {
 };
 void vegasHotel(vec3 eye,vec3 ray,vec3 lo,vec3 hi,vec3 neon,float style,
                 inout float depth,inout VegasWall wall){
-  float d=vegasBoxHit(eye,ray,lo,hi);
+  float d=buildingHit(eye,ray,lo,hi);
   if(d>=depth)return;
   depth=d;
   wall=VegasWall(lo,hi,neon,style);
@@ -2011,7 +2207,8 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
   float room=hash(floor(cell)+lo.xz);
   float fine=1.-smoothstep(.04,.12,aa);
   float v=abs(q.x);
-  float light=step(.38,room)*(.33+.60*room);
+  float wing=hash(lo.xz+hi.zx);
+  float light=step(.27+.26*wing,room)*(.33+.60*room);
   vec3 tint=mix(vec3(.47,.61,.83),vec3(1.,.66,.34),smoothstep(.45,.79,room));
   // Offset the back wall behind the opening. Window frames stay on the
   // outside while the lit curtains move in perspective with the viewer.
@@ -2102,7 +2299,8 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
     float skyline=.08+.36*noise(vec2(az,lo.x));
     float city=1.-smoothstep(skyline-.02,skyline+.02,ray.y);
     float streak=exp(-abs(ray.y-.16+.025*sin(az))*16.);
-    vec3 glass=mix(vec3(.065,.131,.223),vec3(.039,.041,.093),city);
+    vec3 facade=mix(vec3(.035,.153,.188),vec3(.18,.082,.17),wing);
+    vec3 glass=mix(facade,vec3(.039,.041,.093),city);
     glass+=vec3(.24,.076,.13)*streak*city*(.4+.6*panel);
     float window=(1.-smoothstep(.31,.39,v))*(1.-smoothstep(.21,.34,abs(q.y)));
     col=glass*(.66+.49*panel)+window*light*interior*tint*.76;
@@ -2124,7 +2322,7 @@ vec3 vegasFacade(vec3 p,vec3 ray,float d,VegasWall wall){
     float casing=vegasLine(arch-.041,.017,aa*.56);
     float column=smoothstep(.363,.436,v);
     float uplight=exp(-abs(mod(cell.y+.5,3.)-1.)*1.25);
-    vec3 stone=vec3(.35,.229,.162)*(.46+.58*uplight);
+    vec3 stone=mix(vec3(.265,.17,.148),vec3(.51,.36,.202),wing)*(.46+.58*uplight);
     float groove=vegasLine(v-.416,.015,aa*.5);
     float seam=vegasLine(fract(cell.y*4.)-.5,.032,aa*2.);
     col=stone*(.79+.39*column+.77*casing-.47*groove-.23*seam*fine);
@@ -2950,7 +3148,7 @@ vec3 vegasStrip(vec2 uv){
         vec2 span=vec2(dir*(inner-2.15),dir*inner);
         vec3 low=vec3(min(span.x,span.y),2.08,entrance-1.56);
         vec3 high=vec3(max(span.x,span.y),2.55,entrance+1.56);
-        float awning=vegasBoxHit(eye,ray,low,high);
+        float awning=buildingHit(eye,ray,low,high);
         if(awning<depth){
           depth=awning;
           wall.hi.y=0.;
@@ -2987,7 +3185,7 @@ vec3 vegasStrip(vec2 uv){
         for(int post=0;post<2;post++){
           vec3 axis=vec3(supportX,1.14,entrance+(post==0?-1.32:1.32));
           vec3 halfSize=vec3(.092,.97,.092);
-          float hitPost=vegasBoxHit(eye,ray,axis-halfSize,axis+halfSize);
+          float hitPost=buildingHit(eye,ray,axis-halfSize,axis+halfSize);
           if(hitPost>=depth)continue;
           vec3 local=eye+ray*hitPost-axis;
           float aa=max(.012,hitPost/uSize.y);
@@ -3540,7 +3738,10 @@ void main(){
   origin+=cameraArc(forward);
   forward=turnCamera(forward);
   vec3 right=normalize(cross(forward,vec3(0,1,0)));
-  vec3 ray=normalize(forward+uv.x*right+uv.y*cross(right,forward));
+  // Inverse stereographic lens for the sky globe. A circle on the
+  // celestial sphere stays a circle even at the sides of a wide viewport.
+  float axial=mode(1.)?1.-.25*dot(uv,uv):1.;
+  vec3 ray=normalize(axial*forward+uv.x*right+uv.y*cross(right,forward));
   vec3 sky=atmosphere(ray);
   // A narrow sun-facing haze makes the horizon luminous without bleaching the foreground.
   if(!mode(0.)&&!mode(1.)){
@@ -3560,15 +3761,6 @@ void main(){
       smoothstep(.15,.36,fract(y*1.4))*(1.-smoothstep(.50,.74,fract(y*1.4)));
     sky=mix(sky,vec3(.29,.255,.30)+vec3(.24,.13,.04)*windows,silhouette*.59);
   }
-  if(mode(4.)&&ray.z<-.14){
-    float az=ray.x/(-ray.z);
-    float ridgeFar=.11+.16*noise(vec2(az*3.,7.))+.048*noise(vec2(az*14.,1.));
-    float ridgeNear=.036+.117*noise(vec2(az*4.,12.))+.032*noise(vec2(az*24.,2.));
-    float slope=ray.y/(-ray.z);
-    sky=mix(sky,vec3(.35,.45,.52),.63*(1.-smoothstep(ridgeFar-.005,ridgeFar+.005,slope)));
-    vec3 green=mix(vec3(.40,.48,.40),vec3(.15,.26,.23),smoothstep(.02,.18,slope));
-    sky=mix(sky,green,.85*(1.-smoothstep(ridgeNear-.004,ridgeNear+.004,slope)));
-  }
   if(mode(7.)){
     // Low coastal windbreak, not a city skyline. Its connected base also
     // meets the back of the terrain without a sky seam at grazing angles.
@@ -3582,19 +3774,12 @@ void main(){
     // Stagger a darker belt of individual crowns in front of the hazy ridge.
     if(far.y<6.&&far.y>-.45){
       float grove=noise(far.xz*.094);
-      float leaf=noise(far.xz*1.55+far.y*.32);
-      float h=.55+grove*2.6+leaf*.95+noise(far.xz*4.)*.38;
-      sky=mix(sky,mix(vec3(.10,.19,.14),vec3(.46,.47,.22),leaf),
+      float leaf=noise(far.xz*1.45+far.y*vec2(.23,-.52));
+      float bark=noise(far.xz*3.18+far.y*vec2(-1.,.83));
+      float h=.45+grove*3.45+leaf*.77+bark*.42;
+      sky=mix(sky,mix(vec3(.10,.19,.14),vec3(.46,.47,.22),.56*leaf+.44*bark),
               smoothstep(-.45,.99,far.y)*smoothstep(.30,.64,grove)*(1.-smoothstep(h-.12,h+.12,far.y))*.86);
     }
-  }
-  if(mode(6.)||mode(2.)||mode(4.)){
-    float weight=smoothstep(-.6,-.16,ray.z);
-    vec2 dir=normalize(ray.xz+vec2(.00001));
-    float height=(.07+.21*fbm(dir*6.+4.)+.026*noise(dir*44.))*(mode(2.)?.63:1.);
-    vec3 tone=mode(2.)?vec3(.28,.115,.075):vec3(.33,.46,.48);
-    sky=mix(sky,tone,.68*weight*(1.-smoothstep(height-.005,height+.005,ray.y)));
-    sky=mix(sky,tone*.74,.65*weight*(1.-smoothstep(height*.56-.006,height*.56+.006,ray.y)));
   }
   float depth=.3,id=0.,coverage=1.;
   if(mode(1.)){
@@ -3623,10 +3808,8 @@ void main(){
       }
     }
   }else{
-  // Beyond this plane the alpine terrain has no rocks. Give the far
-  // heightfield its own fixed starting point, independent of the near
-  // march's step budget, so adjacent rays cannot leave isolated sky holes.
-  float alpineFar=mode(6.)&&ray.z<-.01?(-30.-origin.z)/ray.z:104.;
+  // Props stop short of the outer slopes on every side of the meadow.
+  float alpineFar=54./max(length(ray.xz),.01);
   // Shallow city rays can cross several guarded lots before reaching a
   // distant facade. Keep marching those rays; a premature sky return cuts
   // holes in the skyline. Hits and rays outside the scene still exit early.
@@ -3675,77 +3858,6 @@ void main(){
           break;
         }
         lo=hi;
-      }
-    }
-    if(id==0.&&mode(6.)){
-      float nearDepth=alpineFar;
-      // If the near march ran out just before the handoff, overlap its
-      // tail. A missed near-ground crossing must still occlude the sky.
-      if(depth<alpineFar)nearDepth=max(.3,depth-2.);
-      float closest=1e3,closestDepth=0.;
-      for(int j=0;j<96;j++){
-        if(nearDepth>158.)break;
-        vec3 at=origin+ray*nearDepth;
-        // Height never exceeds this envelope; ascending rays above the
-        // final 31-unit ceiling cannot meet a crest later on.
-        if(ray.y>0.&&at.y>31.)break;
-        float envelope=3.+28.*smoothstep(10.,58.,-at.z);
-        if(at.y<=envelope+.3){
-          float gap=at.y-ground(at.xz);
-          if(gap<closest){
-            closest=gap;
-            closestDepth=nearDepth;
-          }
-          if(gap<=0.){
-            float lo=max(.3,nearDepth-1.45),hi=nearDepth;
-            for(int k=0;k<6;k++){
-              float mid=(lo+hi)*.5;
-              vec3 q=origin+ray*mid;
-              if(q.y>ground(q.xz))lo=mid;else hi=mid;
-            }
-            depth=hi;
-            id=1.;
-            break;
-          }
-        }
-        nearDepth+=1.45;
-      }
-      // A narrow crest can fall between the 1.45-unit samples. Refine
-      // only near misses, before computing silhouette coverage, so the
-      // sample spacing doesn't leave a comb of sky cuts along the ridge.
-      if(id==0.&&closest<2.5){
-        float stepSize=.725;
-        for(int j=0;j<4;j++){
-          float center=closestDepth;
-          for(int side=-1;side<=1;side+=2){
-            float probe=center+float(side)*stepSize;
-            vec3 q=origin+ray*probe;
-            float gap=q.y-ground(q.xz);
-            if(gap<closest){
-              closest=gap;
-              closestDepth=probe;
-            }
-          }
-          stepSize*=.5;
-        }
-        if(closest<=0.){
-          float lo=max(.3,closestDepth-1.45),hi=closestDepth;
-          for(int j=0;j<6;j++){
-            float mid=(lo+hi)*.5;
-            vec3 q=origin+ray*mid;
-            if(q.y>ground(q.xz))lo=mid;else hi=mid;
-          }
-          id=1.;
-          depth=hi;
-        }
-      }
-      // Approximate partial pixel coverage where the ray just grazes the
-      // skyline. Preserve the edge, not a bright one-pixel halo.
-      float footprint=closestDepth*max(1.,.83/aspect)/uSize.y;
-      if(id==0.&&closest<footprint*.78){
-        id=1.;
-        depth=closestDepth;
-        coverage=.5*(1.-smoothstep(0.,footprint*.78,closest));
       }
     }
     if(id==0.&&((mode(2.)&&ray.y<.26)||(mode(5.)&&ray.y<-.035))){
@@ -3821,8 +3933,21 @@ void main(){
       }
     }
   }
+  if(mode(6.)||mode(4.)||mode(2.)){
+    float start=mode(6.)?24.:mode(2.)?34.:48.;
+    if((id==0.||depth>start)&&ray.y<.54&&ray.y>-.23){
+      float cover;
+      float hit=rangeHit(origin,ray,id==0.?123.:min(depth,123.),start,cover);
+      // A grazing edge can fade into the sky, never through a nearer
+      // pasture, village prop or the lava cone.
+      if(hit>0.&&(id==0.||(cover==1.&&hit<depth))){
+        depth=hit; id=31.; coverage=ray.y<.012?1.:cover;
+      }
+    }
+  }
   vec3 col=sky;
-  if(id>0.){
+  if((mode(6.)||mode(4.)||mode(2.))&&id==31.)col=mix(sky,mountains(origin+ray*depth,depth,ray),coverage);
+  else if(id>0.){
     vec3 p=origin+ray*depth;
     bool landmark=mode(3.)&&id==3.;
     bool fish=mode(0.)&&id==6.;
@@ -3981,6 +4106,7 @@ void main(){
         float caustic=seabedCaustic(p,pixel)*incidence*sqrt(shade)*exp(-depth*.012);
         col+=vec3(.15,.35,.34)*caustic;
       }
+      if(id==1.)col=rootedLeaves(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
       // Water filters red preferentially as the distance to the object grows.
       col*=exp(-depth*vec3(.042,.014,.009))*vec3(.75,.98,1.);
       if(fish){
@@ -4004,7 +4130,7 @@ void main(){
     }
     if(mode(2.))col+=max(mat-vec3(.45),0.)*.52;
     if(mode(5.)&&(id==1.||id==4.)){
-      if(id==1.)col=rainforestFloor(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
+      if(id==1.)col=rootedLeaves(col,p,n,ray,depth,pixel,ambient*bounce+.82*lit*shade*light);
       vec2 opening=p.xz-sun.xz*(p.y/sun.y)+vec2(.16*sin(t*.77),.08*cos(t*.93));
       float gaps=filteredFbm(opening*1.28,pixel*1.28);
       float shaft=smoothstep(.51,.72,gaps)*smoothstep(.28,.63,noise(opening*.29));
@@ -4062,37 +4188,41 @@ void main(){
     // color a missed ray uses, rather than drawing a dark cutoff line.
     if(mode(0.)&&(id==1.||id==14.))col=mix(col,sky,smoothstep(67.,110.,depth));
     if(mode(7.))col=mix(col,sky,smoothstep(48.,77.,depth));
-    if(mode(1.)||mode(6.)) col=mix(sky,col,coverage);
+    if(mode(1.))col=mix(sky,col,coverage);
   }
-  // Two staggered stands on the lower slopes. Depth-test each tree
-  // against the terrain, not just the altitude of the camera ray.
-  if(mode(6.)&&abs(ray.z)>.2&&ray.y>-.25&&ray.y<.22){
-    for(int row=0;row<2;row++){
-      // Break up the plantation-like line with pockets at varying depths.
-      // Vary depth along a continuous sheet, never per pixel or per frame.
-      float z=ray.z<0.?-25.+float(row)*5.7:39.-float(row)*4.8;
-      float probe=origin.x+(z-origin.z)*ray.x/ray.z;
-      z+=1.55*sin(probe*.109+float(row)*4.3);
-      float dist=(z-origin.z)/ray.z;
-      if(id!=0.&&dist>depth+.4)continue;
-      vec3 at=origin+dist*ray;
-      float cell=floor(at.x/1.45);
-      float seed=hash(vec2(cell,float(row)+sign(z)*11.));
-      if(seed<.23||noise(vec2(cell*.16,float(row)+sign(z)*7.))<.41)continue;
-      float root=(cell+.32+.36*seed)*1.45;
-      float base=ground(vec2(root,z));
-      float h=1.35+seed*1.93;
-      float y=(at.y-base+.22)/h;
-      if(y<0.||y>1.)continue;
-      float tier=fract(y*6.+seed);
-      // Rooted trunks, flexible crowns. Carry gusts in the meadow wind.
-      float gust=sin(t*1.36-.19*root+.16*z+seed*.56);
-      float x=at.x-root+.041*sin(y*28.+seed*8.)-.038*h*y*y*gust;
-      float width=(1.-y)*h*(.146+.096*tier)*smoothstep(.08,.21,y);
+  // Individual clumps rooted in the same relief as the meadow. Intersect
+  // each stand in world space, so panning cannot move a tree off its slope.
+  if(mode(6.)&&ray.y>-.22&&ray.y<.30){
+    vec2 eye=origin.xz-vec2(0.,12.),dir=normalize(ray.xz);
+    float proj=dot(eye,dir);
+    for(int j=0;j<5;j++){
+      float row=float(j),r=48.-row*5.1;
+      float entry=sqrt(r*r-dot(eye,eye)+proj*proj)-proj;
+      vec2 root=eye+dir*entry;
+      float cells=floor(r*4.15);
+      float arc=(atan(root.y,root.x)/6.2831853+.5)*cells;
+      float cell=mod(floor(arc),cells);
+      vec2 key=vec2(cell,61.+row);
+      float seed=hash(key);
+      float grove=noise(root*.102)+.22*noise(root*.26);
+      if(grove<.44+.07*row||seed<.12)continue;
+      float offset=.39+.22*hash(key+3.);
+      float dx=(fract(arc)-offset)*6.2831853*r/cells;
+      float dist=(entry+3.3*(hash(key+10.)-.5))/length(ray.xz);
+      if(id!=0.&&dist>depth+.18)continue;
+      vec2 point=origin.xz+ray.xz*dist+vec2(dir.y,-dir.x)*dx;
+      float base=max(ground(point),elevationAt(point));
+      float h=1.26+1.89*seed;
+      float y=(origin.y+ray.y*dist-base+.13)/h;
+      if(y<0.||y>1.||base>10.)continue;
+      float x=dx-.012*h*y*y*sin(uTime*1.43+cell*2.);
+      float tier=fract(y*(7.+4.*seed)+seed+.27*sign(x));
+      float branch=noise(vec2(y*21.+seed,cell+4.*sign(x)));
+      float width=(1.-y)*h*(.093+.06*tier+.074*branch)*smoothstep(.04,.17,y);
       float aa=dist*max(1.,.83/aspect)/uSize.y;
-      float pine=1.-smoothstep(-aa,aa,abs(x)-max(width,.035*(1.-y)));
-      vec3 fir=mix(vec3(.052,.107,.085),vec3(.17,.265,.115),(.5-.42*sign(x))*tier);
-      col=mix(col,mix(fir,sky,.31),pine*.94*smoothstep(.2,.45,abs(ray.z)));
+      float pine=1.-smoothstep(-aa,aa,abs(x)-max(width,.039*(1.-y)));
+      vec3 fir=mix(vec3(.035,.092,.088),vec3(.23,.31,.145),(.53-.32*sign(x))*(.61*branch+.39*tier));
+      col=mix(col,mix(fir,vec3(.53,.67,.72),.1+dist*.0034),pine*smoothstep(.0,.064,y));
     }
   }
   // A roadside utility run. Intersect the vertical cable sheet once;
@@ -4109,6 +4239,7 @@ void main(){
       col=mix(col,vec3(.105,.12,.14),wire*min(.85,.034/aa));
     }
   }
+  if(mode(7.))col=siteBanks(col,origin,ray,id==0.?1e4:depth);
   // Local vertical sections, depth tested against the truck, berm and floats.
   if(mode(7.)&&ray.z<-.2){
     float lens=max(1.,.83/aspect)/uSize.y;

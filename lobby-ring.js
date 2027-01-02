@@ -98,18 +98,22 @@ export function landmarks(c,school){
       poly('#d7513b',-14,14,6,14,89,61,72,65);
     }
   }
+  const waterline=new Path2D('M-152 49Q-148 35 -68 37L-39 33Q10 30 52 35Q141 31 148 47L125 54Q132 60 89 64L36 62Q23 70 -64 66L-95 60Q-164 59 -152 49Z');
   function bush(q){
     if(q===1){
-      oval('#9e643b',0,52,170,29);oval('#fcca7a',0,48,160,23);
-      oval('#b9794a',10,52,143,16);
-      for(let j=0;j<8;j++)box('#ffd689',sin(j*25)*94-20+8*sin(time+j),40+j*2.4,39+10*cos(time*2+j),1);
-      // Ripple rings stretch across the shallow pool in perspective.
-      for(let i=0;i<3;i++){
-        const p=(time*.38+i*.39)%1;
-        c.strokeStyle='#fff2b0';c.globalAlpha=.65*(1-p);c.lineWidth=1.1;
-        c.beginPath();c.ellipse(52-i*13,54,3+p*39,1+p*6,0,0,2*PI);c.stroke();
+      c.save();
+      c.strokeStyle='#985b36';c.lineWidth=9;c.stroke(waterline);
+      c.strokeStyle='#d89752';c.lineWidth=5;c.stroke(waterline);
+      c.clip(waterline);
+      const sunset=c.createLinearGradient(0,34,0,66);
+      sunset.addColorStop(0,'#825448');sunset.addColorStop(.46,'#f6be78');sunset.addColorStop(1,'#746764');
+      c.fillStyle=sunset;c.fill(waterline);
+      for(let j=0;j<54;j++)box(j%3?'#ffdf9699':'#513b445d',sin(j*13)*130+2*sin(time+j),34+(j*13.6)%33,7+12*cos(j)**2,1);
+      c.restore();
+      for(let j=0;j<32;j++){
+        const x=(j%2?1:-1)*(74+65*sin(j*32)**2),y=64+4*cos(j)-.1*(Math.abs(x)-74);
+        poly('#864727',x-3,y,x-5,y-7,x,y-2,x+4,y-10,x+2,y);
       }
-      c.globalAlpha=1;
     }else if(q===2){
       // Sandstone shelves pick up the last light from the left.
       for(let i=0;i<8;i++){
@@ -140,7 +144,21 @@ export function landmarks(c,school){
       oval(ink,0,0,16,8);oval('#b05a2b',0,-1,15,6);
       oval('#ffd07a',0,3,13,2.7);oval('#ffe2a0',-12,-1,3.5,5);
       poly(ink,-14,-4,-19,3+3*cos(phase*5),-16,-5);
-      c.save();c.translate(10,-1);c.rotate(1.97*Math.max(0,sin(phase))**2);
+      // Lower the muzzle, dwell, then lift. Rings start at the actual
+      // contact, not at arbitrary points on a perpetually rippling pool.
+      const age=(time+5.4*j+q)%(12.7+2.6*j);
+      const ease=v=>.5-.5*cos(PI*Math.max(0,Math.min(1,v)));
+      const bend=ease(age/1.6)-ease((age-4.1)/1.37);
+      if(q===1&&age>1.5&&age<5.6){
+        for(const start of [1.5,2.63,3.92]){
+          const t=(age-start)/1.63;
+          if(t<=0||t>=1)continue;
+          c.beginPath();c.ellipse(19,20,2+17*t,1+3*t,0,0,2*PI);
+          c.strokeStyle='#fff3c7';c.lineWidth=.84;c.globalAlpha=.67*(1-t);c.stroke();
+        }
+        c.globalAlpha=1;
+      }
+      c.save();c.translate(10,-1);c.rotate(2.08*bend+.05*sin(phase)*(1-bend));
       poly('#743828',-4,2,6,-19,10,-18,4,4);
       poly('#efa552',2,1,7,-18,9,-17,4,2);
       oval('#80371e',10,-19,6,4);oval('#2a1e22',15,-18,2,1.6);
@@ -311,11 +329,11 @@ if(typeof document==='undefined'){
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=35');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=36');
         render=startTaiwan(null);
       }else{
         await import('./lobby-savanna-fauna.js?v=7');
-        await import('./lobby-savanna.js?v=13');
+        await import('./lobby-savanna.js?v=14');
         render=self.paintHerd;
       }
     }

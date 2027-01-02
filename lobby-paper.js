@@ -45,10 +45,11 @@ export function startPaper(canvas,motion,poster,row,view){
   },1);
   const hills=['#689598','#39777a','#235859'].map((color,j)=>print(loop,190,()=>{
     for(let n=0;n<40;n++){
-      const h=60+rand()*60+22*cos(n*PI/4+j);
+      const h=66+rand()*44+18*cos(n*PI*(3+j)/20+j)+15*sin(n*PI/10-2*j);
       for(const x of [n*60-1200,n*60-1200+(n<2?loop:-loop)]){
         cut(color,x-120,0,x-44,-h+18,x,-h,x+25,-h+7,x+120,0);
         cut('#183d4536',x,-h,x+25,-h+7,x+120,0,x+38,-h*.4);
+        cut('#ffe2a124',x,-h,x-18,-h*.63,x-48,-h*.34,x-44,-h+18);
         line('#f7d69d9c',x-44,-h+18,x,-h,1.8);
       }
     }
@@ -255,10 +256,6 @@ export function startPaper(canvas,motion,poster,row,view){
     }
     draw(sky,0,0,3);
     hills.forEach((h,i)=>draw(h,0,-42+i*21,8+i*6,1,rise(i*.16)));
-    g.save();
-    g.translate(0,-29);g.scale(1,rise(.18));g.translate(0,29);
-    draw(fields,0,1031,20);
-    g.restore();
     // The flock belongs to the sky, including when looking past a quarter turn.
     for(let q=1;q<4;q++)for(let i=0;i<4;i++){
       const phase=t*(.31+i*.014)+q*2+i*.23+.28*sin(t*.21+q);
@@ -267,6 +264,28 @@ export function startPaper(canvas,motion,poster,row,view){
       cut(ink,x-11,y-flap,x,y,x+10,y-flap*.9,x,y+4);
       cut(cream,x-11,y-flap,x,y,x,y+2);
     }
+    // All ground anchors share the hinge. Before the fields have fully
+    // unfolded, show the paper underneath, not sky under a floating path.
+    const unfold=rise(.18);
+    rect('#ddbb7f',-half-1,-29,2*half+2,1080);
+    g.save();
+    g.translate(0,-29);g.scale(1,unfold);g.translate(0,29);
+    draw(fields,0,1031,20);
+    for(const x of [552,-646,1210]){
+      g.save();g.translate(wrap(x-center-pan*40),0);
+      const bend=x===552?124:x<0?-68:0;
+      cut('#cfac67',-16,102,16,102,bend+34,207,bend+164,412,bend+152,1031,
+        bend-105,1031,bend+29,412,bend-31,211);
+      line('#f6d490',-14,106,bend-30,210,2);
+      const village=x===1210?-10+pan*18:pan*9;
+      const end=x===1210?-28:16;
+      cut('#ddb974',-14,44,14,44,village+10,end,village-10,end);
+      g.restore();
+    }
+    g.save();g.translate(wrap(-center-pan*40),0);
+    cut('#ebc07d',-12,16,12,16,21,44,-21,44);
+    cut('#e8b875',-22,101,22,101,147,460,5,1031,-218,1031,-42,460);
+    g.restore();
     draw(rail,0,-20,22);
     draw(station,1200,-28,22,1,rise(.32));
     draw(train,t*93-360,-29,22,1,rise(.38));
@@ -286,8 +305,6 @@ export function startPaper(canvas,motion,poster,row,view){
     draw(canal,0,103,40,1,rise(.65));
     for(const x of [552,-646,1210])draw(footbridge,x,104,40,1,rise(.95));
     g.save();g.translate(wrap(-center-pan*40),0);
-    cut('#ebc07d',-12,16,12,16,21,44,-21,44);
-    cut('#e8b875',-22,101,22,101,147,460,5,1040,-218,1040,-42,460);
     const elapsed=progress*delivery;
     const f=ease(clamp(elapsed/bridge));
     for(const sign of [-1,1]){
@@ -352,6 +369,7 @@ export function startPaper(canvas,motion,poster,row,view){
       draw(pole,x,132,58,1,rise(1.37),true);
     }
     draw(rice,0,201,40,1,rise(1.47));
+    g.restore();
   }
   function resize(){
     const r=poster.getBoundingClientRect(),w=canvas.clientWidth,h=canvas.clientHeight;

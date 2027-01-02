@@ -86,11 +86,30 @@ export function back(a,q){
     box('#253854',0,170,640,197);
     for(let i=0;i<5;i++){
       if(q>=2&&i===0)continue;
-      box('#bbdfe3',13+i*125,173,116,185,4);
-      box('#27475b',18+i*125,178,106,174);
+      // Coffee and hot-food aisles are open dry shelves; the last bay
+      // keeps the glass and the three cans the shopper actually lifts.
+      const pantry=q===2,beans=q===1;
+      box(beans?'#be956e':pantry?'#dec9a9':'#bbdfe3',13+i*125,173,116,185,4);
+      box(beans?'#453238':pantry?'#694a37':'#27475b',18+i*125,178,106,174);
       for(let j=0;j<4;j++){
         const y=214+j*43;
-        for(let k=0;k<6;k++){
+        if(beans||pantry){
+          for(let k=0;k<4;k++){
+            const x=21+i*125+k*25,col=goods[(2*i+j+(k>>1))%6];
+            if(beans){
+              const paper=['#f2ce91','#b87346','#86513f','#eedab5'][(j+i+(k>>1))%4];
+              path(paper,[x,y,x+2,y-23,x,y-32,x+21,y-32,x+19,y-22,x+22,y]);
+              box('#60392d',x,y-30,21,2);box(col,x+2,y-23,17,16,2);
+              oval('#472c25',x+10,y-15,4,6,.52);
+              path('#e9cb8e',[x+12,y-19,x+9,y-17,x+10,y-13,x+8,y-11],1);
+            }else{
+              path(col,[x,y-27,x+22,y-27,x+19,y,x+4,y]);
+              oval('#f5e7c2',x+11,y-27,12,3);
+              box('#ffdc7b',x+4,y-19,14,11,2);
+              for(let j=0;j<3;j++)path('#8a4836',[x+6,y-17+j*3,x+10,y-16+j*3,x+15,y-17+j*3],1);
+            }
+          }
+        }else for(let k=0;k<6;k++){
           const x=22+i*125+k*17,col=goods[(i+j+k*3)%6];
           const kind=(j+i+q)%3,h=[25,34,20][kind];
           box('#15334c',x+2,y-h,14,h,3);
@@ -112,7 +131,7 @@ export function back(a,q){
           text('#341834',String(25+5*((i+j+k)%4)),29+i*125+k*34,y+4,6);
         }
       }
-      path('#e3ffff2a',[20+i*125,180,76+i*125,180,21+i*125,341]);
+      if(!beans&&!pantry)path('#e3ffff2a',[20+i*125,180,76+i*125,180,21+i*125,341]);
     }
   }
   if(q>=2){

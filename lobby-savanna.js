@@ -145,13 +145,31 @@
         c.fillStyle = vertical(y(.16),horizon,color,'#e59b61');
         c.beginPath();
         c.moveTo(0,horizon);
+        // Each escarpment has its own skyline. Only the full turn
+        // repeats; broad shoulders break into narrower sunlit spurs.
+        const edge=[];
         for(let p=0;p<=w+2;p+=2) {
-          const a = p/w*2*PI*max(1,Math.round(w/unit/(2*PI))) + i*11;
-          const noise = sin(11*a)+.42*sin(28*a)+.23*sin(64*a)+random()*.17;
-          c.lineTo(p,y(.265+i*.043 + noise*(.044-i*.014)));
+          const a=min(w,p)/w*2*PI;
+          const spine=.68*sin((5+i)*a+2*i)+.63*sin((13+3*i)*a+i);
+          const shoulder=sin((23+i)*a+1.8*sin(7*a+i));
+          const notch=.18*cos(63*a+i)+.12*sin(103*a-3*i);
+          const grain=(random()-.5)*.1*min(1,p/8,max(0,(w-p)/8));
+          const py=y(.265+i*.043+(spine+.37*shoulder+notch+grain)*(.043-i*.014));
+          c.lineTo(p,py);edge.push(py);
         }
         c.lineTo(w,horizon);
         c.fill();
+        c.save();c.clip();
+        for(let j=0;j<edge.length-4;j+=4){
+          const a=4*j/w*PI,px=j*2;
+          const py=edge[j],next=edge[j+4];
+          const dx=unit*.057*sin(7*a+i);
+          c.fillStyle=(next-py)*sin((sun-px)*2*PI/w)>0?'#ffcf7829':'#6b313517';
+          c.beginPath();c.moveTo(px,py);c.lineTo(px+8,next);
+          c.lineTo(px+8+dx,next+unit*.052);c.lineTo(px+dx,py+unit*.036);
+          c.fill();
+        }
+        c.restore();
       });
       for(let i=0;i<42;i++) {
         if (!preview && i%7===0) yield;

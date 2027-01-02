@@ -2,7 +2,8 @@
 export const sky='#010907',floor='#020b0b',accent='#61ffb1',pad=0;
 const trains=[0,21,56,72,110,139], probes=[0,17,43,81,104,132,149];
 const pulses=[3,16,23,45,67,80,101,115];
-export const cues=[...[.18,2.54,10,16,18.3,31,43,47,54,60,75,89].map(at=>[97,at,'data']),
+const transfers=[.18,5.1,10,16,20.3,31,43,47,54,60,75,89];
+export const cues=[...transfers.map(at=>[97,at,'data',1600]),
   ...pulses.map(at=>[131,at,'rift',2240]),
   ...probes.flatMap(at=>[[173,at+1.18,'probe',320],[173,at+4,'rift',320]]),
   ...trains.map(at=>[179,at+1,'metro',960])];
@@ -11,7 +12,22 @@ const {cos,sin,PI}=Math, tau=PI*2;
 // of the visible section instead of sending a drone across the window.
 const probeX=age=>-133+(age-1.18)/2.85*906;
 const trainX=age=>(age-1)*398-725;
+// A burst travels across the seven racks, then the room goes quiet.
+export function packet(t){
+  const clock=t%97,i=transfers.findLastIndex(at=>at<=clock);
+  if(i<0)return null;
+  const age=clock-transfers[i];
+  return age<3.6?{age,reverse:i%2===1}:null;
+}
 export function source(name,t){
+  if(name==='data'){
+    const burst=packet(t);
+    if(!burst)return;
+    const direction=burst.reverse?-1:1;
+    // Delay of one rack per 115 ms, with the centre rack straight behind.
+    const rackAngle=i=>PI+direction*(i-3)*PI/16;
+    return {angle:PI,rackAngle};
+  }
   if(name==='probe'){
     const age=t%173-probes.findLast(at=>t%173>=at);
     const angleAt=dt=>(probeX(age+dt)-320)*PI/1280;
@@ -305,11 +321,22 @@ export function live(a,q,t,left,right){
       pane[q](0,0);
       if(!q&&left<500&&right>140)gate(a,t,power);
       if(q===2&&left<600&&right>40){
-        const scan=t*59%195,y=176+scan;
-        c.globalAlpha=smooth(scan/16)*smooth((195-scan)/16);
-        for(let i=0;i<7;i++)box('#6aff9e',48+i*80,y,67,2);
-        glow('#51ff9b77',320,y,82);
-        c.globalAlpha=1;
+        const burst=packet(t);
+        if(burst){
+          for(let i=0;i<7;i++){
+            const local=burst.age-(burst.reverse?6-i:i)*.115;
+            if(local<0||local>.66)continue;
+            const y=175+local*280,x=48+i*80;
+            c.globalAlpha=smooth(local/.095)*smooth((.66-local)/.16);
+            box('#6aff9e',x,y,67,2);
+            glow('#51ff9b88',x+47,y,35);
+            for(let j=0;j<3;j++)box('#d3ffe2',x+51,178+14*((i+3*j+Math.floor(local*10))%14),6,2);
+          }
+          // The reflected light on the floor outlasts the passing pulse.
+          c.globalAlpha=smooth(burst.age/.3)*Math.exp(-3.8*Math.max(0,burst.age-1.32));
+          glow('#51ff9b5c',320,386,114);
+          c.globalAlpha=1;
+        }
       }
       if(q===3){
         const age=t%131;

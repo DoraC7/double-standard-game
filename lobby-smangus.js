@@ -51,12 +51,17 @@ function range(a,q){
   for(let i=0;i<32;i++)oval('#ffffee42',rand()*640,75+rand()*93,rand()*55,rand()*3);
   for(let n=0;n<5;n++){
     const line=[0,390];
-    for(let x=0;x<=640;x+=3.2){
-      const u=(q*640+x)*PI/1280;
-      const y=186+n*32+sin(6*u+n)*34+sin(15*u+2*n)*15+sin(39*u)*4+sin(92*u)*2+rand()*(n+1);
+    for(let i=0;i<=200;i++){
+      const x=i*3.2,u=(q*640+x)*PI/1280;
+      const y=186+n*32+sin((5+n)*u+n)*31+sin((13+n)*u+2*n)*15+sin(39*u+n)*4+sin(92*u)*2+sin(237*u+n)*(n+1)*.51;
       line.push(x,y);
     }
     path(grad(153+n*30,112,['#779da8','#558492','#346777','#285858','#234a40'][n],'#b9cec2'),[...line,640,line.at(-1),640,390]);
+    for(let j=0;j<200;j++){
+      const x=j*3.2,y=line[3+2*j],next=line[5+2*j];
+      const u=(q*640+x)*PI/1280,dx=9*cos(u*17+n),len=18+12*sin(u*29+n);
+      path((next-y)*sin(.58-u)>0?'#ffeca61e':'#13434218',[x,y,x+3.2,next,x+3.2+dx,next+len,x+dx,y+len]);
+    }
   }
   for(let i=0;i<48;i++){
     const x=rand()*640,y=337+rand()*30,h=rand()*37+10;

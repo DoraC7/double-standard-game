@@ -624,6 +624,21 @@ export function live(a,q,t,left,right){
     }
   }
   for(const d of drivers)if(d.y<325)draw(d);
+  if(q===2&&left<519&&right>121){
+    // Telemetry from the same wrapped positions used for the race and
+    // pass-by sound. Each row follows one car; centre mark = finish line.
+    a.box('#0c1a29',124,455,392,94,8);
+    text('#b5cadd','TRACK POSITION     /     LIVE',320,469,12);
+    for(let i=0;i<teams.length;i++){
+      const team=teams[i],car=drivers.find(d=>d.num===team.num),y=489+21*i;
+      const x=191+302*((car.x-320+lap)%lap)/lap;
+      text(team.color,team.num,156,y,14);
+      a.box('#3b5366',191,y-1,302,2);
+      for(let k=0;k<=4;k++)a.box(k===2?'#ffe3a1':'#758597',190+75.5*k,y-5,2,10);
+      oval('#0c1a29',x,y,7);oval(team.color,x,y,5);
+      if(Math.abs(x-342)<12)glow(team.color+'94',342,y,18);
+    }
+  }
   const home=drivers.find(d=>d.q===q);
   const visible=home&&right>126&&left<514;
   if(visible&&right>234&&left<406){

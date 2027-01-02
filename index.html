@@ -33,14 +33,14 @@ const lobbyLaunch = (() => {
   const preview = scenes.indexOf(new URLSearchParams(location.search).get('scene'));
   const world = preview < 0 ? chooseWorld() : preview;
   const scene = scenes[world];
-  const ring = './lobby-ring.js?v=21', taiwan = './lobby-taiwan.js?v=35';
-  const modules = world>=14 ? ['./lobby-stage.js?v=22','./lobby-'+scene+'.js?v='+({matrix:7,smangus:10,buffet:21,f1:18,mart:21,alishan:15,ktv:13}[scene])] : new Map([
-    ['coast', ['./lobby-coast.js?v=13', taiwan]],
-    ['hackathon', ['./lobby-hackathon.js?v=16', './lobby-taiwan.js?v=35']],
+  const ring = './lobby-ring.js?v=22', taiwan = './lobby-taiwan.js?v=36';
+  const modules = world>=14 ? ['./lobby-stage.js?v=22','./lobby-'+scene+'.js?v='+({matrix:8,smangus:11,buffet:22,f1:19,mart:22,alishan:16,ktv:14}[scene])] : new Map([
+    ['coast', ['./lobby-coast.js?v=14', taiwan]],
+    ['hackathon', ['./lobby-hackathon.js?v=17', './lobby-taiwan.js?v=36']],
     ['keelung', [taiwan]], ['school', [taiwan, ring]],
     ['countryside', new URLSearchParams(location.search).get('style') === 'classic'
-      ? [] : ['./lobby-paper.js?v=13']],
-    ['savanna', ['./lobby-savanna-fauna.js?v=8', './lobby-savanna.js?v=13', ring]]
+      ? [] : ['./lobby-paper.js?v=14']],
+    ['savanna', ['./lobby-savanna-fauna.js?v=8', './lobby-savanna.js?v=14', ring]]
   ]).get(scene) || [];
   for (const href of modules) {
     const link = document.createElement('link');
@@ -109,8 +109,8 @@ const lobbyLaunch = (() => {
 <script src="lobby-catalog-data.js?v=20261128" defer></script>
 <script src="lobby-catalog.js?v=2" defer></script>
 <link rel="stylesheet" href="lobby-world.css?v=25">
-<script src="lobby-world.js?v=212" defer></script>
-<script src="lobby-ambient.js?v=34" defer></script>
+<script src="lobby-world.js?v=213" defer></script>
+<script src="lobby-ambient.js?v=35" defer></script>
 </head>
 <body data-arcade-page="index" class="arcade-lobby">
 <a class="catalog-skip" href="#catalog-heading">跳到遊戲搜尋</a>
