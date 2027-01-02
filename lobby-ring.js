@@ -255,7 +255,7 @@ export function copyPanorama(c,tile,dx,dy){
 // main thread; never stretch a stale strip to cover an uncovered edge.
 export function actorStrip(scene,render){
   let worker, pending=false, latest, shown=-1, failed=false;
-  let lastRequest=-1, spare, previousCenter=0;
+  let lastRequest=-1, spare, previousCenter=0,previousTime=0,directUntil=0;
   function stop(){
     worker?.terminate();worker=null;
     latest?.image.close?.();latest=null;
@@ -282,6 +282,12 @@ export function actorStrip(scene,render){
       // Give the worker a small lead in the direction of a sweep.
       const shift=center-previousCenter;
       previousCenter=center;
+      // If even the camera takes over 50ms per refresh, waiting for a
+      // round trip can hold one pose for several frames. Draw the current
+      // pose directly during that sweep. Retry the worker after it settles.
+      if(Math.abs(shift)>.01&&time-previousTime>.05&&previousTime)directUntil=time+.5;
+      previousTime=time;
+      if(time<directUntil){shown=time;return}
       const margin=Math.min(48,(radius-half)*.55);
       const lead=scene==='school'&&Math.abs(shift)<span/2?Math.max(-margin,Math.min(margin,shift*1.5)):0;
       const x=Math.floor(center-radius+lead),y=Math.floor(top);

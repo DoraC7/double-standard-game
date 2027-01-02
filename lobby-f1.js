@@ -465,7 +465,10 @@ export function shoulder(p){
 }
 function technician(a,side,color,p){
   const {oval,path}=a,{project:P,limbs,hip,chest,head,gun,dir,forward}=p;
-  const line=(ink,w,...points)=>path(ink,points.flatMap(P),w);
+  const line=(ink,w,a,b,c)=>{
+    const [x,y]=P(a),[u,v]=P(b);
+    path(ink,c?[x,y,u,v,...P(c)]:[x,y,u,v],w);
+  };
   const stripe=(ink,w,a,b,t,u)=>line(ink,w,mix(a,b,t),mix(a,b,u));
   const order=side>0?limbs:[limbs[1],limbs[0]];
   for(const {ankle} of limbs)oval('#0a122766',...P([ankle[0],ankle[1],0]),9,3);
@@ -511,7 +514,28 @@ function technician(a,side,color,p){
   }
 }
 const signals=new Map();
+const waiting=new Map();
 function mechanics(a,side,d,left=0,right=640){
+  // During the long stand-down the fastest glove shifts under one
+  // drawing unit per second. Refresh the two rows out of phase. Keep
+  // both transitions, all service work and passing cars at full cadence.
+  if(d.age<7||d.remaining<3.5)return paintCrew(a,side,d,left,right);
+  const key=d.num+':'+side;
+  const tick=Math.floor(d.age*6+(side>0?.5:0));
+  let row=waiting.get(key);
+  const y=side<0?252:356;
+  if(!row||row.tick!==tick||row.rim!==d.rim){
+    const tile=row?.tile??document.createElement('canvas');
+    const draw=a.layer(320,150,()=>{
+      a.ctx().translate(-160,-y);
+      paintCrew(a,side,d,0,640);
+    },2,tile);
+    row={draw,tick,tile,rim:d.rim};
+    waiting.set(key,row);
+  }
+  row.draw(160,y);
+}
+function paintCrew(a,side,d,left,right){
   const {path,oval}=a;
   for(const k of [-1,1]){
     if((k<0&&left>332)||(k>0&&right<308))continue;

@@ -24,6 +24,15 @@
   controls.setAttribute('aria-label','場景視角');
   const keys=['ArrowLeft','Home','ArrowRight','ArrowUp','ArrowDown','-','+'];
   const names=['向左看','視角回正','向右看','向上看','向下看','縮小','放大'];
+  let turningButton=null;
+  // Let the last pending pointer move render first: it may already have
+  // restored full detail. A hidden tab will run this on its next paint.
+  const settleView=()=>requestAnimationFrame(()=>document.dispatchEvent(new Event('lobby-settle')));
+  function onInterrupt(stop){
+    window.addEventListener('blur',stop);
+    window.addEventListener('pagehide',stop);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  }
   keys.forEach((key,i)=>{
     const button=document.createElement('button');
     button.type='button';
@@ -43,7 +52,7 @@
         let last=start+240;
         function repeat(now){
           if(now>last){
-            held=true;
+            held=true;turningButton=button;
             const speed=Math.min(1.15,.26+(now-start-240)/750);
             move(key,speed*Math.min(60,now-last)/1000);
             last=now;
@@ -56,10 +65,14 @@
         if(!repeatFrame)return;
         cancelAnimationFrame(repeatFrame);
         repeatFrame=0;
-        if(held){targetAngle=angle;targetTilt=tilt;}
+        if(held){
+          targetAngle=angle;targetTilt=tilt;
+          if(turningButton===button){turningButton=null;settleView()}
+        }
       };
       button.addEventListener('lostpointercapture',release);
-      window.addEventListener('blur',release);
+      button.addEventListener('pointercancel',release);
+      onInterrupt(release);
     }
     button.addEventListener('click',e=>{if(!held||!e.detail)move(key);held=false;});
     controls.append(button);
@@ -94,7 +107,7 @@
   // Same damping per second on fast displays and slow software renderers.
   let viewStamp=null;
   function approach(v,end,blend){
-    return motion.matches || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*blend;
+    return motion.matches || body.classList.contains('arcade-still') || drag || Math.abs(end-v)<.005 ? end : v+(end-v)*blend;
   }
   function shiftView(now) {
     const dt=viewStamp===null?1000/60:Math.max(0,now-viewStamp);
@@ -147,7 +160,13 @@
     }
     aim(drag.start-dx*1.2/poster.clientWidth,drag.tilt+(drag.free?dy*1.2/poster.clientHeight:0));
   });
-  function endDrag(e) { if (drag?.id===e.pointerId) drag=null; }
+  function endDrag(e) {
+    if(!drag || (e?.pointerId!==undefined&&drag.id!==e.pointerId))return;
+    drag=null;
+    if(dragged)settleView();
+  }
+  onInterrupt(endDrag);
+  poster.addEventListener('lostpointercapture',endDrag);
   window.addEventListener('pointerup',endDrag);
   window.addEventListener('pointercancel',endDrag);
   poster.addEventListener('click',e=>{
@@ -613,6 +632,19 @@
     gl.uniform1i(gl.getUniformLocation(program,'uRelief'),1);
   }
 
+  // Trace every pixel through the clear part of the poster. On sustained
+  // overload group only the dim margins behind the header and game copy.
+  // Both passes share whole texel boundaries, including off-centre zooms.
+  function traceRegion(w,h,level,box,width,height){
+    const stride=level===-2?3:level===-1?2:1;
+    const margin=(a,n)=>Math.floor(Math.max(0,Math.min(1,a))*n/stride);
+    const left=margin(box.left/width,w),right=margin(1-box.right/width,w);
+    const top=margin((box.top+.14*box.height)/height,h);
+    const bottom=margin(1-(box.top+.78*box.height)/height,h);
+    const x=w-(left+right)*(stride-1),y=h-(top+bottom)*(stride-1);
+    return {x,y,stride,edges:[left,bottom,x-right,y-top]};
+  }
+
   function initialize(source, resumeAt = 0) {
     const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
     if (!gl) return;
@@ -642,6 +674,8 @@
     const size = gl.getUniformLocation(program, 'uSize');
     const pitch = gl.getUniformLocation(program, 'uPitch');
     const lens = gl.getUniformLocation(program, 'uLens');
+    const traceStep=gl.getUniformLocation(program,'uTraceStep');
+    const traceEdges=gl.getUniformLocation(program,'uTraceEdges');
     const view = gl.getUniformLocation(program, 'uView');
     const time = gl.getUniformLocation(program, 'uTime');
     const vent = world===2 && gl.getUniformLocation(program,'uVent');
@@ -722,7 +756,9 @@
       precision highp float;
       uniform sampler2D image;
       uniform vec2 pixel;
-      varying vec2 uv;
+      uniform float stepSize;
+      uniform vec4 bounds;
+      vec2 uv;
       ${glow ? `
       uniform sampler2D halo;
       uniform bool enabled;
@@ -737,6 +773,12 @@
       }` : 'vec3 finish(vec3 c){return c;}'}
       float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
       void main(){
+        // Undo the piecewise-linear spacing before sampling the colour
+        // and bloom buffers. In the centre this is an integer translation.
+        vec2 p=gl_FragCoord.xy;
+        vec2 upper=bounds.zw+bounds.xy*(stepSize-1.);
+        vec2 margin=min(p/stepSize,bounds.xy)+max(p-upper,0.)/stepSize;
+        uv=(p-(stepSize-1.)*margin)*pixel;
         vec3 center=texture2D(image,uv).rgb;
         float m=luma(center);
         float a=luma(texture2D(image,uv+pixel*vec2(-1., 1.)).rgb);
@@ -764,6 +806,8 @@
     gl.deleteShader(edgeFragment);
     const edgeLinked=gl.getProgramParameter(edgeProgram,gl.LINK_STATUS);
     const edgePixel=edgeLinked?gl.getUniformLocation(edgeProgram,'pixel'):null;
+    const resolveStep=edgeLinked?gl.getUniformLocation(edgeProgram,'stepSize'):null;
+    const resolveEdges=edgeLinked?gl.getUniformLocation(edgeProgram,'bounds'):null;
     const edgeUnit=gl.TEXTURE0+2;
     const glowEnabled=edgeLinked&&glow?gl.getUniformLocation(edgeProgram,'enabled'):null;
     let glowReady=false;
@@ -775,16 +819,20 @@
     // Keep the scene (2) and glow (6) separate from the material maps.
     let edgeReady=false;
     let renderWidth=0,renderHeight=0;
-    function resize(w,h){
-      canvas.width=w;
-      canvas.height=h;
-      gl.viewport(0,0,w,h);
-      renderWidth=w;
-      renderHeight=h;
+    let region;
+    function resize(w,h,level,width,height){
+      if(renderWidth!==w||renderHeight!==h){
+        canvas.width=w;
+        canvas.height=h;
+        renderWidth=w;
+        renderHeight=h;
+      }
+      const r=poster.getBoundingClientRect();
+      region=traceRegion(w,h,level,{left:r.left,right:r.right,top:r.top+scrollY,height:r.height},width,height);
       if(!edgeLinked||!edgeBuffer||!edgeTexture)return;
       gl.activeTexture(edgeUnit);
       gl.bindTexture(gl.TEXTURE_2D,edgeTexture);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,region.x,region.y,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
@@ -792,7 +840,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeBuffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,edgeTexture,0);
       edgeReady=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
-      glowReady=edgeReady&&glow&&glow.resize(w,h);
+      glowReady=edgeReady&&glow&&glow.resize(region.x,region.y);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.bindTexture(gl.TEXTURE_2D,null);
     }
@@ -831,7 +879,7 @@
       const wide = desktop();
       let level = wide ? tier : compactTier;
       if (ms > 180) level = -2;
-      else if (ms > 75 && level > -2) level--;
+      else if (ms > 54 && level > -2) level--;
       else if (ms > 45 && level > 0) level--;
       else if (stable >= 3 && level < (wide ? tiers.length - 1 : 0)) {
         level++;
@@ -889,27 +937,37 @@
         }
       }
     }
+    let preview=false;
     function draw() {
-      if (lost || document.hidden) return;
+      if (lost) return;
+      if (document.hidden) {region=null;return;}
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
       // A portrait height cap alone shrinks a phone's entire scene below its CSS width.
       const portrait = height > width;
       const still = !active();
-      const maxWidth = still ? 1120 : detailWorld ? 960 : 800;
-      const maxHeight = portrait ? (still ? 1100 : 900) : still ? 660 : detailWorld ? 580 : 480;
-      const limit = still ? 2560 : high ? 1920 : tiers[Math.max(0,tier)];
-      const level = still || high ? 0 : desktop() ? tier : compactTier;
+      // A paused scene still responds to a drag or long press. Keep the
+      // simulation and audio frozen; pay for the full still once on release.
+      preview=still&&!high&&Boolean(turningButton||(drag&&dragged));
+      const full=still&&!preview;
+      const maxWidth = full ? 1120 : detailWorld ? 960 : 800;
+      const maxHeight = portrait ? (full ? 1100 : 900) : full ? 660 : detailWorld ? 580 : 480;
+      const limit = full ? 2560 : high ? 1920 : tiers[Math.max(0,tier)];
+      const current = desktop() ? tier : compactTier;
+      const level = full || high ? 0 : preview ? Math.min(-1,current) : current;
       const density = level === -2 ? .55 : level === -1 ? .78 : 1;
       const scale = density * (desktop()
         ? Math.min(window.devicePixelRatio || 1, limit / width, limit * .625 / height)
         : Math.min(1, maxWidth / width, maxHeight / height));
       const w = Math.max(1, Math.round(width * scale));
       const h = Math.max(1, Math.round(height * scale));
-      if(renderWidth!==w||renderHeight!==h)resize(w,h);
+      if(!region||renderWidth!==w||renderHeight!==h)resize(w,h,level,width,height);
       gl.useProgram(program);
       gl.bindFramebuffer(gl.FRAMEBUFFER,edgeReady?edgeBuffer:null);
+      gl.viewport(0,0,edgeReady?region.x:w,edgeReady?region.y:h);
+      gl.uniform1f(traceStep,edgeReady?region.stride:1);
+      gl.uniform4fv(traceEdges,region.edges);
       // Trace a smaller field of view at the same framebuffer resolution.
       // The point inside the poster stays fixed even on an off-centre layout.
       let fx=0,fy=0;
@@ -937,13 +995,16 @@
       if(world===3||traffic)roadSound(elapsed,still);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if(edgeReady){
-        if(glowReady)glow.render(edgeTexture,w,h);
+        if(glowReady)glow.render(edgeTexture,region.x,region.y);
+        gl.viewport(0,0,w,h);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         gl.useProgram(edgeProgram);
         gl.activeTexture(edgeUnit);
         gl.bindTexture(gl.TEXTURE_2D,edgeTexture);
         if(glow)gl.uniform1i(glowEnabled,glowReady?1:0);
-        gl.uniform2f(edgePixel,1/w,1/h);
+        gl.uniform1f(resolveStep,region.stride);
+        gl.uniform4fv(resolveEdges,region.edges);
+        gl.uniform2f(edgePixel,1/region.x,1/region.y);
         gl.drawArrays(gl.TRIANGLES,0,3);
         gl.bindTexture(gl.TEXTURE_2D,null);
         if(glowReady){
@@ -1018,7 +1079,9 @@
       const next = Math.floor((now - anchor + 1) / frameInterval);
       if (next > frame) {
         tune(now);
-        elapsed += sampledAt === null ? 0 : Math.min(now - sampledAt, 50) / 1000;
+        // A 12–20 Hz display should not play traffic in slow motion.
+        // Bound long stalls below the shortest sound contact window (140ms).
+        elapsed += sampledAt === null ? 0 : Math.min(now - sampledAt, 120) / 1000;
         sampledAt = now;
         frame = next;
         draw();
@@ -1048,7 +1111,9 @@
     const listeners = new AbortController();
     const options = {signal:listeners.signal};
     const syncMotion = () => {
-      if (!lost && Boolean(request) !== active()) sync();
+      if (lost) return;
+      if (Boolean(request) !== active()) sync();
+      else if (!request && !document.hidden && !region) draw();
     };
     const observer = new MutationObserver(syncMotion);
     observer.observe(body,{attributes:true,attributeFilter:['class']});
@@ -1069,7 +1134,8 @@
     motion.addEventListener?.('change',syncMotion,options);
     document.addEventListener('visibilitychange',syncMotion,options);
     document.addEventListener('lobby-view',()=>{ if (!active()) draw(); },options);
-    window.addEventListener('resize',draw,options);
+    document.addEventListener('lobby-settle',()=>{if(preview&&!active())draw()},options);
+    window.addEventListener('resize',()=>{region=null;if(!active())draw();},options);
     window.addEventListener('pagehide', () => {cancelAnimationFrame(request);request=0;},options);
     window.addEventListener('pageshow',syncMotion,options);
     // sync draws the still frame itself; playing scenes start on the next refresh.
@@ -1078,7 +1144,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=15')
+    import('./lobby-paper.js?v=16')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -1111,19 +1177,19 @@
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=37'),flat?import('./lobby-ring.js?v=23'):null])
+    Promise.all([import('./lobby-taiwan.js?v=37'),flat?import('./lobby-ring.js?v=24'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=9'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=23')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=9'), import('./lobby-savanna.js?v=15'),import('./lobby-ring.js?v=24')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=143', scriptURL))
+  fetch(new URL('lobby-world.frag?v=144', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

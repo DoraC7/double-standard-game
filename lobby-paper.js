@@ -38,15 +38,40 @@ export function startPaper(canvas,motion,poster,row,view){
     c.strokeStyle=ink;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();
   }
   const cream='#fff0c7',ink='#273f43',brick='#bf4632',gold='#ffca54';
+  // Prepare the two paper stocks once, not nearly a million individual
+  // translucent rectangles each time a visitor opens the valley.
+  const paper=new Map();
+  function grain(w,h,d){
+    const side=200;
+    if(!paper.has(d)){
+      const tile=document.createElement('canvas'),dest=c;
+      tile.width=tile.height=side*d;
+      c=tile.getContext('2d');c.scale(d,d);
+      const saved=seed;
+      for(let i=0;i<side*side*.16;i++){
+        rect(i%2?'#fff4cb36':'#44272121',rand()*side,rand()*side,rand()*2+.3,.55);
+      }
+      seed=saved;c=dest;
+      paper.set(d,c.createPattern(tile,'repeat'));
+    }
+    // Jump over the original grain samples in the seeded generator so
+    // the clouds, hills, fields and cutouts still use the same coordinates.
+    let jump=16807n,state=BigInt(seed);
+    for(let n=3*Math.ceil(w*h*.16);n;n>>=1){
+      if(n&1)state=state*jump%2147483647n;
+      jump=jump*jump%2147483647n;
+    }
+    seed=Number(state);
+    c.setTransform(1,0,0,1,0,0);
+    c.globalCompositeOperation='source-atop';
+    rect(paper.get(d),0,0,w*d,h*d);
+  }
   function print(w,h,paint,d=2){
     const sheet=document.createElement('canvas');
     sheet.width=w*d;sheet.height=h*d;
     c=sheet.getContext('2d');c.scale(d,d);c.translate(w/2,h);
     paint();
-    c.globalCompositeOperation='source-atop';
-    for(let i=0;i<w*h*.16;i++){
-      rect(i%2?'#fff4cb36':'#44272121',(rand()-.5)*w,-rand()*h,rand()*2+.3,.55);
-    }
+    grain(w,h,d);
     return {sheet,w,h};
   }
   // One periodic valley, not two independently tilted screens. Keep the
@@ -242,7 +267,21 @@ export function startPaper(canvas,motion,poster,row,view){
     button.textContent=!started?'摺橋送信':progress>=1?'已送達 · 再玩一次':progress*finish>=delivery?'已送達 · 回程中':'送信中…';
     button.disabled=started&&progress<1;
   }
+  // The penumbra belongs to the cutout. Fold it with the paper instead
+  // of filtering each transformed tree and building every frame.
+  function shaded(card){
+    if(card.shadow)return card.shadow;
+    const {sheet,w,h}=card,d=sheet.width/w,pad=14*d;
+    const tile=document.createElement('canvas');
+    tile.width=sheet.width+pad*2;tile.height=sheet.height+pad*2;
+    const ctx=tile.getContext('2d');
+    ctx.shadowColor='#48243770';ctx.shadowOffsetX=4*d;ctx.shadowOffsetY=3*d;ctx.shadowBlur=5*d;
+    ctx.drawImage(sheet,pad,pad);
+    return card.shadow=tile;
+  }
+  let dirty=false;
   function render(){
+    dirty=false;
     c=g;
     const [yaw,tilt,zoom]=view();
     const pan=.36*sin(yaw*PI/2),viewScale=s*zoom;
@@ -267,10 +306,9 @@ export function startPaper(canvas,motion,poster,row,view){
         if(shade)oval('#442c2957',w*.06,1,w*.48*scale,5*scale*fold);
         g.scale(scale,scale);const sway=card===rice?.055*sin(t*1.8+x*.015)*(.68+.32*sin(t*.57+x*.009))*fold:0;
         g.transform(1,0,.32*(1-fold)+sway,fold,0,0);
-        if(shade){
-          g.shadowColor='#48243770';g.shadowOffsetX=4*s*fold;g.shadowOffsetY=3*s*fold;g.shadowBlur=5*s;
-        }
-        g.drawImage(sheet,-w/2,-h,w===loop?w+1:w,h);g.restore();
+        if(shade)g.drawImage(shaded(card),-w/2-14,-h-14,w+28,h+28);
+        else g.drawImage(sheet,-w/2,-h,w===loop?w+1:w,h);
+        g.restore();
       }
     }
     draw(sky,0,0,3);
@@ -440,8 +478,9 @@ export function startPaper(canvas,motion,poster,row,view){
           document.dispatchEvent(new CustomEvent('paper-contact',{detail:'post'}));
         if(progress===1)title();
       }
-      if(!canvas.outOfView)render();
+      dirty=true;
     }
+    if(dirty&&!canvas.outOfView)render();
     frame=requestAnimationFrame(tick);
   }
   let paused=still();
@@ -468,7 +507,7 @@ export function startPaper(canvas,motion,poster,row,view){
   resize();sync();
   new ResizeObserver(resize).observe(poster);
   addEventListener('resize',resize);
-  document.addEventListener('lobby-view',()=>{if(!canvas.outOfView)render()});
+  document.addEventListener('lobby-view',()=>{if(still())render();else dirty=true});
   document.addEventListener('visibilitychange',sync);
   motion.addEventListener('change',sync);
   new MutationObserver(()=>{if(paused!==still()){paused=still();sync();}})

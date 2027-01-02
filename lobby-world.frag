@@ -5,6 +5,8 @@ uniform sampler2D uPalm;
 uniform vec4 uCars[6];
 uniform vec4 uBrakes[6];
 uniform vec2 uSize;
+uniform float uTraceStep;
+uniform vec4 uTraceEdges;
 uniform vec3 uLens; // virtual viewport offset in pixels, optical zoom
 uniform float uTime;
 uniform vec2 uVent;
@@ -3671,8 +3673,10 @@ vec3 vegasStrip(vec2 uv){
 }
 
 void main(){
+  vec2 cell=gl_FragCoord.xy;
+  vec2 screen=cell+(uTraceStep-1.)*(min(cell,uTraceEdges.xy)+max(cell-uTraceEdges.zw,0.));
   if(mode(8.)){
-    vec2 vegasUV=(gl_FragCoord.xy+uLens.xy-uSize*.5)/uSize.y;
+    vec2 vegasUV=(screen+uLens.xy-uSize*.5)/uSize.y;
     // In portrait the poster caption sits near mid-screen. Shift the lens
     // instead of pitching the camera so the hotel verticals stay upright.
     if(uSize.x<uSize.y){
@@ -3687,7 +3691,7 @@ void main(){
 
   if(mode(7.)){prepareEarthWork();prepareWorkMachine();prepareWorkTruck();}
   // Keep a useful horizontal field of view on narrow portrait screens.
-  vec2 uv=(gl_FragCoord.xy+uLens.xy-uSize*.5)/uSize.y;
+  vec2 uv=(screen+uLens.xy-uSize*.5)/uSize.y;
   float aspect=uSize.x/uSize.y;
 
   if(mode(1.)){
@@ -3831,7 +3835,12 @@ void main(){
   // holes in the skyline. Hits and rays outside the scene still exit early.
   if(mode(5.))forestRayXZ=ray.xz;
   if(mode(4.))ruralRayX=ray.x;
+  // Only bound the near geometry. The relief, clouds, birds, eruption
+  // and light shafts are resolved independently after the march.
+  float ceiling=mode(0.)?10.:mode(2.)?22.:mode(3.)?39.:mode(4.)?11.:
+                mode(5.)?17.:5.4;
   for(int i=0;i<168;i++){
+    if(ray.y>=0. && origin.y+ray.y*depth>=ceiling)break;
     if(!mode(3.)&&i>=(mode(5.)?168:mode(4.)?132:104))break;
     if(mode(0.)&&i>=70)break;
     if(mode(6.)&&depth>=alpineFar)break;
@@ -3974,7 +3983,14 @@ void main(){
       vec3 center=id>8.5?lunarCenter(t):vec3(0.,0.,-31.);
       n=normalize(p-center);
     }else{
-      n=normalize(vec3(scene(p+e.xyy).x-scene(p-e.xyy).x,scene(p+e.yxy).x-scene(p-e.yxy).x,scene(p+e.yyx).x-scene(p-e.yyx).x));
+      // Keep the six central differences, but do not inline the entire
+      // scene six times when compiling a material's surface normal.
+      vec3 gradient=vec3(0.);
+      for(int axis=0;axis<3;axis++){
+        vec3 offset=axis==0?e.xyy:axis==1?e.yxy:e.yyx;
+        gradient=vec3(gradient.yz,scene(p+offset).x-scene(p-offset).x);
+      }
+      n=normalize(gradient);
     }
     vec3 sun=normalize(mode(1.)?vec3(-.77,.42,.36):mode(3.)?vec3(-.63,.32,-.70):vec3(-.45,.62,-.64));
     float diffuse=max(0.,dot(n,sun));
@@ -4025,6 +4041,7 @@ void main(){
       for(int j=0;j<4;j++){
         float d=.24+float(j)*.54;
         shade=min(shade,clamp(scene(p+n*.09+sun*d).x*6./d,.22,1.));
+        if(shade<=.22)break;
       }
     }
     float glint=pow(max(0.,dot(reflect(-sun,shadingNormal),-ray)),28.);

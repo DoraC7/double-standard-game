@@ -367,10 +367,14 @@ export function startStage(canvas,motion,poster,camera,scene){
     },flip);
   }
   // Small transparent foreground layers can occlude moving actors.
-  function layer(w,h,paint,resolution=d){
-    const dest=c,tile=document.createElement('canvas');
-    tile.width=w*resolution;tile.height=h*resolution;
-    c=tile.getContext('2d');c.scale(resolution,resolution);paint();c=dest;
+  function layer(w,h,paint,resolution=d,tile=document.createElement('canvas')){
+    const dest=c;
+    if(tile.width!==w*resolution)tile.width=w*resolution;
+    if(tile.height!==h*resolution)tile.height=h*resolution;
+    c=tile.getContext('2d');
+    c.save();c.scale(resolution,resolution);
+    c.clearRect(0,0,w,h);paint();
+    c.restore();c=dest;
     return (x,y)=>c.drawImage(tile,x,y,w,h);
   }
   // Each 90° sector shares a tangent with the next. The near edge
