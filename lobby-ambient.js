@@ -722,6 +722,16 @@
             send(wave(62),t+.24,1.72,.19,.08,34);
             send(wave(1440),t+.26,.72,.047,.012,383,local(0));
             break;
+          case 'metro': {
+            send(band(245,.72),t,3.48,.17,.86,153,source,true);
+            send(band(1350,1.3),t,3.42,.063,.97,720,source,true);
+            // Axles cross the same joint at the centre of the window.
+            for(let i=0;i<4;i++)for(const axle of [-59,59]){
+              const dt=(445+181*i-axle)/398;
+              send(band(392,1.2),t+dt,.13,.084,.005,180,{angle:Math.PI/2});
+            }
+            break;
+          }
           case 'probe':
             send(wave(178,'triangle'),t,2.88,.08,.74,92,sweep(-.89),true);
             send(band(710,2),t,2.8,.16,.86,235,sweep(-.89),true);

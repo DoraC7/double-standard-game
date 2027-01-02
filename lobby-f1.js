@@ -393,91 +393,118 @@ export function exchange(u,k,side){
   const lag=stagger(k,side);
   return {off:clamp((u-1.12-lag)/.45),on:clamp((u-1.59-lag)/.47)};
 }
+// Work in hub-local coordinates: x along the car, y out from the axle,
+// z above the floor. Mirror the complete rig, not individual screen offsets.
+const add=(p,v,s=1)=>p.map((x,i)=>x+s*v[i]);
+const mix=(p,q,t)=>add(p,add(q,p,-1),t);
+const unit=v=>v.map(x=>x/Math.hypot(...v));
+function joint(a,b,upper,lower,pole){
+  const v=add(b,a,-1),d=Math.hypot(...v),axis=unit(v);
+  const along=(d*d+upper*upper-lower*lower)/(2*d);
+  const dot=axis.reduce((n,x,i)=>n+x*pole[i],0);
+  const bend=unit(add(pole,axis,-dot));
+  return add(add(a,axis,along),bend,Math.sqrt(Math.max(0,upper**2-along**2)));
+}
 export function crewPose(d,k,side){
   const {u,lift,bay}=d,{off,on}=exchange(u,k,side);
-  const {x,y,oldX,oldY,newX,newY}=tyrePose(k,side,off,on,bay);
-  const hx=320+x,hy=pit+y;
-  const lag=stagger(k,side);
-  const at=u-lag;
-  const gun=ease((at-.72)/.24)-ease((at-1.02)/.18)
-    +ease((at-1.97)/.18)-ease((at-2.27)/.25);
-  // Feet are in bay coordinates. The gun retreats straight out of
-  // the transfer corridor, never carrying its operator along with it.
-  const hub=hy-6*lift;
-  const rest=hy+side*31;
-  const tipY=rest+(hub-rest)*gun;
-  const people=[{x:hx,y:hy+side*(side>0?61:54),wx:hx,wy:tipY+side*(side>0?32:26),
-    spread:4,grip:1,gun:true,lean:gun}];
+  const hx=320+k*half,ground=pit+side*H*track,hy=ground-radius*V;
+  const at=u-stagger(k,side);
+  function worker(dir,hip,angle,tilt,grip,lean){
+    const gun=!dir,cos=Math.cos(angle),sin=Math.sin(angle);
+    const project=([x,y,z])=>[hx+(dir||1)*x,ground+side*H*y-V*z];
+    const across=gun?[1,0,0]:[sin,cos,0],forward=[-cos,sin,0];
+    const spine=add([0,0,Math.cos(tilt)],forward,Math.sin(tilt));
+    const chest=add(hip,spine,22);
+    const head=add(chest,add([0,0,Math.cos(.67*tilt)],forward,Math.sin(.67*tilt)),9);
+    const limbs=[-1,1].map(s=>{
+      const socket=add(hip,gun?[1,0,0]:[0,1,0],s*5);
+      const ankle=gun?[s*11,76+s*14,3]:[46+s*11,23+s*9,3];
+      const knee=joint(socket,ankle,18,17,gun?[s*.46,-1,-.55]:s>0?[0,1,0]:[-1,-.6,0]);
+      const shoulder=add(chest,across,8*s);
+      const hand=add(grip,gun?[1,0,0]:[0,1,0],s*(gun?4:6));
+      const elbow=joint(shoulder,hand,13,13.5,add([0,0,-1],across,s*.85));
+      return {socket,knee,ankle,shoulder,elbow,hand};
+    });
+    const [x,y]=project(gun?[0,75,0]:[46,23,0]),[wx,wy]=project(grip);
+    return {x,y,wx,wy,gun,lean,hip,chest,head,limbs,project,dir,forward};
+  }
+  const gun=ease((at-.763)/.227)-ease((at-1.02)/.24)
+    +ease((at-1.91)/.24)-ease((at-2.27)/.27);
+  const tip=mix([0,49,29],[0,0,radius+6*lift/V],gun);
+  const people=[worker(0,[0,75-8*gun,24-5*gun],-Math.PI/2,.39+.59*gun,
+    add(tip,[0,33,0]),gun)];
   for(const remove of [true,false]){
     const dir=(remove?1:-1)*k*bay;
-    const baseX=hx+dir*32,baseY=hy+side*(side>0?45:38);
-    const active=remove?ease((at-.76)/.34)-ease((at-1.61)/.24):
-      ease((at-1.22)/.32)-ease((at-2.08)/.45);
-    const tx=320+(remove?oldX:newX);
-    const onAxle=remove?off<1:on>0;
-    const ty=onAxle?pit+(remove?oldY:newY)-6*lift:hy+side*22;
-    const wx=baseX+active*(tx-baseX);
-    const wy=baseY+active*(ty+side*8-baseY);
-    people.push({x:baseX,y:baseY,wx,wy,spread:9,grip:active,lean:active});
+    const active=remove?ease((at-.5)/.58)-ease((at-1.63)/.42):
+      ease((at-1.08)/.45)-ease((at-2.09)/.48);
+    const f=remove?off:1-on;
+    const sweep=ease((f-.2)/.8),out=ease(f/.78);
+    const tyre=[32*sweep,22*out/H,radius+6*lift*(1-sweep)/V];
+    const grip=mix([30,19,33],add(tyre,[10,0,10]),active);
+    const hip=mix([48,23,33],[39+13*sweep,23,23+2*sweep],active);
+    const angle=-.24+active*(-.17+1.05*out);
+    people.push(worker(dir,hip,angle,.32+active*(.8-.29*sweep),grip,active));
   }
+  const tipY=gun===1?hy-6*lift:people[0].project(tip)[1];
   return {hx,hy,tipY,people,off,on};
 }
-function technician(a,side,color,p){
-  const {oval,path,box}=a;
-  const {x,y,wx,wy,spread,gun,grip}=p;
-  const {cx,cy}=shoulder(p,side);
-  const foot=y+12;
-  const hipX=x+.36*(cx-x),hipY=foot-10-.19*(y-cy);
-  oval('#0c11296e',x,foot-2,17,5);
-  for(const sign of [-1,1]){
-    const knee=x+sign*12+(cx-x)*.32;
-    path('#161d2e',[hipX+sign*6,hipY,knee,foot-8,x+sign*10,foot-2],8);
-    path(color,[hipX+sign*5,hipY,knee,foot-8],6);
-    oval('#090f1b',x+sign*10,foot,5,3);
-  }
-  path('#161f31',[hipX-9,hipY+2,cx-11,cy+1,cx+11,cy+1,hipX+9,hipY+2]);
-  path(color,[hipX-8,hipY,cx-11,cy-4,cx+11,cy-4,hipX+8,hipY]);
-  path('#f4e4c6',[hipX-7,hipY,hipX+7,hipY],1.7);
-  box(color,cx-12,cy-6,24,13,5);
-  for(const sign of [-1,1]){
-    const gx=wx+sign*spread,gy=wy;
-    const sx=cx+sign*9;
-    // Bend toward the outside of the elbow; use the remaining arm
-    // length in depth when the hands are close to the shoulders.
-    const dx=gx-sx,dy=gy-cy;
-    const bend=Math.sqrt(Math.max(0,1-(dx*dx+dy*dy)/729));
-    const ex=(sx+gx)/2+sign*6*bend,ey=(cy+gy)/2+side*4*bend;
-    const limb=[sx,cy,ex,ey,gx,gy];
-    path('#141f31',limb,8);path(color,limb,6);
-    path('#f7f7ef',[gx+.28*(ex-gx),gy+.28*(ey-gy),gx+.42*(ex-gx),gy+.42*(ey-gy)],6);
-    oval('#101524',gx,gy,4,3.6);
-  }
-  const head=cy-6-side*2*grip;
-  oval('#11192c',cx,head,10,10);
-  oval('#36425a',cx,head-1,8.8,8.7);
-  box(gun?'#ffbf55':color,cx-2,head-10,4,17,2);
-  const visor=head-side*4;
-  if(side>0){
-    path('#72859e',[cx-6,head-4,cx,head-6,cx+6,head-4],1.6);
-    box('#121d30',cx-6,head+3,12,3,1);
-    return;
-  }
-  box('#08111e',cx-8,visor-3,16,6,2);
-  path('#71a9c9',[cx-6,visor-1,cx+4,visor-1],1.5);
+export function shoulder(p){
+  const [cx,cy]=p.project(p.chest);
+  return {cx,cy};
 }
-export function shoulder(p,side){
-  // The gun operator leans from the hips. Carriers turn in toward
-  // their own wheel and recover over the same pair of planted boots.
-  const dx=p.wx-p.x,dy=p.wy-p.y;
-  if(p.gun)return {cx:p.x,cy:p.y-side*11*p.lean-3};
-  return {cx:p.x+.5*dx,cy:p.y+.52*dy-3};
+function technician(a,side,color,p){
+  const {oval,path}=a,{project:P,limbs,hip,chest,head,gun,dir,forward}=p;
+  const line=(ink,w,...points)=>path(ink,points.flatMap(P),w);
+  const stripe=(ink,w,a,b,t,u)=>line(ink,w,mix(a,b,t),mix(a,b,u));
+  const order=side>0?limbs:[limbs[1],limbs[0]];
+  for(const {ankle} of limbs)oval('#0a122766',...P([ankle[0],ankle[1],0]),9,3);
+  for(const {socket,knee,ankle} of order){
+    const toe=add(ankle,gun?[0,-5,-1]:[-5,0,-1]);
+    line('#101626',8.8,socket,knee,ankle);
+    line('#363f54',7,knee,ankle);
+    line(color,7.5,socket,knee);
+    oval('#1b2333',...P(knee),4.5,4);
+    stripe(color,6.8,knee,ankle,.34,.66);
+    line('#090f1b',6,ankle,toe);
+    stripe('#788498',1.6,ankle,toe,.38,.57);
+  }
+  const arm=({shoulder,elbow,hand})=>{
+    line('#111929',7.5,shoulder,elbow,hand);
+    line(color,5.8,shoulder,elbow,hand);
+    stripe('#fff2df',5.9,elbow,hand,.5,.64);
+    line('#141d2c',6.4,mix(elbow,hand,.79),hand);
+    oval('#354056',...P(hand),2.8,2.5);
+  };
+  if(!gun||side>0)arm(order[0]);
+  if(gun&&side>0)arm(order[1]);
+  const belt=mix(hip,chest,.22);
+  line('#151d30',16,hip,chest);
+  line(color,14,belt,chest);
+  line(color,8,limbs[0].shoulder,limbs[1].shoulder);
+  const [bx,by]=P(belt),[cx,cy]=P(chest),angle=Math.atan2(cy-by,cx-bx);
+  const dxB=6*Math.sin(angle),dyB=6*Math.cos(angle);
+  path('#fff0dc',[bx-dxB,by+dyB,bx+dxB,by-dyB],1.8);
+  line('#0b1a313d',6,belt,chest);
+  oval('#fff6ee',...P(mix(hip,chest,.68)),2.8,1.3);
+  if(gun&&side<0)arm(order[0]);
+  if(!gun||side<0)arm(order[1]);
+  const [x,y]=P(head);
+  oval('#0d1422',x,y,7.4,7.6);
+  oval('#344158',x,y-1,6.5,6.4);
+  const dx=(dir||1)*forward[0],dy=side*forward[1];
+  path(gun?'#ffc24a':color,[x-4*dx,y-5-dy*2,x,y-6,x+5*dx,y-3+dy*3],2.6);
+  if(dy>-.8){
+    const vx=x+dx*3,vy=y+dy*3;
+    oval('#071322',vx,vy,4+2*dy,3);
+    path('#89c5e2',[vx-2,vy-1,vx+2,vy-1.5],1.2);
+  }
 }
 const waiting=new Map(),signals=new Map();
 function mechanics(a,side,d,left,right){
-  if(d.u>.71&&d.u<2.8)return paintCrew(a,side,d,left,right);
-  const y=side<0?290:405,key=d.num+side+d.rim+(d.u<.8?':ready':':away');
+  if(d.u>.49&&d.u<2.8)return paintCrew(a,side,d,left,right);
+  const y=side<0?260:360,key=d.num+side+d.rim+(d.u<.8?':ready':':away');
   if(!waiting.has(key)){
-    waiting.set(key,a.layer(300,132,()=>{
+    waiting.set(key,a.layer(300,155,()=>{
       a.ctx().translate(-170,-y);
       paintCrew(a,side,d);
     }));
@@ -494,13 +521,21 @@ function paintCrew(a,side,d,left=0,right=640){
       oval('#101c3066',x,y+12,15,4);
       wheel(a,x,y,0,dir,widthFor(k),rim);
     };
-    if(!on)rack(-k*d.bay,d.fresh);
-    if(off===1)rack(k*d.bay,d.rim);
+    const racks=()=>{
+      if(!on)rack(-k*d.bay,d.fresh);
+      if(off===1)rack(k*d.bay,d.rim);
+    };
+    if(side<0)racks();
     const gun=people[0];
     path('#121a2e',[hx,gun.wy,hx,tipY],6);
     path('#9baec2',[hx,gun.wy,hx,tipY],3);
     oval('#152031',hx,tipY,4);
-    for(const p of people)technician(a,side,d.color,p);
+    if(side<0)technician(a,side,d.color,gun);
+    for(const p of people.slice(1))technician(a,side,d.color,p);
+    if(side>0){
+      racks();
+      technician(a,side,d.color,gun);
+    }
   }
 }
 // Insert whole flying laps on the constant-speed straight. Retain the

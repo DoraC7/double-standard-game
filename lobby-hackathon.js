@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=34';
+import {marketSphere} from './lobby-taiwan.js?v=35';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -270,9 +270,16 @@ export function startHackathon(canvas,motion,camera){
     const lean=.82*sin(phase*.6)-3*rest+2*stress-(response===1?1.7*relief:0);
     const typing=(1-rest)*(1-cheer);
     const beat=typing*sin(phase*6)*rise(1.5*sin(phase*.87)+.85);
-    stamp('body'+id,-29,-42,46,74,()=>{
+    stamp('body'+id,-29,-42,73,98,()=>{
       // Chair shell and hoodie.
-      box(-11,3,5,26,ink);box(-22,27,32,3,ink);
+      box(-11,3,5,47,ink);box(-22,49,32,4,ink);
+      // The desk fascia conceals the thighs, not the shins or shoes.
+      for(const k of [-1,1]){
+        const knee=22+k*4,ankle=knee-3+k*3;
+        line(k<0?'#151932':'#2c3255',10,-6,9,knee,15,ankle,47);
+        line('#11152a',7,ankle,49,ankle+9,49);
+        line('#8191ad',1.4,ankle-2,52,ankle+11,52);
+      }
       poly(ink,-27,-28,-9,-29,1,12,-20,14);
       line(color,1,-25,-24,-19,9,-10,11);
     });
@@ -333,7 +340,7 @@ export function startHackathon(canvas,motion,camera){
     // Two arms type out of phase; one hand occasionally leaves the keys.
     for(let j=0;j<2;j++){
       const raised=j&&response===1?stress:0;
-      const hx=26+4*j+1.45*sin(phase*3+j*2)*typing-12*rest;
+      const hx=26+2*j+1.45*sin(phase*3+j*2)*typing-12*rest;
       const hy=-4-j*point*19+beat*(j?1.8:-1.8)*(1-point)-rest*2;
       const wx=hx+(13+lean-hx)*raised+((j?21:10)-hx)*cheer;
       const wy=hy+(-45-hy)*raised+((j?-46:-8)-hy)*cheer;

@@ -197,7 +197,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const step=skip?0:sin(pace);
     const lift=Math.max(0,sin(pace));
     const jump=market?(action==='vendor'?0:1.1*(1-cos(2*pace))):skip?lift*jumpHeight-load:
-      run?.35-1.95*cos(2*pace-2.26):.65-.85*cos(2*pace-.5);
+      run?-1.2-1.55*cos(2*pace-2.26):.65-.85*cos(2*pace-.5);
     const skin=complexions[i%4],hair=['#432c26','#201c29','#543233','#292233','#211522'][(i*3+Math.floor(i/4))%5];
     const cloth=child&&i%2===0?'#fff8db':shirts[i%7];
     c.save();c.translate(x,y);c.scale(dir*k,k);
@@ -233,7 +233,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
           // The sole stays down through stance. Solve the trouser leg from
           // the moving hip and ankle; the heel clears before the toes.
           const hip=s*1.35,dx=foot-hip,dy=fy-3-waist;
-          const bend=Math.sqrt(Math.max(0,15.4**2/(dx*dx+dy*dy)-.25));
+          const bend=Math.sqrt(Math.max(0,15.6**2/(dx*dx+dy*dy)-.25));
           const kx=hip+dx*.5+dy*bend,ky=waist+dy*.5-dx*bend;
           const trouser=s<0?'#201c31':i%2?'#323047':'#33364d';
           path(trouser,5.2,hip,waist,kx,ky,foot,fy-3);
@@ -258,7 +258,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       if(child&&(run||action==='walk')){
         // Solve two equal leg segments from planted ankle to hip.
         const hip=s*1.8,dx=foot-hip,dy=fy-3-waist;
-        const bend=Math.sqrt(Math.max(0,156.25/(dx*dx+dy*dy)-.25));
+        const bend=Math.sqrt(Math.max(0,(run?13:12.5)**2/(dx*dx+dy*dy)-.25));
         const kx=hip+dx*.5+dy*bend,ky=waist+dy*.5-dx*bend;
         path('#61342daa',5.6,hip,waist,kx,ky,foot,fy-3);
         path(skin,5.1,hip,waist,kx,ky);

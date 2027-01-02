@@ -186,21 +186,30 @@ export function startStage(canvas,motion,poster,camera,scene){
       const applause=lift*lift*(3-2*lift);
       const pulse=.5+.5*Math.cos(4*Math.PI*t);
       if(pose.walk!==undefined){
-        // One stride per 56 local units; a planted shoe stays still.
-        oval('#110f245e',0,pose.bob||0,32,5);
+        const ground=pose.bob||0;
+        oval('#110f245e',0,ground,32,5);
         for(const k of [-1,1]){
-          const phase=(pose.walk/56+(k<0?.5:0)+.25)%1;
-          const ground=pose.bob||0;
-          const flight=pose.pace*Math.max(0,Math.sin(2*Math.PI*(phase-.5)));
-          const foot=k*10+pose.direction*(phase<.5?14-56*phase:14*Math.cos(2*Math.PI*(phase-1)));
-          path('#242337',[k*8,-62,foot*.52+flight*8,-31-flight*5,foot,ground-5-8*flight],14);
-          path('#fff0dd',[foot-5,ground-4-8*flight,foot+7,ground-4-8*flight],7);
+          const {x,y}=pose.foot(k),ankle=ground+y-5;
+          const dx=x-k*8,dy=ankle+62;
+          // Project the knee towards the facing direction as the guest
+          // turns from the counter. Keep the ankle on the aisle surface.
+          const bend=Math.sqrt(Math.max(0,33**2/(dx*dx+dy*dy)-.25));
+          const facing=1-2*pose.turn;
+          const knee=(x+k*8)/2+dy*bend*facing;
+          path('#242337',[k*8,-62,knee,(ankle-62)/2-dx*bend*facing,x,ankle],14);
+          path('#fff0dd',[x-6+facing,ankle+1,x+6+facing,ankle+1],7);
         }
       }else costume((sit?'seated':'standing')+id,72,82,-36,-74,()=>{
         oval('#110f245e',0,0,32,5);
         for(const k of [-1,1]){
           const foot=sit?k*(id%2?13:18)+7: k*(id%2?10:13)+3;
-          path('#242337',[k*9,-64+h,foot,-32,foot,-5],15);
+          if(sit){
+            const knee=foot+5;
+            path('#18192c',[k*8,-39,knee,-34],17);
+            path('#303049',[k*8,-42,knee,-37],11);
+            path('#242337',[knee,-34,foot,-5],14);
+            path('#525169',[knee-3,-37,knee+2,-36],2);
+          }else path('#242337',[k*9,-64,foot,-32,foot,-5],15);
           path('#fff0dd',[foot-4,-4,foot+8,-4],7);
         }
         for(const side of [-1,1]){

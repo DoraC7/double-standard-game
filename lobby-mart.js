@@ -144,6 +144,18 @@ export function counterWalk(origin,progress){
   const depth=smooth((x-557)/165);
   return {x,floor:422-75*depth,size:1-.22*depth};
 }
+// Plant each shoe in aisle coordinates. Walk the same path backwards
+// on approach; scaling the body must not drag the planted shoe uphill.
+export function counterFoot(walk,stride,k){
+  const distance=stride+Math.max(0,walk.x-545);
+  const phase=(distance/56+(k<0?.5:0)+.25)%1;
+  const swing=Math.max(0,2*phase-1);
+  const mark=walk.x-stride+distance+14-56*phase+56*smooth(swing);
+  const station=mark-.5*Math.max(0,mark-545);
+  const step=counterWalk(station,0);
+  return {x:(walk.x-station+k*9*step.size)/walk.size,
+    y:(step.floor-walk.floor)/walk.size-8*Math.sin(Math.PI*swing)**2};
+}
 function onRoute(a,walk,paint){
   const c=a.ctx();
   c.save();
@@ -217,7 +229,7 @@ function coffee(a,t,{u,id,hurry}){
   // The customer's near hand meets the opposite side of the sleeve.
   onRoute(a,walk,()=>{
     person(guest,422-bob,1,shirt,id,t,{free:1,look:.91-.32*sip,yaw:.88,lean:0,down:1.52*(arrive-lift)+.56*sip,nod:hurry?.52*nod(7.42,.44):0,
-      walk:stride,bob,pace:smooth(stride/14)*smooth((307-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
+      walk:stride+Math.max(0,walk.x-545),foot:k=>counterFoot(walk,stride,k),bob,pace:smooth(stride/14)*smooth((307-stride)/14),direction:-1,turn,squint:.72*sip+.95*Math.sin(Math.PI*turn)},true);
     forward(gx,gy+.63*Math.sin(t*1.32+.3*Math.sin(t*.57)),handX,handY,23,shirt,skin,1.5);
     if(accept<1)at(handX,handY,1,()=>{
       c.rotate(1.32*accept);
@@ -507,7 +519,7 @@ function oden(a,t){
   fingers(wx,wy,.3,skins[0]);
   const hx=mix(x-23,bx+12*(1-2*turn),accept),hy=mix(364-bob,by,accept);
   onRoute(a,walk,()=>{
-    person(x,422-bob,1,shirt,id,t,{walk:stride,pace:smooth(stride/13)*smooth((297-stride)/13),direction:-1,turn,bob,look:.92,down:1.5*(arrive-lift),free:1,lean:0,
+    person(x,422-bob,1,shirt,id,t,{walk:stride+Math.max(0,walk.x-545),foot:k=>counterFoot(walk,stride,k),pace:smooth(stride/13)*smooth((297-stride)/13),direction:-1,turn,bob,look:.92,down:1.5*(arrive-lift),free:1,lean:0,
       nod:sin(PI*step(3.22,.72))+.75*sin(PI*step(9.1,.58))},true);
     forward(x-16+32*turn,322-bob,hx,hy,23,shirt,skin);
   });
@@ -569,7 +581,7 @@ export function live(a,q,t,left=0,right=640){
     const restX=motion?lean+shoulder+side*7+15*swing:0;
     const loadedX=side*23+4*swing+12*(1-side*side);
     const handX=mix(rx+scale*mix(restX,loadedX,lower),465,reach*(1-lower))+2*sin(PI*reach);
-    const handY=mix(ry+scale*(-57+bob-4*swing*swing-5*sin(PI*turn)),331,reach*(1-lower))-5*sin(PI*reach);
+    const handY=mix(ry+scale*(-57+bob-4*lower-4*swing*swing-5*sin(PI*turn)),331,reach*(1-lower))-5*sin(PI*reach);
     const present=510-31*offer-14*sin(PI*load);
     const bx=u<6.2?present-7:handX+7*scale/1.06;
     const by=u<6.2?324+29*(1-load)+7*offer-13*sin(PI*offer):handY;
@@ -702,7 +714,7 @@ export function live(a,q,t,left=0,right=640){
     }
     if(!v.rider){
       const check=ease((scan+1)/.68)-ease((scan-.34)/.62);
-      const hx=510-23*check,hy=353-26*check;
+      const hx=510-23*check,hy=347-20*check;
       if(Math.abs(scan)<.13)path('#ff3838',[hx-6,hy,475,336],1.5);
       a.forward(514,304,hx,hy,23,'#1c9182','#f9bc93');
       box('#30465b',hx-6,hy-7,13,13,3);

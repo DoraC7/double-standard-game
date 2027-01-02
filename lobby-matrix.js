@@ -5,8 +5,21 @@ const pulses=[3,16,23,45,67,80,101,115];
 export const cues=[...[.18,2.54,10,16,18.3,31,43,47,54,60,75,89].map(at=>[97,at,'data']),
   ...pulses.map(at=>[131,at,'rift',2240]),
   ...probes.flatMap(at=>[[173,at+1.18,'probe',320],[173,at+4,'rift',320]]),
-  ...trains.map(at=>[179,at+1,'probe',960])];
+  ...trains.map(at=>[179,at+1,'metro',960])];
 const {cos,sin,PI}=Math, tau=PI*2;
+// The four cars occupy x=-31..691 on the strip. Pan the midpoint
+// of the visible section instead of sending a drone across the window.
+const trainX=age=>(age-1)*398-725;
+export function source(name,t){
+  if(name!=='metro')return;
+  const age=t%179-trains.findLast(at=>t%179>=at);
+  const angleAt=dt=>{
+    const x=trainX(age+dt);
+    const clip=v=>Math.max(0,Math.min(640,v));
+    return (320+(clip(x-31)+clip(x+691))/2)*PI/1280;
+  };
+  return {angle:angleAt(0),angleAt};
+}
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 let dial,carriages,halo;
 const pane=[], streams=[[],[]];
@@ -282,7 +295,7 @@ export function live(a,q,t,left,right){
     }
     c.globalAlpha=1;
     if(!near){
-      if(q===1&&train<5.56)carriages((train-1)*398-725,213);
+      if(q===1&&train<5.56)carriages(trainX(train),213);
       pane[q](0,0);
       if(!q&&left<500&&right>140)gate(a,t,power);
       if(q===2&&left<600&&right>40){
