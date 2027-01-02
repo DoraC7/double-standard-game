@@ -421,7 +421,7 @@ vec3 fishSpace(vec3 p,float school){
   float pace=.53+school*.042;
   float beat=uTime*(4.4+school*.36)+school*1.72;
   // A short surge follows each stroke; the phase stays monotonic.
-  float phase=uTime*pace+school*.96+.042*sin(beat-.72);
+  float phase=uTime*pace+.28*sin(uTime*.31+school*2.)+school*.96+.042*sin(beat-.72);
   float span=mix(1.78,2.34,lead);
   float arc=mix(.61,.68,lead)*side;
   float lane=mix(side*(2.25+school*.63),-1.,lead);
@@ -1337,7 +1337,7 @@ vec3 shopMaterials(vec3 p,vec3 n,float id,float pixel){
   }
   return facade;
 }
-vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
+vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id,float route){
   if(id==19.){
     vec2 wheel=vec2(q.z-sign(q.z)*1.81,q.y-.28);
     float radial=length(wheel);
@@ -1350,7 +1350,7 @@ vec3 busPaint(vec3 q,vec3 n,vec3 ray,float id){
   float front=smoothstep(.66,.92,abs(n.z)), ahead=step(0.,q.z);
   float strip=smoothstep(.52,.60,q.y)*(1.-smoothstep(.74,.80,q.y));
   vec3 paint=mix(vec3(.33,.45,.49),vec3(.80,.80,.65),smoothstep(.63,.94,q.y));
-  paint=mix(paint,vec3(.27,.47,.39),strip);
+  paint=mix(paint,mix(vec3(.27,.47,.39),vec3(.71,.28,.14),fract(route*.618)),strip);
   float panes=smoothstep(1.16,1.23,q.y)*(1.-smoothstep(1.72,1.83,q.y));
   panes*=1.-mix(seamLine(q.z*1.17,.059,.063),seamLine(q.x,.042,.035),front);
   vec3 glass=mix(vec3(.080,.127,.136),vec3(.29,.44,.49),smoothstep(-.35,.42,reflect(ray,n).y));
@@ -3822,7 +3822,7 @@ void main(){
         mat=ruralCarPaint(local,id,vec3(n.x,localNormal),vec3(ray.x,localRay),pixel,vehicleIndex);
       }
     }
-    else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id);
+    else if(mode(3.)&&(id==18.||id==19.))mat=busPaint(busAxes(p),n,ray,id,floor((p.z-uTime*2.5+29.)/32.));
     else if(mode(3.)&&(id==16.||id==17.))mat=shopMaterials(p,n,id,pixel);
     else if(mode(3.)&&id==2.)mat=cityFacade(p,n,ray,depth);
     else if(mode(3.)&&id==11.){

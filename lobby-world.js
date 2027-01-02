@@ -567,7 +567,9 @@
     // X, Z, and landing time. Keep all splash rings clear of the bund.
     const leap = workPass && gl.getUniformLocation(program, 'uLeap');
     const landings = [[9.7,-14.6,2.8],[14.5,-19,8.9],[11.8,-28,16.2],
-      [10.6,-17.6,20.4],[16,-25,29.8],[9.3,-15.2,36.1]];
+      [10.6,-17.6,20.4],[16,-25,29.8],[9.3,-15.2,36.1],
+      [14.5,-19,55.6],[10.6,-17.6,60.3],[9.7,-14.6,82.1],[16,-25,94.3],
+      [11.8,-28,117.2],[9.3,-15.2,126.8],[10.6,-17.6,132.9],[14.5,-19,162.2]];
     let lastPondTime = resumeAt;
     // Position each short impact in the unturned worksite camera frame.
     function pondAngle(x,z,t) {
@@ -575,7 +577,8 @@
       return Math.atan2(x-eye,6.2-z)-Math.atan2(3.90-eye,6.2+15);
     }
     function drawLeap(t, still) {
-      const clock = t % 43;
+      // Follow the same landing in the shader and the splash listener.
+      const clock = t % 181;
       const [x,z,at] = landings.find(point => clock < point[2]+2.5) || landings[landings.length-1];
       const age = clock-at;
       gl.uniform4f(leap, x, z, age, x < 12 ? 1 : -1);
@@ -969,7 +972,7 @@
 
   if (paper) {
     document.addEventListener('paper-fold',()=>move('Home'));
-    import('./lobby-paper.js?v=11')
+    import('./lobby-paper.js?v=12')
       .then(({startPaper}) => startPaper(canvas,motion,poster,row,()=>[bearing(),tilt,zoom]))
       .catch(error => console.warn('Paper valley:',error.message));
     return;
@@ -985,7 +988,7 @@
     return;
   }
   if (world === 13) {
-    Promise.all([import('./lobby-coast.js?v=11'), import('./lobby-taiwan.js?v=33')])
+    Promise.all([import('./lobby-coast.js?v=12'), import('./lobby-taiwan.js?v=34')])
     .then(async ([{startCoast},{marketSphere}])=>{
       const art = await lobbyLaunch.coast;
       spherical=startCoast(canvas,motion,()=>[bearing(),tilt,zoom],marketSphere,art);
@@ -995,26 +998,26 @@
     return;
   }
   if (world === 12) {
-    import('./lobby-hackathon.js?v=13').then(({startHackathon})=>{
+    import('./lobby-hackathon.js?v=14').then(({startHackathon})=>{
       spherical=startHackathon(canvas,motion,()=>[bearing(),tilt,zoom]);
       controls.children[5].disabled=!spherical;
     }).catch(error=>console.warn('Hackathon:',error.message));
     return;
   }
   if (world >= 10) {
-    Promise.all([import('./lobby-taiwan.js?v=33'),flat?import('./lobby-ring.js?v=19'):null])
+    Promise.all([import('./lobby-taiwan.js?v=34'),flat?import('./lobby-ring.js?v=20'):null])
       .then(([{startTaiwan},ring]) => startTaiwan(canvas, motion, world === 11,()=>[bearing(),tilt,zoom],()=>{spherical=true;controls.children[5].disabled=false;label.textContent="基隆夜市 · 360°";},ring))
       .catch(error => console.warn('Taiwan scene:', error.message));
     return;
   }
   if (world === 9) {
-    Promise.all([import('./lobby-savanna-fauna.js?v=6'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=19')])
+    Promise.all([import('./lobby-savanna-fauna.js?v=7'), import('./lobby-savanna.js?v=13'),import('./lobby-ring.js?v=20')])
       .then(([, ,ring]) => window.startSavanna(canvas,motion,()=>[bearing(),tilt,zoom],ring))
       .catch(error => console.warn('Savanna:', error.message));
     return;
   }
 
-  fetch(new URL('lobby-world.frag?v=138', scriptURL))
+  fetch(new URL('lobby-world.frag?v=139', scriptURL))
     .then(response => {
       if (!response.ok) throw Error('3D scene unavailable');
       return response.text();

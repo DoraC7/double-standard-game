@@ -2,8 +2,12 @@
 // Landmarks: https://www.smangus.org/poi.html
 export const headroom=224;
 export const sky='#64a8bd',floor='#142f29',accent='#ffd691',pad=0;
-export const cues=[[6.8,.28,'grove'],[8.9,1.38,'canopy'],[16,4.45,'bulbul',293],
-  [16,7.2,'bulbul',293],[3.2,.24,'cascade',1600]];
+// Arrival and vocal response belong to the same visit. Some landings are quiet.
+const visits=[[0,2],[23,0],[59,1],[76,2],[117,1],[146,0],[169,2]];
+export const cues=[[3.2,.24,'cascade',1600],
+  ...[.28,18,54,82,114,152,175].map(at=>[191,at,'grove']),
+  ...[1.38,13,41,72,93,128,161].map(at=>[187,at,'canopy']),
+  ...visits.flatMap(([start,n])=>[4.45,7.2].slice(0,n).map(dt=>[201,start+dt,'bulbul',293]))];
 const {sin,cos,PI}=Math;
 const smooth=n=>n<0?0:n>1?1:n*n*(3-2*n);
 const leaf=[],mist=[],fern=[];
@@ -410,14 +414,14 @@ export function finish(a){
   }
   box(grad(529,148,'#142f2900',floor),0,529,2560,151);
 }
-function bulbul(a,u){
+function bulbul(a,u,count=2){
   const {at,oval,path,ctx}=a,c=ctx();
   if(u>11.65)return;
   const arrive=smooth(u/3.6),leave=smooth((u-9)/2.65),fly=1-arrive+leave;
   const x=293-271*(1-arrive)+314*leave;
   const y=371-160*(1-arrive)-173*leave-45*sin(PI*arrive)+fly*11*sin(5*u);
   // Lift the head once per phrase. Only the mandible follows each note.
-  const age=u-(u<6?4.45:7.2),note=age%.2;
+  const age=count<(u<6?1:2)?-1:u-(u<6?4.45:7.2),note=age%.2;
   const call=smooth((age+.16)/.17)*smooth((.73-age)/.22);
   const gape=age>=0&&age<.6?smooth(note/.042)*smooth((.14-note)/.08):0;
   const tuck=smooth(fly*9);
@@ -471,7 +475,9 @@ export function live(a,q,t,left,right){
       }
       oval('#332433',x,y,1,3);
     }
-    bulbul(a,t%16);
+    const age=t%201;
+    const [start,count]=visits.findLast(([at])=>age>=at);
+    bulbul(a,age-start,count);
   }
   if(q===1){
     for(let i=0;i<19;i++){

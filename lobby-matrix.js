@@ -1,6 +1,11 @@
 // Signal Zero — a rooftop relay in a city compiled from light.
 export const sky='#010907',floor='#020b0b',accent='#61ffb1',pad=0;
-export const cues=[[2.36,.18,'data'],[12,1.18,'probe',320],[12,4,'rift',320],[7,1,'probe',960],[9,3,'rift',2240]];
+const trains=[0,21,56,72,110,139], probes=[0,17,43,81,104,132,149];
+const pulses=[3,16,23,45,67,80,101,115];
+export const cues=[...[.18,2.54,10,16,18.3,31,43,47,54,60,75,89].map(at=>[97,at,'data']),
+  ...pulses.map(at=>[131,at,'rift',2240]),
+  ...probes.flatMap(at=>[[173,at+1.18,'probe',320],[173,at+4,'rift',320]]),
+  ...trains.map(at=>[179,at+1,'probe',960])];
 const {cos,sin,PI}=Math, tau=PI*2;
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 let dial,carriages,halo;
@@ -259,12 +264,14 @@ function drone({at,glow,path,box,oval,grad},p){
   });
 }
 export function live(a,q,t,left,right){
-  const {ctx,at,box,oval,glow}=a,c=ctx(),u=t%12;
+  const {ctx,at,box,oval,glow}=a,c=ctx();
+  const age=t%173,index=probes.findLastIndex(at=>age>=at),u=age-probes[index];
+  const train=t%179-trains.findLast(at=>t%179>=at);
   const power=smooth((u-3.7)/.66)*smooth((7.4-u)/1.2);
   // Integrate a slow interval instead of multiplying time by speed (no jump).
   // Equal integrated delay with quarter-second ramps on entry and exit.
   const ramp=x=>x<=0?0:x<.25?2*x*x:x-.125;
-  const clock=t-1.8*Math.floor(t/12)-.9*(ramp(u-3.875)-ramp(u-5.875));
+  const clock=t-1.8*(Math.floor(t/173)*probes.length+index)-.9*(ramp(u-3.875)-ramp(u-5.875));
   for(const near of [false,true]){
     for(const s of streams[+near]){
       if(s.x+s.tile.width<left||s.x>right)continue;
@@ -275,7 +282,7 @@ export function live(a,q,t,left,right){
     }
     c.globalAlpha=1;
     if(!near){
-      if(q===1&&t%7<5.56)carriages((t%7-1)*398-725,213);
+      if(q===1&&train<5.56)carriages((train-1)*398-725,213);
       pane[q](0,0);
       if(!q&&left<500&&right>140)gate(a,t,power);
       if(q===2&&left<600&&right>40){
@@ -286,7 +293,9 @@ export function live(a,q,t,left,right){
         c.globalAlpha=1;
       }
       if(q===3){
-        const r=(t+6)%9*43;
+        const age=t%131;
+        const r=(age-(pulses.findLast(at=>at<=age)??-16))*43;
+        if(r>=387)continue;
         c.globalAlpha=1-r/387;
         for(let k=0;k<3;k++){
           c.beginPath();c.arc(320,72,r+k*7,0,tau);c.strokeStyle='#8dffcc';c.stroke();

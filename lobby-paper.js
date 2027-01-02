@@ -245,7 +245,7 @@ export function startPaper(canvas,motion,poster,row,view){
         if(dx+extent < -half)continue;
         g.save();g.translate(dx,y);
         if(shade)oval('#442c2957',w*.06,1,w*.48*scale,5*scale*fold);
-        g.scale(scale,scale);const sway=card===rice?.06*sin(t*1.8)*fold:0;
+        g.scale(scale,scale);const sway=card===rice?.055*sin(t*1.8+x*.015)*(.68+.32*sin(t*.57+x*.009))*fold:0;
         g.transform(1,0,.32*(1-fold)+sway,fold,0,0);
         if(shade){
           g.shadowColor='#48243770';g.shadowOffsetX=4*s*fold;g.shadowOffsetY=3*s*fold;g.shadowBlur=5*s;
@@ -261,9 +261,9 @@ export function startPaper(canvas,motion,poster,row,view){
     g.restore();
     // The flock belongs to the sky, including when looking past a quarter turn.
     for(let q=1;q<4;q++)for(let i=0;i<4;i++){
-      const phase=t*(.31+i*.014)+q*2+i*.23;
+      const phase=t*(.31+i*.014)+q*2+i*.23+.28*sin(t*.21+q);
       const x=wrap(q*quarter+98*sin(phase)+i*17-24-center-pan*7);
-      const y=-158+12*cos(phase*2)+i*5,flap=8*sin(4.5*t+i*.92);
+      const y=-158+12*cos(phase*2)+i*5,flap=2+(6+2*cos(phase))*(.5+.5*sin(t*.93+i+q))*sin(4.5*t+i*.92);
       cut(ink,x-11,y-flap,x,y,x+10,y-flap*.9,x,y+4);
       cut(cream,x-11,y-flap,x,y,x,y+2);
     }

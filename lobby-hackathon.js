@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=33';
+import {marketSphere} from './lobby-taiwan.js?v=34';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -19,7 +19,9 @@ export function startHackathon(canvas,motion,camera){
     round=next;urgent=(1+round*3)%8;
     for(let i=0;i<8;i++)finish[i]=slots[(i+8-(round*3)%8)%8];
   }
-  const failed=s=>s>=2&&s<4.5||s>=26&&s<29;
+  // Some builds pass cleanly; don't report a patch for a failure that never happened.
+  const incident=s=>[3,1,0,2,1,2,0][round%7]&(s<15?1:2);
+  const failed=s=>incident(s)&&(s>=2&&s<4.5||s>=26&&s<29);
   const ratio=innerWidth>=950?2:1;
   function sheet(w,h){
     const el=document.createElement('canvas');el.width=w;el.height=h;return el;
@@ -168,7 +170,7 @@ export function startHackathon(canvas,motion,camera){
     lights(s);
     if(visibleRight>135&&visibleLeft<377){
       const last=finish.findIndex(v=>s>=v&&s<v+1.56);
-      const alert=failed(s),fixed=s>=4.5&&s<6||s>=29&&s<31;
+      const alert=failed(s),fixed=incident(s)&&(s>=4.5&&s<6||s>=29&&s<31);
       const notice=alert?squads[urgent]+' / TEST FAILED':fixed?squads[urgent]+' / PATCH OK':
         last>=0?squads[last]+' / SENT':s>=33.6&&!done?squads[urgent]+' / UPLOAD':null;
       if(notice){
@@ -258,7 +260,7 @@ export function startHackathon(canvas,motion,camera){
     const windowAt=(v,d)=>rise(v/.32)-rise((v-d)/.46);
     // The error is shared, but teammates notice and react in succession.
     const timeToReact=(s<15?s-2:s-26)-delay;
-    const stress=id%8===urgent?windowAt(timeToReact,s<15?1.4:1.84):0;
+    const stress=incident(s)&&id%8===urgent?windowAt(timeToReact,s<15?1.4:1.84):0;
     const worry=stress>.38;
     const response=(id+round)%5;
     const relief=windowAt(submitted-delay,.62);
@@ -432,17 +434,32 @@ export function startHackathon(canvas,motion,camera){
     c.restore();
   }
   // One continuous route through the four aisles, also across the 0° seam.
+  // Pause in an aisle, on a complete double-support step. Integrate
+  // velocity ramps instead of freezing a walking pose halfway through.
+  const stepLength=2048/48;
+  let tour=0;
+  const visits=[4,2,8,3,1,6,2,7,3,5,2,4].map((wait,i)=>{
+    const start=tour,travel=[5.4,4.9,6.1,5.2,5.7][i%5];
+    tour+=travel+wait;
+    return {start,travel};
+  });
   function courier(q){
-    const distance=t*112+34;
+    const age=(t+2.55)%tour,n=visits.findLastIndex(v=>age>=v.start);
+    const {start,travel}=visits[n],dt=age-start;
+    const ramp=.65,remaining=max(0,travel-dt);
+    const progress=dt<ramp?dt*dt/(2*ramp):
+      remaining<ramp?travel-ramp-remaining*remaining/(2*ramp):dt-ramp/2;
+    const distance=512*(n+progress/(travel-ramp))-256;
+    const read=min(1,max(0,(dt-travel)*3),max(0,((visits[n+1]?.start??tour)-age)*3));
     const x=(distance+2304-512*q)%2048-256;
     if(x+48<visibleLeft||x-48>visibleRight)return;
-    const stride=distance*PI/43;
+    const stride=distance*PI/stepLength;
     c.save();c.translate(x,442);
     dot(0,0,28,4,'#04071a88');
     const bounce=3*abs(sin(stride));
     for(const side of [-1,1]){
-      const step=(distance/43+(side>0?0:1))%2;
-      const foot=step<1?21.5-43*step:-21.5*cos(PI*(step-1));
+      const step=(distance/stepLength+6+(side>0?0:1))%2;
+      const foot=step<1?stepLength*(.5-step):-.5*stepLength*cos(PI*(step-1));
       const lift=step<1?0:13*sin(PI*(step-1));
       const knee=foot*.5+5+lift*.4;
       line(side>0?'#293864':'#131837',9,-3,-40-bounce,knee,-23-lift*.35,foot,-4-lift);
@@ -453,12 +470,14 @@ export function startHackathon(canvas,motion,camera){
     line(amber,2,-17,-57,-15,-69);
     poly('#ce4e25',-14,-40,-4,-79,13,-74,8,-39);
     line(amber,3,-9,-57,8,-54);
+    c.save();c.translate(2,-75);c.rotate(read*.32);c.translate(-2,75);
     dot(8,-84,10,12,'#efaa78');
     poly(ink,-4,-82,-4,-94,8,-100,20,-94,21,-90,9,-91,2,-80);
     line(amber,2,-3,-94,7,-99,17,-95);
     dot(14,-85,1.4,1.8,ink);line(ink,1,11,-88,16,-87);
     line('#773332',1.4,12,-80,16,-80);
     dot(4,-84,3,3,ink);line(cyan,1,3,-84,3,-77,7,-74);
+    c.restore();
     line('#fff1c9',1.2,-4,-77,5,-66,11,-75);
     box(0,-68,8,7,ice);box(2,-66,4,2,ink);
     line('#ff8448',9,-3,-69,-4,-52,16,-57);

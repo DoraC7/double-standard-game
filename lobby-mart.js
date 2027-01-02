@@ -32,9 +32,9 @@ const visits=schedule(18,i=>{
     duration:end*pace+1.5+Math.random()*5};
 });
 const traffic=schedule(9,()=>({color:pick(4),speed:135+pick(85),duration:7+Math.random()*6}));
-const choices=schedule(9,i=>({slot:i%2,share:i%3!==1,pace:.94+Math.random()*.18,duration:12+Math.random()*8}));
-const orders=schedule(11,i=>({id:(i+2)%4,hurry:pick(3)===0,pace:.92+Math.random()*.17,duration:16+Math.random()*9}));
-const meals=schedule(13,i=>({id:(i+3)%4,second:pick(2),pace:.93+Math.random()*.2,duration:16+Math.random()*7}));
+const choices=schedule(9,i=>({slot:i%2,share:i%3!==1,pace:.94+Math.random()*.18,duration:14+Math.random()*13+(i%4===2?16:0)}));
+const orders=schedule(11,i=>({id:(i+2)%4,hurry:pick(3)===0,pace:.92+Math.random()*.17,duration:16+Math.random()*13+([1,4,9].includes(i)?18:0)}));
+const meals=schedule(13,i=>({id:(i+3)%4,second:pick(2),pace:.93+Math.random()*.2,duration:16+Math.random()*14+([2,7,10].includes(i)?21:0)}));
 function current(plan,t){
   const time=t%plan.period;
   const slot=plan.slots.findLast(s=>s.start<=time);
@@ -454,7 +454,7 @@ function compare(a,t){
   const ax=mix(x-6,149,release),ay=mix(y,349,release);
   const bx=mix(217,x+6,accept),by=mix(355,y,accept);
   a.person(124,416,1.02,'#ffc551',1,t,{free:1,look:.8,lean:3*offer,down:1.8-show+.45*read});
-  a.person(240,414,1.03,'#ac719e',3,t,{free:1,look:.75,lean:3*accept,down:1.6-accept,nod:sin(PI*step(5,.52))},true);
+  a.person(240,414,1.03,'#ac719e',3,t,{free:1,look:.75,lean:3*accept,down:1.6-accept,nod:share?sin(PI*step(5,.52)):0},true);
   a.forward(140+3*offer,314,ax,ay,24,'#ffc551',skins[1]);
   a.forward(224-3*accept,311,bx,by,24,'#ac719e',skins[3]);
   can(a,x,y,goods[slot*3],tilt);

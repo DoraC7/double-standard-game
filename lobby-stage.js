@@ -180,8 +180,9 @@ export function startStage(canvas,motion,poster,camera,scene){
       const breath=Math.sin(t*(1.32+.13*id)+2.6*id+.3*Math.sin(t*.57));
       const beat=.42*breath;
       const shift=pose.lean??(sit?2.5*yaw:1.9*Math.sin(.49*t+id*2.14));
-      const h=sit?27:0, clap=pose==='clap';
-      const lift=clap?Math.min(1,Math.max(0,Math.min(t%16-13.75,15.75-t%16)*4)):0;
+      const h=sit?27:0, clap=pose==='clap'||pose.applause!==undefined;
+      const clapTime=pose.applause??t%16;
+      const lift=clap?Math.min(1,Math.max(0,Math.min(clapTime-13.75,15.75-clapTime)*4)):0;
       const applause=lift*lift*(3-2*lift);
       const pulse=.5+.5*Math.cos(4*Math.PI*t);
       if(pose.walk!==undefined){
@@ -302,15 +303,15 @@ export function startStage(canvas,motion,poster,camera,scene){
             continue;
           }
           else if(k===1&&sing){a=10+beat*2;b=-98+beat*2}
-          else if(k===1&&pose==='bell'){
+          else if(k===1&&(pose==='bell'||pose.shake!==undefined)){
             // One short wrist shake per jingle, then rest at hip height.
-            const u=t%2-1.04,r=Math.max(0,1-Math.abs(u)/.64);
+            const u=(pose.shake??t%2)-1.04,r=Math.max(0,1-Math.abs(u)/.64);
             const lift=r*r*(3-2*r);
             a=35+lift*(6+4*Math.sin(u*25));b=-69-32*lift;
           }
           else if(k===1&&(pose==='wave'||pose==='cheer')){a=42+beat*10;b=-138+beat*6}
           else if(k===-1&&sing){a=-41;b=-105+beat*16}
-          if(k===1&&pose==='bell'){
+          if(k===1&&(pose==='bell'||pose.shake!==undefined)){
             forward(16,-100,a,b,21,shirt,skin);
           }else if(!sing&&pose!=='wave'&&pose!=='cheer'){
             // Relaxed upper arm close to the ribs, thumb against the hip.
@@ -341,7 +342,7 @@ export function startStage(canvas,motion,poster,camera,scene){
             path('#302d52',[a+3,b+13,a-4,b-13],7);oval('#b5d9ed',a-4,b-13,7);
             path('#ff478d',[a-6,b-5,a+1,b-7],2);
           }
-          if(k===1&&pose==='bell'){
+          if(k===1&&(pose==='bell'||pose.shake!==undefined)){
             c.beginPath();c.arc(a,b-14,15,0,6.29);c.strokeStyle='#ffe15b';c.lineWidth=5;c.stroke();
             fingers(a,b,1.57,skin);
             for(let j=0;j<6;j++)oval('#fff4df',a+15*Math.sin(j*1.047),b-14+15*Math.cos(j*1.047),3);
@@ -422,7 +423,7 @@ export function startStage(canvas,motion,poster,camera,scene){
       const prev=time;
       time+=Math.min(120,now-last)/1000;last=now;due=Math.max(now,due+1000/30);
       draw();
-      for(const [period,when,name,sourceX] of scene.cues){
+      for(const [period,when,name,sourceX,owner] of scene.timeline??scene.cues){
         if(Math.floor((time-when)/period)===Math.floor((prev-when)/period))continue;
         if(sourceX!==undefined){
           const [yaw,,zoom]=camera();
@@ -430,7 +431,7 @@ export function startStage(canvas,motion,poster,camera,scene){
           const px=cx+(delta-2560*Math.round(delta/2560))*scale*zoom;
           if(px<0||px>w)continue;
         }
-        const source=scene.source?.(name,time,sourceX) ??
+        const source=scene.source?.(name,time,sourceX,owner) ??
           (sourceX===undefined ? undefined : {angle:(sourceX-320)*Math.PI/1280});
         document.dispatchEvent(new CustomEvent('stage-cue',{detail:{name,time,source}}));
       }

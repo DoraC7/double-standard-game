@@ -23,11 +23,18 @@
 
   globalThis.savannaPose = function(species,time) {
     const [distance,duration,start,hold,rest,root,lift]=gait[species];
-    const cycle=duration*2.2+hold+rest;
-    const t=(time+cycle-start)%cycle;
-    // Investigate, then step back more cautiously without mirroring the art.
-    const retreat=t>=duration+hold;
-    const phase=retreat?(t-duration-hold)/(duration*1.2):t/duration;
+    // Linger at the water or scan from the bank. Never rescale a planted step.
+    const stops=[[0,rest],[3,8],[1,4],[11,6],[4,15],[7,3],[2,13]];
+    const cycle=stops.reduce((sum,[drink,wait])=>sum+duration*2.2+hold+drink+wait,0);
+    let t=(time+cycle-start)%cycle,stay;
+    for(const [drink,wait] of stops){
+      stay=hold+drink;
+      const length=duration*2.2+stay+wait;
+      if(t<length)break;
+      t-=length;
+    }
+    const retreat=t>=duration+stay;
+    const phase=retreat?(t-duration-stay)/(duration*1.2):t/duration;
     const travel=n=>distance*(retreat?1-n:n);
     const offset=travel(ease(phase));
     const feet=[0,.23,.46,.69].map(delay=>{

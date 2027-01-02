@@ -572,7 +572,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   // Eight strides per crossing. The outer toes press a paired trail into
   // the sand. Reconstruct it from the clock, even after a turn or a pause.
-  const crossing=4.4,dash=2.45;
+  const scurries=[0,4.4,15,21,38,42,51,64,69,82],dash=2.45;
   function sandY(y,x){return y+1.4*sin(x*.105+y)+.55*cos(x*.23)}
   function toe(cx,y,dir,k,side,i){
     const x=cx+dir*(64*clamp((k+.25)/8)-32)+side*(i===0||i===3?6.5:8.6);
@@ -600,10 +600,11 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     c.globalAlpha=1;
   }
   function crab(cx,y,phase){
-    const t=time+phase+1.15,n=floor(t/crossing),elapsed=t-n*crossing;
+    const t=time+phase+1.15,age=t%97,n=scurries.findLastIndex(at=>age>=at);
+    const elapsed=age-scurries[n],previous=n?scurries[n-1]:scurries.at(-1)-97;
     const dir=n%2?-1:1,p=9*ease(clamp(elapsed/dash))-.5;
     const x=cx+dir*(8*max(0,min(8,p))-32),h=sandY(y,x);
-    tracks(cx,y,n-1,elapsed+crossing);
+    tracks(cx,y,n-1,age-previous);
     tracks(cx,y,n,elapsed);
     place(x,h,1,()=>{
       dot('#65382375',-1,1,9,1.4);

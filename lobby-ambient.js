@@ -171,7 +171,7 @@
         phrase(ctx.currentTime + .08);
         timer = setTimeout(next, random(min, max) * 1000);
       }
-      timer = setTimeout(next, 350);
+      timer = setTimeout(next, random(.6, min) * 1000);
     }
 
     // A second, quieter voice at a distance; vary the gaps independently.
@@ -213,7 +213,7 @@
       layer(band(135, .65), .72, .13);
       layer(band(490, 2), .25, .27);
       let nextSong = 0;
-      repeat(3, 6, t => {
+      repeat(3, 9, t => {
         if (t >= nextSong) {
           nextSong = t + random(12, 21);
           const f = random(235, 285);
@@ -225,7 +225,7 @@
           }
         }
         event(band(260, 2), t, 1.6, .23, .34, 640);
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0, count = Math.floor(random(2,9)); i < count; i++) {
           const f = random(240, 480) + i * 65;
           event(wave(f), t + i * .14 + random(0, .09), .145, random(.023, .064), .008, f * 1.7);
         }
@@ -238,11 +238,12 @@
       layer(wave(82.4), .038, .074);
       layer(wave(82.7), .023, .11);
       layer(wave(123.47), .027, .051, .8);
-      repeat(7, 13, t => {
+      repeat(12, 34, t => {
         // A navigation pulse and its fading return inside the cabin.
         const ping = random(680, 890);
-        for (let i=0; i<3; i++)
+        for (let i=0,n=Math.floor(random(1,4)); i<n; i++)
           event(wave(ping), t+i*.42, .55, .052/(1+i*2), .015, ping*.99, i%2 ? -.55 : .55);
+        if(Math.random()<.6)return;
         const root = Math.random() < .5 ? 164.81 : 220;
         [1, 1.5, 2.01, 2.5].forEach((ratio, i) =>
           event(wave(root * ratio), t + i * .48, 6, .033 / (1 + i * .45), 1.8, root * ratio * 1.008, .6));
@@ -253,11 +254,12 @@
       atmosphere(196,2450,.062,.31,.65); // vent hiss above the rumble
       layer(band(88, .76), 1.1, .21, .65);
       layer(band(330, 1), .25, .39);
-      repeat(2.5, 6.5, t => {
+      repeat(3.5, 12, t => {
         // Rock fragments bounce with shorter intervals and less energy.
         const rock = random(245, 410);
-        [0,.31,.5,.61].forEach((delay,i) =>
+        [0,.31,.5,.61].slice(0,Math.floor(random(1,5))).forEach((delay,i) =>
           event(wave(rock+i*22,'triangle'), t+.48+delay, .16, .09/(1+i), .004, rock*.42, .33));
+        if(Math.random()<.38)return;
         event(band(180, .65), t, 1.7, .64, .18, 58);
         event(wave(124, 'triangle'), t, .8, .072, .052, 39);
         for (let i = 0; i < 5; i++)
@@ -289,7 +291,7 @@
       }
       function pass({detail:{path,hz,duration}}){
         if(document.hidden||ctx.state!=='running')return;
-        for(const node of motor(ctx.currentTime,hz,path,duration)){
+        for(const node of motor(ctx.currentTime,hz*random(.9,1.12),path,duration)){
           cars.add(node);
           node.addEventListener('ended',()=>cars.delete(node),{once:true});
         }
@@ -328,7 +330,7 @@
       atmosphere(340,3220,.064,.18,2.5,5); // insects above the undergrowth
       layer(band(1520, .72), .16, .25);
       layer(band(430, 1.1), .29, .11);
-      repeat(2.6, 5.4, t => {
+      repeat(2.6, 8.7, t => {
         if (Math.random() < .4) {
           for (let i=0; i<5; i++) {
             const drop = random(440,1100);
@@ -337,8 +339,9 @@
           return;
         }
         const frog = random(390, 550);
-        for (let i = 0; i < 4; i++)
+        for (let i = 0,n = Math.floor(random(2,6)); i < n; i++)
           event(wave(frog, 'triangle'), t + i * .107, .12, .048, .028, frog * .62, -.38);
+        if(Math.random()<.63)return;
         const call = wave(random(820, 1020));
         modulate(call.frequency, 16, 68, t + 1.55);
         event(call, t + .71, .79, .034, .16, 1680, .62);
@@ -348,10 +351,10 @@
 
     function alpine() {
       atmosphere(380,1410,.12,.107,-1.7); // wind across the ridge
-      repeat(4.8, 9, t => {
+      repeat(5.8, 15, t => {
         if (Math.random()<.4) return birds(t, random(880,1150), -.7);
         const bell = random(510, 640);
-        for (const delay of [0, random(.35, .92)])
+        for (const delay of Math.random()<.5?[0]:[0, random(.35, .92)])
           [1, 1.47, 2.73].forEach((ratio, i) =>
             event(wave(bell * ratio), t + delay, 1.7 / (i + 1), .054 / (1 + i), .009, bell * ratio));
       });
@@ -441,11 +444,11 @@
     function vegas() {
       atmosphere(182,720,.127,.135,1.08); // distant boulevard
       roadTraffic();
-      repeat(3.8, 6.4, t => {
+      repeat(6, 17, t => {
         t+=random(.3,1.6);
-        if (Math.random() < .45) {
+        if (Math.random() < .78) {
           // Metallic tokens at the entrance, with inharmonic overtones.
-          for (const delay of [0,.14,.37,.44]) {
+          for (const delay of [0,random(.09,.19),.37,.44].slice(0,Math.floor(random(1,5)))) {
             const ring = random(900,1340);
             for (const ratio of [1,2.38])
               event(wave(ring*ratio),t+delay,.38,.041/ratio,.004,ring*ratio*.996,.4);
@@ -489,10 +492,10 @@
         document.removeEventListener('savanna-step', step);
         document.removeEventListener('savanna-rest', rest);
       };
-      let herdCall = true;
+      let lastHerd = -30;
       repeat(5, 10, t => {
-        herdCall = !herdCall;
-        if (!herdCall) return birds(t, random(720,980), .62);
+        if (t-lastHerd<18||Math.random()<.48) return birds(t, random(720,980), .62);
+        lastHerd=t;
         const base = random(170,210);
         for (const k of [1,2,3]) {
           const voice = wave(base*k, 'triangle');
@@ -549,16 +552,17 @@
     function keelung() {
       atmosphere(430,2690,.12,.22,-.61); // crowd and hot oil
       // Brief ceramic taps and irregular oil pops, without synthetic voices.
-      repeat(3.6,5.7,t=>{
+      repeat(3.6,9.7,t=>{
         const side=Math.random()<.5 ? .55 : -.55;
         const base=random(940,1320);
-        for(const delay of [.08,random(.2,.39)]){
+        if(Math.random()<.68)for(const delay of [.08,random(.2,.39)]){
           event(band(970,1.1),t+delay,.09,.47,.002,520,side);
           event(wave(base),t+delay,.21,.102,.003,base*.98,side);
           event(wave(base*1.64),t+delay,.13,.039,.002,base*1.63,side);
         }
+        if(Math.random()<.33)return;
         const oil=t+random(.05,1.75);
-        for(let i=0;i<17;i++)
+        for(let i=0,n=Math.floor(random(5,21));i<n;i++)
           event(band(random(1600,3800),1.2),oil+random(.36,1.55),random(.035,.14),random(.16,.35),.005,910,-side);
       });
     }
@@ -658,12 +662,16 @@
         };
         switch(name){
           case 'beat': {
-            const beat=Math.floor(time*2), n=beat%8, chord=chords[Math.floor(beat/8)%4];
+            const beat=Math.floor(time*2), n=beat%8, bar=Math.floor(beat/8);
+            const chord=chords[bar%4];
+            // Leave space for the handoff; vary the texture without losing the beat.
+            const quiet=[3,9,16,23].includes(bar%28);
+            if(quiet&&n%2)break;
             const hz=chord[notes[n]]*(n===4?2:1);
             // Electric piano with a quick hammer transient, stereo sustain and bass.
             send(wave(hz),t,.94,.25,.016,hz);
             send(wave(hz*2.005),t,.34,.066,.006,hz*2,-.18);
-            send(wave(hz),t+.24,.55,.047,.02,hz,.38);
+            if(!quiet&&bar%3!==1)send(wave(hz),t+.24,.55,.047,.02,hz,.38);
             if(n%2===0){
               send(wave(chord[0]*.5,'triangle'),t,1.15,.25,.017,chord[0]*.5);
               send(wave(156),t,.25,.31,.008,44);
@@ -676,7 +684,7 @@
               send(wave(209,'triangle'),t,.15,.107,.004,135);
               if(n===7)send(wave(chord[0]),t+.25,.31,.18,.01,chord[0]);
             }
-            send(band(7400,1.7),t+.25,.134,.11,.004,5200,.44);
+            if(!quiet)send(band(7400,1.7),t+.25,.134,.11,.004,5200,.44);
             break;
           }
           case 'bell':
@@ -762,7 +770,7 @@
           case 'rain':
             // A muffled bed behind glass, separate from the louder open door.
             send(band(1370,.53),t,3.9,.033,.8,1100);
-            for(let j=0;j<10;j++)send(band(random(2150,4600),1.2),t+random(0,1.97),.06,.047,.003,1430,random(-.64,.64));
+            for(let j=0,n=Math.floor(7+4*Math.sin(time*.21)+random(-2,3));j<n;j++)send(band(random(2150,4600),1.2),t+random(0,1.97),.06,.047,.003,1430,random(-.64,.64));
             break;
           case 'door':
             send(band(812,.71),t,3.97,.101,.51,293,local(.12));

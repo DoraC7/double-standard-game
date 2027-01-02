@@ -1,9 +1,13 @@
 // Derive each possession from the scene clock. The worker and the main
 // thread receive the same seed, even after a pause, resize or camera cut.
 function basketball(cycle,seed){
-  const group=Math.floor(cycle/10);
+  // Add whole bounces between possessions. Never stretch flight or change
+  // the ball velocity when the next possession starts.
+  const starts=[0,10,20,35,47,65,76,89,106,118,133,144];
+  const clock=cycle%160,index=starts.findLastIndex(at=>at<=clock);
+  const group=Math.floor(cycle/160)*starts.length+index;
   const roll=n=>{const v=Math.sin(seed+group*173.31+n)*43758.5453;return v-Math.floor(v)};
-  const start=group*10+2.5+Math.floor(4*roll(1));
+  const start=Math.floor(cycle/160)*160+starts[index]+2.5+Math.floor(4*roll(1));
   const made=roll(2)<.66;
   const u=(cycle-start)/1.42, end=(made?3:4)/1.42;
   const f=cycle%1, home=402.9;
@@ -673,9 +677,15 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
 
   function court(){
     for(let i=0;i<3;i++){
-      const turns=[6,9,5][i], rate=[1.38,1.84,1.12][i];
-      const period=turns+1.3+i*.54;
-      const beat=((t+i*2.7)*rate)%period;
+      const rate=[1.38,1.84,1.12][i],base=[6,9,5][i];
+      const sets=[[base,1.3],[base,1.3],[base+3,5],[4,2],[base+5,10],[base-1,4.8],[7,3.4]];
+      let beat=((t+i*2.7)*rate)%sets.reduce((total,[n,pause])=>total+n+pause+i*.54,0);
+      let turns,period;
+      for(const [n,pause] of sets){
+        turns=n;period=n+pause+i*.54;
+        if(beat<period)break;
+        beat-=period;
+      }
       const angle=tau*Math.min(turns,beat);
       const pace=angle+.17*sin(angle);
       if(i===0&&beat<turns)contacts.push(['rope',floor(pace/tau+.75),98]);
@@ -968,8 +978,11 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     const soup=sector===0?side<0:side>0;
     const dir=-side,id=4+sector*2+(side>0?1:0);
     const sx=x+dir*(side<0?13.4:6.4),sy=234;
-    const cycle=4.8+sector*.92+side*.57,phase=(t+id*1.16)%cycle;
-    const arc=PI*Math.min(1,phase/3.42),lift=sin(arc)**4;
+    const service=(t+id*1.16)%(83+id);
+    const starts=[0,6+sector,19+side,25+sector*2,42,55+side,62+sector,75];
+    const order=starts.findLastIndex(at=>service>=at);
+    const phase=(service-starts[order])*(.87+.07*((order+id)%5));
+    const arc=PI*Math.min(1,phase/3.42),lift=sin(arc)**4*((order+id)%3===1?.18:1);
     const stir=sin(arc*2)*sin(arc);
     const tx=x+dir*7*stir,ty=251-12*lift;
     const hx=tx+dir*(10+2*lift),hy=ty-14;

@@ -1,5 +1,6 @@
 export const accent='#ffaddd',sky='#180f32',floor='#130e25',pad=10;
-export const cues=[[.5,.04,'beat'],[2,1.04,'bell'],[16,14,'clap']];
+const shakes=[0,2,10,18,20,34,42,50,52,54,70,78,94,106];
+export const cues=[[.5,.04,'beat'],...shakes.map(at=>[112,at+1.04,'bell']),[112,14,'clap'],[112,54,'clap'],[112,94,'clap']];
 const colors=['#ff569c','#39ebff','#ffce62','#bd86fa'];
 let table;
 export function back({floorJoints,box,grad,oval,glow,text,path,rand,layer,ctx,at,person},q){
@@ -128,17 +129,26 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
   if(right<80||left>560)return;
 
   if(!q){
-    const next=['借我一點勇氣','把今天唱給你聽','讓夜風送我們回去','星光沿著街角亮起'];
-    text('#ffe9cb',next[Math.floor(t/4)%4],320,286,11);
-    const words=['星光沿著街角亮起','借我一點勇氣','把今天唱給你聽','讓夜風送我們回去'];
-    const line=words[Math.floor(t/4)%4],u=t%4/4;
+    const words=['星光沿著街角亮起','借我一點勇氣','把今天唱給你聽','讓夜風送我們回去',
+      '你把外套掛在椅背','我把雨聲關在門外','螢幕上兩行小字','等我們一起唱完',
+      '窗外還有一班車','別急著看時間','再留一首給明天','把副歌交給你',
+      '桌上的冰已經融化','笑聲還在打著拍子','你接住最後一句','我替你輕輕和聲',
+      '走廊透進一點光','雨停在下一個路口','夜色還捨不得散','我們慢慢走回家'];
+    const row=Math.floor(t/4)%words.length;
+    text('#ffe9cb',words[(row+1)%words.length],320,286,11);
+    const line=words[row],u=t%4/4;
     text('#fff',line,320,260,24);
     c.save();c.beginPath();c.rect(320-line.length*12,245,line.length*24*u,42);c.clip();
     text('#42fafa',line,320,260,24);c.restore();
     for(let i=0;i<33;i++)box(colors[i%4],159+i*10,302,6,-3-(4+4*pulse)*Math.sin(t*6+i)**2);
   }
   const fade=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
-  const u=t%16;
+  // Leave the mic with its current singer for whole extra lines.
+  const age=t%112,start=[0,28,64].findLast(at=>age>=at);
+  const first=start===0?0:start===28?12:4,second=start===64?12:0;
+  const local=age-start;
+  const u=q===1?t%73:q===2?t%31:
+    local<first?0:local<first+10?local-first:Math.min(16,Math.max(10,local-first-second));
   if(!q){
     // One microphone for two singers. The next hand arrives before release.
     // Both wrists follow sockets on the rotating handle. Hold the mic
@@ -180,8 +190,8 @@ export function live({ctx,box,oval,glow,text,path,person,at,reach,forward,finger
       if(leftGrip>.97)fingers(0,-6*middle,0,'#edaa7d');
       if(rightGrip>.97)fingers(0,6*middle,0,'#ffca92',-1);
     });
-    person(407,405,.98,'#f38f52',1,t,u>=13.75&&u<15.75?'clap':'sit',true);
-    person(493,420,.96,colors[1],2,t,'bell');
+    person(407,405,.98,'#f38f52',1,t,u>=13.75&&u<15.75?{seated:true,applause:u}:'sit',true);
+    person(493,420,.96,colors[1],2,t,{shake:age-shakes.findLast(at=>age>=at)});
     table(152,378);
   }else if(q===1){
     const select=fade((u-10)/.44)-fade((u-15.48)/.52);

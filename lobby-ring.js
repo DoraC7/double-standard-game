@@ -218,10 +218,13 @@ export function panorama(source,width,height){
 export function copyPanorama(c,tile,dx,dy){
   c.resetTransform();
   const w=tile.width;
-  let left=Math.round(dx)%w;
+  let left=dx%w;
   if(left>0)left-=w;
-  const y=Math.round(dy);
-  for(;left<c.canvas.width;left+=w)c.drawImage(tile,left,y);
+  // Snap only the shared clip, not the background behind moving actors.
+  for(;left<c.canvas.width;left+=w){
+    c.save();c.beginPath();c.rect(Math.round(left),0,w,c.canvas.height);c.clip();
+    c.drawImage(tile,left,dy);c.restore();
+  }
 }
 
 // One transparent strip in flight. Keep the camera and all input on the
@@ -308,10 +311,10 @@ if(typeof document==='undefined'){
     if(!render){
       canvas=new OffscreenCanvas(w,h);
       if(scene==='school'){
-        const {startTaiwan}=await import('./lobby-taiwan.js?v=33');
+        const {startTaiwan}=await import('./lobby-taiwan.js?v=34');
         render=startTaiwan(null);
       }else{
-        await import('./lobby-savanna-fauna.js?v=6');
+        await import('./lobby-savanna-fauna.js?v=7');
         await import('./lobby-savanna.js?v=13');
         render=self.paintHerd;
       }

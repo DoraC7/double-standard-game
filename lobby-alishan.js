@@ -1,5 +1,5 @@
 export const sky='#354378',floor='#112a34',accent='#ffda89',pad=2;
-export const cues=[[32,.55,'whistle'],...Array.from({length:32},(_,i)=>[32,i+.08,'rail'])];
+export const cues=[[160,.55,'whistle'],[160,64.55,'whistle'],[160,96.55,'whistle'],...Array.from({length:32},(_,i)=>[32,i+.08,'rail'])];
 function head(t){return t*80+277-85*sin(t*PI/16)}
 export function source(name,t){
   // The steam whistle travels with the cab; bogies follow behind it.
@@ -20,9 +20,10 @@ function cedar(a,x,y,s){
 function ridge(r,k){
   return 194+29*k+sin(8*r+k)*26+sin(23*r+k*3)*10+cos(75*r)*3+13*sin(5*r);
 }
-const horizon=new Path2D();
+let horizon;
 let vehicles;
 export function back(a,q){
+  if(!q)horizon=new Path2D();
   const {box,grad,oval,rand,path,glow}=a;
   box(grad(0,332,sky,'#b67d94','#fc9c7b','#ffdb8d','#f4bb97'),0,0,640,332);
   box('#3c5360',0,332,640,348);
@@ -176,6 +177,17 @@ function onPlatform(a,x,y,k,shirt,pack,skin,turn,lean,arm,ponytail=false,lookDow
     });
   });
 }
+export function flock(path,q,t,left,right){
+  // A single flock in world space. Both neighbours paint the same wing at a join.
+  for(let k=0;k<8;k++){
+    const x=(1280+k*41+t*10-45-q*640+2572)%2560-12;
+    if(x<left-11||x>right+11)continue;
+    const y=139+sin(k*7)*18+8*sin(t*.35+k)+12*sin(t*.12);
+    const glide=.5+.5*cos(t*.83+k*1.4);
+    const h=-2+glide*(2+6*sin(t*(4+k*.08)+k));
+    path('#3c3144',[x-9,y+h,x,y,x+9,y+h],2);
+  }
+}
 export function live(a,q,t,left=0,right=640){
   const {box,oval,path,glow,text,person,at}=a;
   if(!q){
@@ -193,12 +205,7 @@ export function live(a,q,t,left=0,right=640){
     for(let j=0;j<4;j++)path('#ffdc8628',[351+j*7,y,223+j*62,339,244+j*61,339]);
     c.restore();
   }
-  if(q===2){
-    for(let k=0;k<8;k++){
-      const x=(k*41+t*10)%720-45,y=139+sin(k*7)*18,h=6*sin(t*3+k);
-      path('#3c3144',[x-9,y+h,x,y,x+9,y+h],2);
-    }
-  }
+  flock(path,q,t,left,right);
   for(let i=0;i<13;i++){
     const x=(i*127+t*(3+i%3))%840-100;
     oval('#fff2e24d',x,274+sin(i*8)*21,87,4+i%7);
@@ -237,8 +244,11 @@ export function live(a,q,t,left=0,right=640){
       // One brief greeting to a passing carriage, not a metronome.
       const wave=Math.floor(t/32)%2?0:ramp(169,65)-ramp(319,72);
       const angle=.17+wave*(2.45+.14*sin(t*5.6));
-      const gaze=follow*Math.tanh((distance-348)/214);
-      onPlatform(a,543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5,skin=>{
+      // A glance and a delayed response only during the gap between trains.
+      const wait=u-[14,18,15,21,16][Math.floor(t/32)%5];
+      const glance=dt=>wait<dt||wait>dt+3.8?0:sin(PI*(wait-dt)/3.8)**2;
+      const gaze=follow*Math.tanh((distance-348)/214)-.94*glance(0);
+      onPlatform(a,543,433,.89,'#eda63c','#76463b','#bd734d',gaze,gaze*3+wave*1.5+.82*sin(t*1.43),skin=>{
         const wx=16+37*sin(angle),wy=-100+37*cos(angle);
         a.reach(16,-100,wx,wy,20,'#eda63c',skin,1);
         at(wx,wy,1,()=>{
@@ -248,33 +258,36 @@ export function live(a,q,t,left=0,right=640){
         });
         a.forward(-16,-100,-22,-64,20,'#eda63c',skin);
       });
-      const peer=follow*Math.tanh((distance-273)/150);
-      onPlatform(a,491,435,.79,'#2f8c9e','#b67135','#edaa7d',peer,peer*4-2,skin=>{
+      const peer=follow*Math.tanh((distance-273)/150)+.92*glance(.68);
+      onPlatform(a,491,435,.79,'#2f8c9e','#b67135','#edaa7d',peer,peer*4-2+.84*sin(t*1.65+.4),skin=>{
         for(const side of [-1,1])a.forward(side*16,-100,side*20,-62,20,'#2f8c9e',skin);
       },true);
     }else{
-      const focus=ramp(-94,118)-ramp(444,105);
-      const review=ramp(468,112)-ramp(784,117);
+      const taking=[true,false,true,false,false][Math.floor(t/32)%5];
+      const focus=taking?ramp(-94,118)-ramp(444,105):0;
+      const review=taking?ramp(468,112)-ramp(784,117):0;
       const pan=focus*Math.tanh((distance-154)/215);
-      const shutter=Math.max(0,1-Math.abs(distance-130)/11);
+      const shutter=taking?Math.max(0,1-Math.abs(distance-130)/11):0;
       const hx=441+10*focus+1.5*pan+9*review,hy=354-43*focus-18*review;
-      onPlatform(a,428,435,1.04,'#aa4960','#435969','#f9bc93',.55+pan*.36,1.6*pan,skin=>{
+      onPlatform(a,428,435,1.04,'#aa4960','#435969','#f9bc93',.55+follow*Math.tanh((distance-154)/215)*.36,1.6*pan+.7*sin(t*1.39),skin=>{
         const cx=(hx-428)/1.04,cy=(hy-435)/1.04;
         for(const side of [-1,1]){
           a.forward(side*16,-100,cx+side*10,cy+2,23,'#aa4960',skin);
         }
         box('#231e32',cx-13,cy-10,27,17,3);
-        box('#6d92a1',cx-11,cy-7,20,11,1);
-        // Keep the exposure on the LCD until the photographer finishes reviewing it.
-        const car=distance>=130&&distance<901?2:distance-128;
-        box('#454341',cx-11,cy+4,20,1);
-        for(let j=0;j<4;j++){
-          const left=(car-j*202-100)/24,right=left+8;
-          if(left>=9||right<=-11)continue;
-          const x=cx+Math.max(-11,left),w=Math.min(9,right)-Math.max(-11,left);
-          box('#ae4632',x,cy-4,w,6);
-          box('#ffcb81',x,cy-3,w,2);
-          if(shutter>.55)box('#fff5df',x,cy-4,w,6);
+        if(taking){
+          box('#6d92a1',cx-11,cy-7,20,11,1);
+          // Keep the exposure on the LCD until the photographer finishes reviewing it.
+          const car=distance>=130&&distance<901?2:distance-128;
+          box('#454341',cx-11,cy+4,20,1);
+          for(let j=0;j<4;j++){
+            const left=(car-j*202-100)/24,right=left+8;
+            if(left>=9||right<=-11)continue;
+            const x=cx+Math.max(-11,left),w=Math.min(9,right)-Math.max(-11,left);
+            box('#ae4632',x,cy-4,w,6);
+            box('#ffcb81',x,cy-3,w,2);
+            if(shutter>.55)box('#fff5df',x,cy-4,w,6);
+          }
         }
         oval(shutter?'#ff653f':'#897c61',cx+11,cy-5,1.3);
         for(const side of [-1,1])a.fingers(cx+side*11,cy+1,0,skin,side);

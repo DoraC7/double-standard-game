@@ -566,10 +566,33 @@ function paintCrew(a,side,d,left=0,right=640){
     }
   }
 }
+// Insert whole flying laps on the constant-speed straight. Retain the
+// measured entry, service and merge curves, including all wheel contacts.
+const lapTime=lap/(route(8).along-route(7).along);
+let raceLength=0;
+const stints=[3,7,4,6,8,5].map(extra=>{
+  const start=raceLength;
+  raceLength+=16+extra*lapTime;
+  return {start,extra};
+});
+export const timeline=[];
+for(const {start,extra} of stints){
+  for(const [i,[period,at,event,x]] of cues.entries()){
+    const team=teams[Math.floor(i/10)];
+    const local=(at-team.delay+period)%period;
+    const add=(dt,where)=>timeline.push([raceLength,(start+team.delay+dt)%raceLength,event,where,team]);
+    add(local,x);
+    if(i%10>=6)for(let j=1;j<=extra;j++)add(local+j*lapTime,x);
+  }
+}
 export function field(t,team){
-  const localTime=t+32-team.delay,u=localTime%16;
-  const pose=route(localTime);
-  const set=Math.floor(localTime/16)%2, compounds=['#ffdb5d','#f24242'];
+  const time=((t-team.delay)%raceLength+raceLength)%raceLength;
+  const index=stints.findLastIndex(s=>s.start<=time);
+  const {start,extra}=stints[index],age=time-start;
+  const loops=Math.min(extra,Math.max(0,Math.ceil((age-11.5)/lapTime)));
+  const u=age-loops*lapTime;
+  const pose=route(u);
+  const set=index%2, compounds=['#ffdb5d','#f24242'];
   return {...team,...pose,u,x:(320+team.q*640+pose.along)%lap,
     crew:ease((u-.8)/.19)-ease((u-2.35)/.39),
     jack:ease((u-.8)/.10)-ease((u-2.64)/.13),
@@ -577,12 +600,12 @@ export function field(t,team){
     rim:compounds[set],fresh:compounds[1-set]};
 }
 // Follow the actual car, including its braking and acceleration curves.
-export function source(name,time,sourceX){
+export function source(name,time,sourceX,owner){
   // Identify the scheduled event, not whichever car happens to be nearest.
   const index=cues.findIndex(([period,at,event,x])=>
     x===sourceX&&event===name&&((time-at)%period+period)%period<.121);
-  if(index<0)return;
-  const team=teams[Math.floor(index/(cues.length/teams.length))];
+  if(!owner&&index<0)return;
+  const team=owner??teams[Math.floor(index/(cues.length/teams.length))];
   const angleAt=dt=>(field(time+dt,team).x-320)*2*Math.PI/lap;
   return {angle:angleAt(0),angleAt};
 }
