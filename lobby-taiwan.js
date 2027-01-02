@@ -148,13 +148,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   const sphere=market&&marketSphere(projection,camera);
   const screen=sphere&&canvas.getContext('2d',{alpha:false});
   if(sphere)ready();
-  let sector=0, paintedAngle=0, culled=false;
-  function behind(x,margin){
-    const d=x-256-paintedAngle*512;
-    return culled && Math.abs(d-2048*Math.round(d/2048))>510+margin;
-  }
-  const strip=sphere?document.createElement('canvas'):canvas;
-  const live=strip?.getContext('2d',{alpha:false,willReadFrequently:!market});
+  let sector=0, tileWidth;
+  const behind=(x,margin)=>x+margin<0||x-margin>tileWidth;
+  const live=sphere?null:canvas?.getContext('2d',{alpha:false,willReadFrequently:!market});
   const campus=ring?.landmarks(live,true);
   const circuit=2208, origin=circuit/2-280;
   const background=layer?.getContext('2d',{alpha:false,willReadFrequently:!market});
@@ -1035,7 +1031,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     oval(hx,hy,3,2.6,skin);
   }
-  function marketLife(){
+  function marketLife(start=0){
     if(sector===2){fishingBoat();return}
     plane(1);
     for(const side of [-1,1]){
@@ -1046,7 +1042,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       c.translate(-center,-260);
       if(!sphere||!behind(ox+center,48))tendPot(center,side);
       if(sector!==3)for(const x of [center-51,center+51]){
-        if(sphere&&behind(ox+x,22))continue;
+        if(sphere&&behind(ox+x,24))continue;
         const j=Math.floor((t*.52%1)*32);
         const puff=sprite('steam'+x+':'+j,48,90,()=>{
           for(let n=0;n<6;n++){
@@ -1074,7 +1070,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         const d=scroll+gap*(.14*sin(i*13+t*(.41+.04*(i%5)))
           +.16*cos(i*3)+.076*sin(t*.19-i*1.7));
         const x=n*gap+dir*d, ground=y+size*5*sin(i*71);
-        if(sphere && behind(ox+x,size>1.5?135:65))continue;
+        if(sphere && behind(ox+x,size>1.5?150:65))continue;
         const stride=33+5*cos(i*5);
         const pace=((d/(stride*k)+i*.37)%1+1)*tau;
         const umbrella=size>1.5&&i%2===0;
@@ -1105,7 +1101,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     c.restore();
     if(sphere){
       if(sector===3){
-        ox=0;plane(1);
+        ox=-start;plane(1);
         lane(0,2048,2048/19,38,359,1.28,1,11);
         lane(0,2048,2048/12,54,426,1.64,-1,5);
       }
@@ -1155,9 +1151,9 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     oval(310,321,56,56,'#121a2b');oval(310,321,51,51,'#534050');
     for(let i=-3;i<=3;i++){const h=Math.sqrt(43*43-i*i*100);path('#1d1b30',5,310+i*10,321-h,310+i*10,321+h);}
     c.restore();sphere.upload(1,caps);
-    layer.width=strip.width=2048;layer.height=640;strip.height=288;
+    layer.width=2048;layer.height=640;
     scale=1;oy=74;c=background;seed=517;
-    c.lineCap=c.lineJoin=live.lineCap=live.lineJoin='round';
+    c.lineCap=c.lineJoin='round';
     for(sector=0;sector<4;sector++){
       ox=sector*512-24;
       c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(sector*512,0,512,640);c.clip();
@@ -1178,7 +1174,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     sphere.draw(false,null,true);
     belt.drawImage(projection,0,0);
     belt.drawImage(projection,2048,0);
-    lens=null;
+    lens=coverage=null;
   }
   function streetLens(w,h,z){
     const u=Math.min(1,Math.max(0,(w/h-.62)/.7));
@@ -1200,8 +1196,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
       if(projection.width!==w||projection.height!==h){
         projection.width=w;projection.height=h;
       }
-      if(changed)sphere.update(strip);
-      sphere.draw();
+      sphere.draw(changed,[240,528]);
       screen.drawImage(projection,0,0);
       lastYaw=null;
       return;
@@ -1211,31 +1206,54 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     }
     const {span,rows}=lens;
     const x=(256+512*a-span/2+2048)%2048;
-    if(changed||lastYaw===null){
-      belt.drawImage(strip,0,432);
-      belt.drawImage(strip,2048,432);
-    }
     for(const [y,dy,v,dv] of rows){
       if(a===lastYaw&&(v+dv<431||v>721))continue;
       screen.drawImage(atlas,x,v,span,dv,0,y,w,dy);
     }
     lastYaw=a;
   }
-  let scale,ox,oy;
+  let scale,ox,oy,coverage;
+  const tiles=sphere&&[surface(),surface()];
+  function marketTile(start,end,strip,tilted){
+    tileWidth=end-start;
+    if(strip.width!==tileWidth)strip.width=tileWidth;
+    if(strip.height!==288)strip.height=288;
+    c=strip.getContext('2d',{alpha:false});
+    c.setTransform(1,0,0,1,0,0);
+    c.lineCap=c.lineJoin='round';
+    c.drawImage(layer,start,240,tileWidth,288,0,0,tileWidth,288);
+    oy=74-240;
+    for(sector=0;sector<4;sector++){
+      ox=sector*512-24-start;
+      // Sector 3 also owns the two continuous foreground lanes.
+      if(sector===3||!behind(ox+280,256))marketLife(start);
+    }
+    if(tilted)sphere.update(strip,start);
+    else{
+      belt.drawImage(strip,start,432);
+      if(start<816)belt.drawImage(strip,2048+start,432);
+    }
+  }
   function paint(animated=false){
     if(!market)return playground(animated);
-    c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,sphere?-240:0);
-    c.setTransform(scale,0,0,scale,ox,oy);
-    if(sphere){
-      const [a,b]=camera();
-      paintedAngle=a;culled=b===0;dirty=false;
-      oy=74-240;
-      for(sector=0;sector<4;sector++){
-        ox=sector*512-24;
-        if(sector===3||!behind(ox+280,256))marketLife();
-      }
-      present(true);
-    }else marketLife();
+    if(!sphere){
+      c=live;c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,0);
+      marketLife();return;
+    }
+    dirty=false;
+    const [a,b,z]=camera(),x=256+512*a,tilted=b!==0;
+    const half=sphere.halfSpan(canvas.width,canvas.height,b,z,240,528);
+    // The level atlas and tilted texture are separate destinations.
+    // Reproject only if the same instant covers the entire new lens.
+    const changed=!coverage||coverage.t!==t||coverage.tilted!==tilted||
+      !sphere.covers(coverage,x,half);
+    if(changed){
+      const {lo,hi}=sphere.stripBounds(x,half,32);
+      marketTile(lo,Math.min(hi,2048),tiles[0],tilted);
+      if(hi>2048)marketTile(0,hi-2048,tiles[1],tilted);
+      coverage={t,tilted,lo,hi};
+    }
+    present(changed);
   }
   // The panorama texture stays at full detail. Lower projection cost only
   // when measured animation frames miss the 30 Hz target repeatedly.
@@ -1250,7 +1268,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
     if(sphere){
       canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
       lastYaw=null;
-      if(!strip.width||strip.width!==2048)buildSphere();
+      if(layer.width!==2048)buildSphere();
       paint();return;
     }
     canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
@@ -1278,10 +1296,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
   }
   if(market)document.addEventListener('market-camera',()=>{
     if(sphere){
-      const [a,b]=camera();
-      if(frame)dirty=true;
-      else if(culled && (Math.abs(a-paintedAngle)>.18 || b!==0))paint();
-      else present(false);
+      if(frame)dirty=true;else paint();
       return;
     }
     [yaw,pitch]=camera();
@@ -1301,12 +1316,7 @@ export function startTaiwan(canvas, motion, market, camera, ready, ring) {
         if(slowFrames>=9){reduced=true;resize()}
       }
       if(!canvas.outOfView)paint(true);
-    }else if(dirty){
-      const [a,b]=camera();
-      if(sphere&&(!culled||(Math.abs(a-paintedAngle)<=.18&&b===0))){
-        dirty=false;present(false);
-      }else paint();
-    }
+    }else if(dirty)paint();
     frame=requestAnimationFrame(tick);
   }
   function sync(){
@@ -1405,16 +1415,12 @@ export function marketSphere(canvas,camera){
     const [a,b,z,shift=0]=camera();
     const w=canvas.width,h=canvas.height;
     const key=[a,b,z,w,h,shift].join();
-    // At zero pitch latitude = atan(q.y). Keep the static caps intact.
-    const partial=animated && previous===key && b===0;
-    previous=key;
+    // The preserved framebuffer already holds the static roof/sky and ground.
+    // Reproject completely on the first draw, a camera change or a resize.
+    const partial=animated&&band&&previous===key;
+    previous=bake?null:key;
     if(partial){
-      const u=Math.min(1,Math.max(0,(w/h-.62)/.7));
-      const portrait=1-u*u*(3-2*u);
-      const scale=w*z/(1.85-.12*portrait),mid=h/2+(.26*portrait+shift)*w;
-      // Optional bounds in 640px atlas coordinates, padded for bilinear sampling.
-      const lo=Math.floor(mid-(band?Math.tan((band[1]+2-320)/332.8):.66)*scale);
-      const hi=Math.ceil(mid+(band?Math.tan((320-band[0]+2)/332.8):.27)*scale);
+      const [lo,hi]=bandRows(w,h,b,z,shift,band);
       gl.enable(gl.SCISSOR_TEST);gl.scissor(0,lo,w,hi-lo);
     }
     gl.viewport(0,0,canvas.width,canvas.height);
@@ -1430,5 +1436,54 @@ export function marketSphere(canvas,camera){
     gl.activeTexture(gl.TEXTURE0);
     gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,gl.RGBA,gl.UNSIGNED_BYTE,img);
   }
-  return {init,upload,update,draw};
+  return {init,upload,update,draw,halfSpan,stripBounds,covers};
+}
+
+// Conservative longitude bounds for the moving belt, in 2048px atlas units.
+// Invert the cylindrical lens above. For latitude L and relative longitude D,
+// |sin D| <= tan(h) * (cos D cos pitch + tan L sin pitch). Solve at the
+// outermost latitude on the side of the tilt. Near a pole, keep all bearings.
+function halfSpan(w,h,b,z,top,bottom){
+  const lens=(w/h<=.62?.865:.925)/z;
+  const pitch=Math.abs(b)*Math.PI/2;
+  const latitude=((b>0?320-top:bottom-320)+2)/332.8;
+  if(pitch+latitude>=Math.PI/2||lens>=Math.PI/2)return 1024;
+  const slope=Math.tan(lens);
+  const angle=Math.atan(slope*Math.cos(pitch));
+  const extra=Math.asin(Math.tan(latitude)*slope*Math.sin(pitch)*Math.cos(angle));
+  // Include the bilinear footprint and a rounding guard at both edges.
+  return Math.ceil((angle+extra)*1024/Math.PI)+3;
+}
+
+// Aligned slices stay the same width during a pan. Split only across zero.
+function stripBounds(x,half,pad){
+  const width=Math.ceil(half/16)*32+32+2*pad;
+  if(width>=2048)return {lo:0,hi:2048};
+  const lo=(Math.floor((x-half)/32)*32-pad+2048)%2048;
+  return {lo,hi:lo+width};
+}
+
+function covers({lo,hi},x,half){
+  const delta=x-(lo+hi)/2;
+  return hi-lo===2048||Math.abs(delta-2048*Math.round(delta/2048))+half<=(hi-lo)/2;
+}
+
+// WebGL rows touched by this strip. At elevation g=atan(q.y) in the lens,
+// sin(latitude) = sin(pitch)*cos(q.x)*cos(g) + cos(pitch)*sin(g).
+// The last row touching the band is at the centre or at the horizontal edge.
+// Reflect the lens for the lower edge. Do not crop through a pole.
+function bandRows(w,h,b,z,shift,[top,bottom]){
+  const u=Math.max(0,Math.min(1,(w/h-.62)/.7));
+  const portrait=1-u*u*(3-2*u),span=(1.85-.12*portrait)/z;
+  const mid=h/2+(.26*portrait+shift)*w*(1-Math.abs(b));
+  const pitch=b*Math.PI/2;
+  function extent(p,latitude){
+    if(Math.abs(p)+latitude>=Math.PI/2)return Infinity;
+    const y=Math.sin(p)*(p>0?Math.cos(span/2):1),x=Math.cos(p);
+    const angle=Math.asin(Math.sin(latitude)/Math.hypot(x,y))-Math.atan2(y,x);
+    return w/span*Math.tan(angle);
+  }
+  const lo=Math.floor(mid-extent(-pitch,(bottom-320+2)/332.8));
+  const hi=Math.ceil(mid+extent(pitch,(320-top+2)/332.8));
+  return [Math.min(h,Math.max(0,lo)),Math.max(0,Math.min(h,hi))];
 }

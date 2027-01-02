@@ -706,10 +706,16 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   function region(pad){
     const [a,b,z]=view(),x=256+a*512;
-    const half=(canvas.width/canvas.height<=.62?283:303)/z+3;
-    const lo=b?0:(floor((x-half)/32)*32-pad+W)%W;
-    const hi=b?W:lo+Math.ceil(half/16)*32+32+2*pad;
-    return {a,b,z,x,half,lo,hi};
+    const half=sphere?sphere.halfSpan(canvas.width,canvas.height,b,z,top,bottom):1024;
+    // On a slow tilted sweep, snap the half-turn buffer to 128px steps.
+    // This avoids resizing both seam tiles every frame. Even at the furthest
+    // snap the current lens fits, with 64px left for the next worker reply.
+    if(compact&&b&&half<=384){
+      const lo=(round(x/128)*128-512+W)%W;
+      return {b,z,x,half,lo,hi:lo+1024};
+    }
+    const {lo,hi}=sphere?sphere.stripBounds(x,half,pad):{lo:0,hi:W};
+    return {b,z,x,half,lo,hi};
   }
   function ahead(at){
     const {lo,hi}=region(compact?96:0);
@@ -719,7 +725,7 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
   }
   function paint(animated=false,frame=null){
     if(lost)return;
-    const {a,b,z,x,half,lo,hi}=region(compact?32:0);
+    const {b,z,x,half,lo,hi}=region(compact?32:0);
     // Use the same breaking front as the column under the view centre.
     const index=((round(x/step)%samples)+samples)%samples;
     if(canvas.swash?.index!==index||time-canvas.swash.at>=.08){
@@ -730,33 +736,22 @@ function renderCoast(d,canvas,motion,camera,marketSphere,art){
     }
     // A camera refresh between swells can reuse the uploaded belt. Keep
     // the unwrapped bounds so a turn across zero is not a cache miss.
-    const offset=coverage?x-coverage.center:0;
-    if(sphere&&coverage&&coverage.time===time&&
-        (b?coverage.full:(!coverage.full&&abs(offset-W*round(offset/W))+half<=coverage.radius))){
+    if(sphere&&coverage&&coverage.time===time&&sphere.covers(coverage,x,half)){
       sphere.draw(false,[top,bottom]);
       return;
     }
-    if(frame){
+    if(frame&&sphere.covers(frame,x,half)){
       const {lo,hi,tiles}=frame;
-      const dx=x-(hi+lo)/2;
-      if(hi-lo===W || (!b && abs(dx-W*round(dx/W))+half<=(hi-lo)/2)){
-        sphere.update(tiles[0],lo,top);
-        if(tiles.length>1)sphere.update(tiles[1],0,top);
-        coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2,full:hi-lo===W};
-        sphere.draw(animated,[top,bottom]);
-        return;
-      }
+      sphere.update(tiles[0],lo,top);
+      if(tiles.length>1)sphere.update(tiles[1],0,top);
+      coverage={time,lo,hi};
+      sphere.draw(animated,[top,bottom]);
+      return;
     }
     surf();
-    if(b||flat){
-      drawSpan(0,W);
-      coverage={time,full:true,center:x};
-    }
-    else{
-      coverage={time,center:(lo+hi)/2,radius:(hi-lo)/2};
-      drawSpan(lo,min(hi,W));
-      if(hi>W)drawSpan(0,hi-W,strips[1]);
-    }
+    coverage={time,lo,hi};
+    drawSpan(lo,min(hi,W));
+    if(hi>W)drawSpan(0,hi-W,strips[1]);
     if(sphere)sphere.draw(animated,[top,bottom]);
     else{
       const w=canvas.width,h=canvas.height,scale=max(w/576*z,h/H);

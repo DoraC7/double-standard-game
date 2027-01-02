@@ -1,6 +1,6 @@
 // One continuous exhibition hall. Keep the architecture on a static atlas;
 // only the visible work bays are repainted as the sprint advances.
-import {marketSphere} from './lobby-taiwan.js?v=37';
+import {marketSphere} from './lobby-taiwan.js?v=38';
 
 export function startHackathon(canvas,motion,camera){
   const {sin,cos,PI,floor,abs,min,max}=Math;
@@ -577,17 +577,17 @@ export function startHackathon(canvas,motion,camera){
     standings();
     const [a,b,z]=view();
     const x=256+a*512;
-    // At level pitch the lens is cylindrical. Cull individual desks even
-    // when a sliver of the next sector is visible. Tilt spans all azimuths.
-    const half=b!==0||flat?Infinity:(canvas.width/canvas.height<=.62?283:302)/z+3;
+    // A very wide view may see both ends of the same 512px bay.
+    const radius=sphere?sphere.halfSpan(canvas.width,canvas.height,b,z,...band):1024;
+    const half=radius>=768?Infinity:radius;
     for(let q=0;q<4;q++){
       const delta=x-q*512-256;
       const centre=256+delta-2048*Math.round(delta/2048);
       visibleLeft=max(0,centre-half);visibleRight=min(512,centre+half);
       if(visibleLeft>=visibleRight)continue;
       const prev=areas[q];
+      if(prev&&prev.t===t&&prev.left<=visibleLeft&&prev.right>=visibleRight)continue;
       visibleLeft=max(0,visibleLeft-6);visibleRight=min(512,visibleRight+6);
-      if(prev&&prev.t===t&&prev.left===visibleLeft&&prev.right===visibleRight)continue;
       drawBay(q);
       areas[q]={t,left:visibleLeft,right:visibleRight};
     }
